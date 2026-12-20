@@ -4,6 +4,8 @@ Last updated: 2026-12-20. Update this file in every PR that changes project stat
 
 **Current phase:** P0, Foundation and repository. **Nothing is enforced yet.** No capability below is verified.
 
+**Workload split (2026-12-20):** Developer 1 takes backend and heavy work; Developer 2 takes lightweight frontend work. See [TASKS.md](TASKS.md).
+
 ## Completed
 
 - Repository created on GitHub, with Apache-2.0 licence (`LICENSE`).
