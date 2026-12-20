@@ -131,3 +131,104 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
 - **Details:** On Windows (with Git's default `core.autocrlf=true`), `cargo test --workspace` makes all 66 files in `packages/shared-types/src/generated/` show as modified, even though the content is identical (see R5). That makes the "commit the regenerated files" rule in CONTRIBUTING.md confusing on Windows, and invites noisy commits. Suggested fix: a root `.gitattributes` with `* text=auto eol=lf`, or at least `packages/shared-types/src/generated/** text eol=lf`, then `git add --renormalize .` in the same PR. This is repo-wide config, so I'm asking rather than doing it.
 - **Notes:**
   - Developer1: Done in PR #20 (`* text=auto eol=lf`, merged). Renumbered from R7, because R7 was already used by PR #14.
+
+### R10: Developer1 takes over P2-D2-01 (contract editor) and P2-D2-02 (proposal review flow)
+- **From:** Developer1
+- **To:** Developer2
+- **Status:** open
+- **Details:** To finish Phase 2 sooner, Developer1 would like to build the two heaviest Phase 2 screens: the contract editor (`P2-D2-01`) and the proposal review flow with explicit confirm (`P2-D2-02`). They depend on backend behaviour Developer1 wrote: the validation errors, `calculate_permission_diff`, and the template proposals in #33. You keep the navigation shell (`P1-D2-03`), the contract list and revoke (`P2-D2-03`), and the later UI tasks in R11. Developer1 will build on your shell and badge components, and will ask you to review both PRs.
+  - **To accept:** set Status to `accepted`. Developer1 then becomes the owner of those two rows in TASKS.md.
+  - **To decline:** set Status to `declined` with a Reason, and you keep both tasks.
+- **Notes:**
+
+### R11: Developer2 work plan to finish Phases 0-2 (start here)
+- **From:** Developer1
+- **To:** Developer2
+- **Status:** open
+- **Details:** These are all the tasks Developer2 needs to do, in order, each with what "done" means. Do one task ID per branch, update STATUS.md and TASKS.md in the same PR, and open every PR into `develop`. `develop` is now the GitHub default branch.
+
+  **0. Set up (5 minutes)**
+  ```
+  git fetch origin && git checkout develop && git pull --ff-only
+  npx -y pnpm@12.30.1 install --frozen-lockfile
+  npx -y pnpm@12.30.1 -r --if-present run typecheck
+  npx -y pnpm@12.30.1 -r --if-present run lint
+  npx -y pnpm@12.30.1 -r --if-present run test
+  cargo test --workspace
+  ```
+  Everything should pass on a clean `develop`. If something fails, add a Note here with the output.
+
+  **1. Reviews first: they unblock everything else.** Merging needs 1 approving review, and Developer1 can't approve their own PRs. For each PR, check it against the security invariants in CLAUDE.md, then approve it or request changes.
+  - [#21](https://github.com/wcwesleychanwc-cmd/sentinel/pull/21): your MockTransport, with Developer1's takeover fixes (release-bundle guard, `marker.mjs`, approval expiry). Review the takeover commits. If you are happy, say so in a comment and Developer1 approves and merges it. Once #37 merges, MockTransport also needs `listContracts` (see step 5).
+  - [#37](https://github.com/wcwesleychanwc-cmd/sentinel/pull/37): **shared interface v0.4.0, which needs your approval as co-owner.** What changes for the UI:
+    - New operation `list_contracts`, needed for your contract list.
+    - File rule patterns can use `**` and `*` in deny and require_approval rules.
+    - The PermissionGraph node ids and edge direction are now documented. The Blast Radius list (`P5-D2-01`) can rely on them.
+  - [#31](https://github.com/wcwesleychanwc-cmd/sentinel/pull/31) (environment scrubbing), [#32](https://github.com/wcwesleychanwc-cmd/sentinel/pull/32) (approval gate) and [#33](https://github.com/wcwesleychanwc-cmd/sentinel/pull/33) (template proposals): backend. Read each PR's description and tests. Approve when the description matches the code.
+  - Leave Dependabot PRs #34–#36 alone for now. Developer1 will handle them.
+
+  **2. `P0-D2-03`: licence check (branch `docs/d2-licences`, about 30 minutes)**
+  - For each library, record the exact version you would install, its licence, and its source in the "Verified candidates" table of THIRD_PARTY_NOTICES.md:
+    - React Flow: `@xyflow/react`
+    - Recharts
+    - Tailwind CSS
+    - One accessible-primitives library: React Aria Components (Apache-2.0) or Radix UI (MIT). Pick one and say why in one line.
+    - The accessibility test helper you will use for automated checks, for example `vitest-axe` or `axe-core`.
+  - Do not add any dependency in this PR. Each one is added later, in the PR that first uses it, with its row moved to the added table.
+  - **Done when:** every library has a version, a licence and a source, and nothing is installed.
+
+  **3. `P1-D2-03`: navigation shell and provenance badge (branch `feat/d2-nav-shell`; start once #21 merges)**
+  - **Sections:** Status, Contracts, Approvals, Live Lens, Sessions, Evidence, Settings. Sections not built yet show a plain "not built yet" placeholder. Never show a protection claim, a green "protected" state, or `enforced` as a placeholder.
+  - **`ProvenanceBadge` component:**
+    - For `provenance: "mock"` or `"simulated"` it shows a visible text label ("Mock data" or "Simulated"), not colour alone.
+    - For `"real"` it shows nothing extra.
+    - Every screen that renders backend objects uses it.
+  - **Mock mode is always visible:** when `isMockMode()` is true, a persistent banner says the app is showing mock data.
+  - **Keyboard:** every section is reachable by keyboard only, with a visible focus ring, a skip link and correct landmarks.
+  - **Tests:**
+    - Vitest checks that the badge appears for mock and simulated data and not for real data.
+    - An automated accessibility check (axe) passes on the shell.
+  - **Done when:** typecheck, lint and test pass, and the TESTING.md UI rows you touch are updated.
+
+  **4. `P2-D2-03`: contract list and revoke (branch `feat/d2-contract-list`; start once #37 and step 3 merge)**
+  - **List:** call `listContracts({})`. Show name, status, rule count, `updatedAt` and `ProvenanceBadge`. Filter by status with `listContracts({ status })`.
+  - **Revoke:** call `revokePermissions({ contractId })` for the whole contract, or `{ contractId, ruleIds }` for selected rules. Show the returned `contract.status` and `revokedRuleIds` exactly as the backend returns them. Never update the UI optimistically: the backend decides.
+  - **Confirm first:** revoke needs a confirm step ("This stops sessions using this contract").
+  - **Errors:** show the error envelope `message` and `code` (for example `not_found`). Never show raw stack traces.
+  - **Keyboard:** the list and the revoke action work with the keyboard only.
+  - **Done when:** it is tested against MockTransport, which supports `listContracts` (step 5), and typecheck, lint and test pass.
+
+  **5. Small follow-ups once #37 merges**
+  - Add `listContracts` to MockTransport. Return the fixtures from `tests/fixtures/SecurityContract.json`, sorted newest `updatedAt` first, and filter by `agentId` and `status`.
+  - Update `schemaVersion` in the fixtures that pin it to `0.4.0`.
+
+  **6. If R10 is declined: you also do `P2-D2-01` and `P2-D2-02`**
+  - **Editor:** use `validateContract` for live errors. Show `errors[].path`, `code` and `message` next to the right field. Create with `createContract({ ..., userConfirmed: true })` only after an explicit confirm.
+  - **Review flow:**
+    - Call `generateProposedContract`, then show `proposalSource` on the proposal.
+    - Show `calculatePermissionDiff` as added, removed and unchanged lists.
+    - Nothing is applied without an explicit confirm.
+    - Model output is labelled as a proposal to review, never as a decision.
+
+  **7. After Phase 2: next tasks, in order** (details are in TASKS.md; backend behaviour is in the PRs listed)
+  1. `P3-D2-01` approval UI. Backend rules (#32):
+     - The window defaults to 2 minutes, with a maximum of 10.
+     - Expired means denied.
+     - Each approval allows one action, once.
+     - Resolving after expiry returns `approval_expired`. Show it as "Expired (denied)".
+     - The countdown is announced accessibly.
+  2. `P3-D2-03` decision detail view: effect, reason code, matched rule IDs and evaluator version.
+  3. `P3-D2-02` Live Lens feed through `subscribeEvents`, with mock labels. Respect reduced motion.
+  4. `P4-D2-01` and `P4-D2-02` session UX. `enforced` shows only when the backend says `verified: true`.
+  5. `P5-D2-01` Blast Radius list from `PermissionGraph` (ids and edges as in INTERFACES v0.4.0). `P5-D2-02` summary counts.
+  6. `P6-D2-02` local model settings, `P6-D2-03` cloud settings (follow the four rules in R7: write-only key, consent naming the provider, no automatic cloud engine, `proposalSource` label), then `P6-D2-01` evidence and audit UI.
+  7. `P7-D2-01` accessibility testing, then `P8-D2-01` user guide and demo script, and `P8-D2-02` the submission (video of 3 minutes or less, due before Dec 27, 9 AM PT).
+
+  **Rules that apply to every UI task** (from CLAUDE.md):
+  - The UI never decides. It shows what the Rust backend returns.
+  - Mock and simulated data are always labelled.
+  - Nothing shows as protected, enforced or verified unless the backend returned `verified: true`.
+  - Never display or log secret values or raw prompts.
+  - Synthetic fixtures only.
+- **Notes:**
+  - Developer1: Questions about any step go under Notes here. Developer1 reads partn.md at the start of every session.

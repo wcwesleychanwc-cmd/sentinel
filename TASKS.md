@@ -14,7 +14,7 @@ Work one task ID per branch. Update this file in the same PR. Status values: `to
 | P0-D1-04 | Pin toolchain versions and check commands (fmt, clippy, test, typecheck, lint) | D1 | P0-D1-03 | done | Versions and commands written into CONTRIBUTING.md. Commands run successfully on a clean clone | - |
 | P0-D1-05 | CI baseline: required checks on PRs into `develop`, and `develop` protected against force-push and deletion | D1 | P0-D1-04 | done | A failing check blocks merge. Force-push to `develop` is rejected. Recorded in STATUS.md | - |
 | P0-D1-06 | Threat model: assets, attackers, trust boundaries, STRIDE threats mapped to mitigations and SEC tests | D1 | P0-D1-02 | in-progress | `docs/threat-model/THREAT_MODEL.md` exists, links each threat to a test or task, and states residual risks. Revisited after `P3-D1-01` and `P4-D1-02` | pending |
-| P0-D2-01 | Accept collaborator invitation and confirm clone, checkout of `develop`, and branch creation | D2 | none | todo | Developer 2 can clone, check out `develop`, and push a `feat/d2-` branch. STATUS.md updated | - |
+| P0-D2-01 | Accept collaborator invitation and confirm clone, checkout of `develop`, and branch creation | D2 | none | done | Developer 2 can clone, check out `develop`, and push a `feat/d2-` branch. STATUS.md updated | PRs #12, #18, #19 (pushed `feat/d2-` branches) |
 | P0-D2-02 | Review INTERFACES.md v0.1.0 draft and record concerns | D2 | P0-D1-02 | done | Each concern recorded as a comment or change request on the draft PR. Output feeds P1-D1-01 | - |
 | P0-D2-03 | Verify licences for React Flow, Recharts, Tailwind and accessible UI primitives | D2 | none | todo | Each library's licence and version recorded in THIRD_PARTY_NOTICES.md in the PR that adds it. No dependency added before this | - |
 
@@ -28,7 +28,7 @@ Work one task ID per branch. Update this file in the same PR. Status values: `to
 | P1-D1-04 | `sentinel-core`: `get_app_status` with platform detection and capability reporting (everything `unsupported` and unverified until tests prove otherwise) | D1 | P1-D1-02 | done | Every capability listed once, none enforced or verified. Round-trips through strict wire types. RFC 3339 timestamps checked against `date -u` | #17 |
 | P1-D2-01 | MockTransport in `apps/desktop/src`, returning the fixtures from tests/fixtures (P1-D2-02) (`Transport` interface already exists in `packages/shared-types`) | D2 | P1-D1-02, P1-D2-02 | todo | Every operation callable through MockTransport. All output has `provenance: "mock"`. Not reachable in release builds | - |
 | P1-D2-02 | Synthetic fixtures in `tests/fixtures` for every model | D2 | P1-D1-02 | done | Fixtures cover every enum value and each session state. Contain no real secrets or user data | PR #18 |
-| P1-D1-05 | Generate/refresh tests/fixtures from Rust types (adopts PR #18 files) | D1 | P1-D1-02 | todo | Fixtures cover every model, every enum value and each session state. No real secrets or user data. MockTransport loads them | - |
+| P1-D1-05 | Generate/refresh tests/fixtures from Rust types (adopts PR #18 files) | D1 | P1-D1-02 | done | Fixtures cover every model, every enum value and each session state. No real secrets or user data. MockTransport loads them | Superseded: fixtures from PR #18, strict Rust parse tests in PR #29 |
 | P1-D2-03 | Navigation shell with provenance badge component | D2 | P0-D2-03, P1-D2-01 | todo | Non-real data shows a distinct label. Keyboard-only navigation works. Automated accessibility checks pass | - |
 
 ## P2: Contracts and Cedar policy engine
