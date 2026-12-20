@@ -79,21 +79,33 @@ pub fn current_platform() -> Platform {
 #[cfg(target_os = "linux")]
 pub fn current_platform() -> Platform {
     // An unreadable file counts as not WSL.
-    let wsl = ["/proc/sys/kernel/osrelease", "/proc/version"]
-        .iter()
-        .any(|path| is_wsl(&std::fs::read_to_string(path).unwrap_or_default()));
-    if wsl {
-        Platform::WindowsWsl2
-    } else {
-        Platform::Linux
+    let osrelease = std::fs::read_to_string("/proc/sys/kernel/osrelease").unwrap_or_default();
+    match classify_osrelease(&osrelease) {
+        WslKind::Wsl2 => Platform::WindowsWsl2,
+        // shortcut: WSL1 reports as linux (no WSL1 Platform value, no AppStatus notes), upgrade when either exists.
+        WslKind::Wsl1 | WslKind::None => Platform::Linux,
     }
 }
 
-/// True when kernel release or version text names the Microsoft WSL kernel.
 #[cfg(any(target_os = "linux", test))]
-fn is_wsl(kernel_text: &str) -> bool {
-    let lower = kernel_text.to_ascii_lowercase();
-    lower.contains("microsoft") || lower.contains("wsl")
+#[derive(Debug, PartialEq, Eq)]
+enum WslKind {
+    None,
+    Wsl1,
+    Wsl2,
+}
+
+/// Classifies `/proc/sys/kernel/osrelease`. WSL1 kernels say only "Microsoft", without a WSL2 marker.
+#[cfg(any(target_os = "linux", test))]
+fn classify_osrelease(osrelease: &str) -> WslKind {
+    let lower = osrelease.to_ascii_lowercase();
+    if lower.contains("microsoft-standard") || lower.contains("wsl2") {
+        WslKind::Wsl2
+    } else if lower.contains("microsoft") {
+        WslKind::Wsl1
+    } else {
+        WslKind::None
+    }
 }
 
 /// Formats a Unix timestamp as `YYYY-MM-DDTHH:MM:SSZ`. Inputs past 9999-12-31 are clamped.
@@ -157,9 +169,13 @@ mod tests {
     }
 
     #[test]
-    fn is_wsl_detects_microsoft_kernels() {
-        assert!(is_wsl("5.15.153.1-microsoft-standard-WSL2"));
-        assert!(is_wsl("Linux version 5.15.0 (gcc) #1 SMP Microsoft"));
-        assert!(!is_wsl("6.8.0-generic"));
+    fn classify_osrelease_detects_wsl_kernels() {
+        assert_eq!(
+            classify_osrelease("5.15.153.1-microsoft-standard-WSL2"),
+            WslKind::Wsl2
+        );
+        assert_eq!(classify_osrelease("4.4.0-19041-Microsoft"), WslKind::Wsl1);
+        assert_eq!(classify_osrelease("6.8.0-generic"), WslKind::None);
+        assert_eq!(classify_osrelease("6.6.0-wsl-custom"), WslKind::None);
     }
 }
