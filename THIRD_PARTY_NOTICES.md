@@ -29,6 +29,17 @@ Checked on 2026-12-20 with a throwaway spike outside the repository: rustc and c
 | @tauri-apps/api (npm) | 2.13.0 | Apache-2.0 OR MIT | - | Checked with `npm view` only |
 | @tauri-apps/cli (npm) | 2.13.1 | Apache-2.0 OR MIT | - | Checked with `npm view` only |
 | @modelcontextprotocol/sdk (npm) | 1.32.3 | MIT | - | Checked with `npm view` only. Node >= 18 |
+| react (npm) | 19.3.1 | MIT | - | `P0-D2-03`, checked with `npm view` (Node 26.13.1, npm 11.20.0, Windows 11). Needed by the navigation shell (`P1-D2-03`) |
+| react-dom (npm) | 19.3.1 | MIT | - | `P0-D2-03`. Peer `react ^19.3.1` |
+| @vitejs/plugin-react (npm, dev) | 6.3.1 | MIT | - | `P0-D2-03`. Vite plugin for React |
+| @xyflow/react (React Flow, npm) | 13.1.0 | MIT | - | `P0-D2-03`. Stretch only: Blast Radius is a list view (R8) |
+| recharts (npm) | 3.11.3 | MIT | - | `P0-D2-03`. Stretch only: Live Lens is a summary table (R8) |
+| tailwindcss (npm, dev) | 4.3.5 | MIT | - | `P0-D2-03` |
+| @tailwindcss/vite (npm, dev) | 4.3.5 | MIT | - | `P0-D2-03`. Tailwind 4 Vite plugin |
+| react-aria-components (npm) | 1.23.0 | Apache-2.0 | - | `P0-D2-03`. **Chosen accessible-primitives library** over Radix UI (MIT): it handles keyboard, focus and ARIA behaviour for every component we need, including dialogs, lists, tabs and live announcements, and its licence matches ours |
+| axe-core (npm, dev) | 4.14.1 | MPL-2.0 | - | `P0-D2-03`. Automated accessibility checks in Vitest, called directly with a small helper. **MPL-2.0 is weak copyleft (file-level).** It's used unmodified, as a dev/test dependency only, and never shipped in the app bundle, so no source-disclosure obligation applies to our code. Not `vitest-axe` 0.1.0: it's stale (peer `vitest >=0.16`) and bundles axe-core anyway |
+| jsdom (npm, dev) | 31.3.0 | MIT | - | `P0-D2-03`. DOM environment for component tests |
+| @testing-library/react (npm, dev) | 16.3.3 | MIT | - | `P0-D2-03`. Peer `react ^18 or ^19` |
 
 Transitive licence review (from `cargo metadata`, checked by script and by hand): no GPL or AGPL packages. Outside the plain permissive set: `ar_archive_writer` 0.5.5 and `target-lexicon` 0.13.5 (Apache-2.0 WITH LLVM-exception), MPL-2.0 in the Tauri tree (`cssparser`, `cssparser-macros`, `dtoa-short`, `option-ext`, `selectors`), and `r-efi` (LGPL-2.1-or-later only as one option in an OR expression that also offers MIT and Apache-2.0).
 

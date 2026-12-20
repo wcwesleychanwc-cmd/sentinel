@@ -12,6 +12,10 @@ use sentinel_types::{
     ValidateContractRequest, ValidateContractResponse, ValidationError,
 };
 
+mod templates;
+
+pub use templates::{TEMPLATES, Template, propose_from_template};
+
 const MAX_NAME_CHARS: usize = 200;
 const MAX_DESCRIPTION_CHARS: usize = 500;
 const MAX_INTENT_CHARS: usize = 4000;
