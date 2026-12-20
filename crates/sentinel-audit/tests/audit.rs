@@ -276,6 +276,11 @@ fn update_and_delete_are_rejected_by_trigger() {
     assert!(update.is_err_and(|e| e.to_string().contains("append-only")));
     let delete = raw.execute("DELETE FROM events", []);
     assert!(delete.is_err_and(|e| e.to_string().contains("append-only")));
+    let replace = raw.execute(
+        "INSERT OR REPLACE INTO events SELECT id, occurred_at, category, session_id, '{}' FROM events",
+        [],
+    );
+    assert!(replace.is_err_and(|e| e.to_string().contains("append-only")));
 
     let page = log.history(&req()).expect("history");
     assert_eq!(page.items, vec![event(1, None)]);
