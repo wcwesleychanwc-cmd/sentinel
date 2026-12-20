@@ -1,6 +1,7 @@
 //! Wire-format tests: round trips, fail-closed rejection, nullability and exact enum strings.
 //! All values are synthetic.
 
+use std::any::type_name;
 use std::fmt::Debug;
 
 use sentinel_types::*;
@@ -54,8 +55,7 @@ fn enforcement_json() -> Value {
             {
                 "name": "approval_gate",
                 "status": "enforced",
-                "verified": true,
-                "evidenceRef": "evidence/synthetic-test-run-1",
+                "verified": false,
                 "notes": "Synthetic"
             }
         ],
@@ -68,6 +68,19 @@ fn local_model_json() -> Value {
         "provider": "ollama",
         "state": "not_installed",
         "endpoint": "http://127.0.0.1:11434",
+        "authority": "advisory",
+        "lastCheckedAt": T0,
+        "provenance": "mock"
+    })
+}
+
+fn cloud_model_json() -> Value {
+    json!({
+        "provider": "anthropic",
+        "state": "ready",
+        "keyConfigured": true,
+        "modelName": "synthetic-model",
+        "consentedAt": T0,
         "authority": "advisory",
         "lastCheckedAt": T0,
         "provenance": "mock"
@@ -241,7 +254,12 @@ fn app_status_json() -> Value {
 
 #[test]
 fn schema_version_matches_interfaces_draft() {
-    assert_eq!(SCHEMA_VERSION, "0.2.0");
+    let interfaces = include_str!("../../../INTERFACES.md");
+    let line = format!("- **schemaVersion:** `{SCHEMA_VERSION}`");
+    assert!(
+        interfaces.contains(&line),
+        "INTERFACES.md must contain `{line}`"
+    );
 }
 
 #[test]
@@ -259,8 +277,20 @@ fn round_trip_models() {
     round_trip::<AppStatus>(app_status_json());
     round_trip::<EnforcementCapabilities>(enforcement_json());
     round_trip::<LocalModelStatus>(local_model_json());
+    round_trip::<CloudModelStatus>(cloud_model_json());
+    round_trip::<CloudModelStatus>(json!({
+        "provider": "gemini",
+        "state": "key_missing",
+        "keyConfigured": false,
+        "authority": "advisory",
+        "lastCheckedAt": T0,
+        "provenance": "mock"
+    }));
     round_trip::<Agent>(agent_json());
     round_trip::<SecurityContract>(contract_json());
+    let mut proposed = contract_json();
+    proposed["proposalSource"] = json!("cloud_model");
+    round_trip::<SecurityContract>(proposed);
     round_trip::<PolicyRule>(policy_rule_json());
     round_trip::<ActionRequest>(action_json());
     round_trip::<PolicyDecision>(decision_json());
@@ -269,6 +299,61 @@ fn round_trip_models() {
     round_trip::<SecurityEvent>(event_json());
     round_trip::<PermissionGraph>(graph_json());
     round_trip::<EvidenceReport>(evidence_json());
+}
+
+#[test]
+fn error_envelope_codes_are_exact_snake_case() {
+    let cases = [
+        (ErrorCode::InvalidArgument, "invalid_argument"),
+        (ErrorCode::NotFound, "not_found"),
+        (ErrorCode::Conflict, "conflict"),
+        (ErrorCode::ContractInvalid, "contract_invalid"),
+        (ErrorCode::ApprovalRequired, "approval_required"),
+        (ErrorCode::ApprovalExpired, "approval_expired"),
+        (ErrorCode::SessionStateInvalid, "session_state_invalid"),
+        (ErrorCode::EnforcementUnavailable, "enforcement_unavailable"),
+        (ErrorCode::UnsupportedPlatform, "unsupported_platform"),
+        (ErrorCode::LocalModelUnavailable, "local_model_unavailable"),
+        (ErrorCode::TransportUnavailable, "transport_unavailable"),
+        (ErrorCode::Internal, "internal"),
+    ];
+    for (code, wire) in cases {
+        let envelope = ErrorEnvelope {
+            code,
+            message: "Synthetic".to_owned(),
+            details: None,
+        };
+        let wire_json = json!({ "code": wire, "message": "Synthetic" });
+        assert_eq!(
+            serde_json::to_value(&envelope).unwrap(),
+            wire_json,
+            "serialize {code:?}"
+        );
+        let parsed: ErrorEnvelope =
+            serde_json::from_value(wire_json).expect("wire code must parse");
+        assert_eq!(parsed, envelope, "parse {wire}");
+    }
+}
+
+#[test]
+fn error_envelope_rejects_unknown_code_and_extra_field() {
+    assert_rejected::<ErrorEnvelope>(json!({ "code": "not_a_code", "message": "Synthetic" }));
+    assert_rejected::<ErrorEnvelope>(json!({ "code": "InvalidArgument", "message": "Synthetic" }));
+    assert_rejected::<ErrorEnvelope>(
+        json!({ "code": "internal", "message": "Synthetic", "extra": true }),
+    );
+}
+
+#[test]
+fn mock_enforcement_never_reports_verified() {
+    let parsed: EnforcementCapabilities = serde_json::from_value(enforcement_json()).unwrap();
+    assert_eq!(parsed.provenance, Provenance::Mock);
+    assert!(
+        parsed
+            .capabilities
+            .iter()
+            .all(|c| !c.verified && c.evidence_ref.is_none())
+    );
 }
 
 #[test]
@@ -327,6 +412,12 @@ fn round_trip_operation_shapes() {
     round_trip::<GenerateProposedContractRequest>(
         json!({ "agentId": AGENT_ID, "intent": "Synthetic" }),
     );
+    round_trip::<GenerateProposedContractRequest>(json!({
+        "agentId": AGENT_ID,
+        "intent": "Synthetic",
+        "engine": "cloud_model",
+        "cloudProvider": "openai"
+    }));
     round_trip::<CalculatePermissionDiffRequest>(json!({
         "baseContractId": CONTRACT_ID,
         "targetContractId": CONTRACT_ID
@@ -360,6 +451,164 @@ fn round_trip_operation_shapes() {
         json!({ "enabled": true, "endpoint": "http://127.0.0.1:11434" }),
     );
     round_trip::<GetLocalModelStatusRequest>(json!({}));
+    round_trip::<ConfigureCloudModelRequest>(json!({
+        "provider": "anthropic",
+        "enabled": true,
+        "modelName": "synthetic-model",
+        "consentToSendIntent": true
+    }));
+    round_trip::<ConfigureCloudModelRequest>(json!({
+        "provider": "openai",
+        "enabled": false,
+        "consentToSendIntent": false
+    }));
+    round_trip::<GetCloudModelStatusRequest>(json!({}));
+    round_trip::<ClearCloudKeyRequest>(json!({ "provider": "gemini" }));
+}
+
+#[test]
+fn fail_closed_unknown_cloud_provider_rejected() {
+    assert_rejected::<ClearCloudKeyRequest>(json!({ "provider": "mistral" }));
+    assert_rejected::<ConfigureCloudModelRequest>(json!({
+        "provider": "mistral",
+        "enabled": true,
+        "consentToSendIntent": true
+    }));
+}
+
+#[test]
+fn fail_closed_cloud_status_rejects_api_key_field() {
+    let mut v = cloud_model_json();
+    v["apiKey"] = json!("sk-test-SECRET123");
+    assert_rejected::<CloudModelStatus>(v);
+}
+
+#[test]
+fn fail_closed_cloud_authority_must_be_advisory() {
+    let mut v = cloud_model_json();
+    v["authority"] = json!("decisive");
+    assert_rejected::<CloudModelStatus>(v);
+}
+
+#[test]
+fn configure_cloud_model_api_key_is_read_but_never_serialized() {
+    let req: ConfigureCloudModelRequest = serde_json::from_value(json!({
+        "provider": "anthropic",
+        "enabled": true,
+        "apiKey": "sk-test-SECRET123",
+        "consentToSendIntent": true
+    }))
+    .unwrap();
+    assert_eq!(req.api_key.as_deref(), Some("sk-test-SECRET123"));
+    let out = serde_json::to_string(&req).unwrap();
+    assert!(!out.contains("SECRET123"), "key serialized: {out}");
+    assert!(!out.contains("apiKey"), "key field serialized: {out}");
+}
+
+#[test]
+fn configure_cloud_model_debug_redacts_api_key() {
+    let req: ConfigureCloudModelRequest = serde_json::from_value(json!({
+        "provider": "anthropic",
+        "enabled": true,
+        "apiKey": "sk-test-SECRET123",
+        "consentToSendIntent": true
+    }))
+    .unwrap();
+    let debug = format!("{req:?}");
+    assert!(!debug.contains("SECRET123"), "key leaked: {debug}");
+    assert!(debug.contains("[redacted]"), "no redaction marker: {debug}");
+
+    let without_key = ConfigureCloudModelRequest {
+        provider: CloudProvider::Gemini,
+        enabled: false,
+        api_key: None,
+        model_name: None,
+        consent_to_send_intent: false,
+    };
+    assert!(format!("{without_key:?}").contains("api_key: None"));
+}
+
+#[test]
+fn round_trip_validation_error() {
+    round_trip::<ValidationError>(json!({
+        "path": "rules[0].resource",
+        "code": "invalid_argument",
+        "message": "Synthetic"
+    }));
+}
+
+/// Inserts an unknown field into a valid canonical example and expects rejection.
+fn assert_rejects_unknown_field<T>(mut canonical: Value)
+where
+    T: DeserializeOwned + Debug,
+{
+    let name = type_name::<T>();
+    serde_json::from_value::<T>(canonical.clone())
+        .unwrap_or_else(|e| panic!("{name}: canonical example must parse: {e}"));
+    canonical
+        .as_object_mut()
+        .expect("canonical example must be an object")
+        .insert("unexpected".to_owned(), json!(true));
+    assert!(
+        serde_json::from_value::<T>(canonical).is_err(),
+        "{name} accepted an unknown field"
+    );
+}
+
+#[test]
+fn operation_shapes_reject_unknown_fields() {
+    assert_rejects_unknown_field::<RegisterAgentRequest>(
+        json!({ "kind": "claude_code", "displayName": "Synthetic" }),
+    );
+    assert_rejects_unknown_field::<ListAgentsRequest>(json!({}));
+    assert_rejects_unknown_field::<CreateContractRequest>(json!({
+        "agentId": AGENT_ID,
+        "name": "Synthetic contract",
+        "rules": [],
+        "userConfirmed": true
+    }));
+    assert_rejects_unknown_field::<ValidateContractRequest>(json!({
+        "agentId": AGENT_ID,
+        "name": "Synthetic contract",
+        "rules": []
+    }));
+    assert_rejects_unknown_field::<ValidationError>(json!({
+        "path": "rules[0].resource",
+        "code": "invalid_argument",
+        "message": "Synthetic"
+    }));
+    assert_rejects_unknown_field::<ValidateContractResponse>(
+        json!({ "valid": true, "errors": [] }),
+    );
+    assert_rejects_unknown_field::<GenerateProposedContractRequest>(
+        json!({ "agentId": AGENT_ID, "intent": "Synthetic" }),
+    );
+    assert_rejects_unknown_field::<CalculatePermissionDiffRequest>(
+        json!({ "targetContractId": CONTRACT_ID }),
+    );
+    assert_rejects_unknown_field::<StartSessionRequest>(json!({
+        "agentId": AGENT_ID,
+        "contractId": CONTRACT_ID,
+        "workspaceRoot": "/synthetic/workspace"
+    }));
+    assert_rejects_unknown_field::<StopSessionRequest>(json!({ "sessionId": SESSION_ID }));
+    assert_rejects_unknown_field::<ListApprovalsRequest>(json!({}));
+    assert_rejects_unknown_field::<ResolveApprovalRequest>(
+        json!({ "approvalId": APPROVAL_ID, "resolution": "deny" }),
+    );
+    assert_rejects_unknown_field::<RevokePermissionsRequest>(json!({ "contractId": CONTRACT_ID }));
+    assert_rejects_unknown_field::<RevokePermissionsResponse>(json!({
+        "contract": contract_json(),
+        "revokedRuleIds": []
+    }));
+    assert_rejects_unknown_field::<SubscribeEventsRequest>(json!({}));
+    assert_rejects_unknown_field::<GetAuditHistoryRequest>(json!({}));
+    assert_rejects_unknown_field::<GetAuditHistoryResponse>(
+        json!({ "items": [], "nextCursor": null }),
+    );
+    assert_rejects_unknown_field::<ExportEvidenceReportRequest>(json!({ "format": "markdown" }));
+    assert_rejects_unknown_field::<ConfigureLocalModelRequest>(json!({ "enabled": false }));
+    assert_rejects_unknown_field::<GetLocalModelStatusRequest>(json!({}));
 }
 
 #[test]
@@ -386,6 +635,13 @@ fn fail_closed_unknown_effect_rejected() {
 #[test]
 fn fail_closed_unknown_event_type_rejected() {
     assert_rejected::<EventEnvelope>(json!({ "type": "decision_made", "payload": event_json() }));
+}
+
+#[test]
+fn fail_closed_unknown_envelope_key_rejected() {
+    let mut v = json!({ "type": "security_event", "payload": event_json() });
+    v["extra"] = json!("not in the envelope");
+    assert_rejected::<EventEnvelope>(v);
 }
 
 #[test]
@@ -476,20 +732,6 @@ fn enum_wire_strings_are_exact() {
         (ActionKind::NetworkConnect, "network_connect"),
         (ActionKind::McpCall, "mcp_call"),
         (ActionKind::SecretAccess, "secret_access"),
-    ]);
-    assert_wire(&[
-        (ErrorCode::InvalidArgument, "invalid_argument"),
-        (ErrorCode::NotFound, "not_found"),
-        (ErrorCode::Conflict, "conflict"),
-        (ErrorCode::ContractInvalid, "contract_invalid"),
-        (ErrorCode::ApprovalRequired, "approval_required"),
-        (ErrorCode::ApprovalExpired, "approval_expired"),
-        (ErrorCode::SessionStateInvalid, "session_state_invalid"),
-        (ErrorCode::EnforcementUnavailable, "enforcement_unavailable"),
-        (ErrorCode::UnsupportedPlatform, "unsupported_platform"),
-        (ErrorCode::LocalModelUnavailable, "local_model_unavailable"),
-        (ErrorCode::TransportUnavailable, "transport_unavailable"),
-        (ErrorCode::Internal, "internal"),
     ]);
     assert_wire(&[(AgentKind::ClaudeCode, "claude_code")]);
     assert_wire(&[
@@ -585,5 +827,22 @@ fn enum_wire_strings_are_exact() {
         (LocalModelState::Error, "error"),
     ]);
     assert_wire(&[(ModelAuthority::Advisory, "advisory")]);
+    assert_wire(&[
+        (CloudProvider::Anthropic, "anthropic"),
+        (CloudProvider::Openai, "openai"),
+        (CloudProvider::Gemini, "gemini"),
+    ]);
+    assert_wire(&[
+        (CloudModelState::Disabled, "disabled"),
+        (CloudModelState::KeyMissing, "key_missing"),
+        (CloudModelState::Ready, "ready"),
+        (CloudModelState::Unreachable, "unreachable"),
+        (CloudModelState::Error, "error"),
+    ]);
+    assert_wire(&[
+        (ProposalSource::Template, "template"),
+        (ProposalSource::LocalModel, "local_model"),
+        (ProposalSource::CloudModel, "cloud_model"),
+    ]);
     assert_wire(&[(Resolution::Approve, "approve"), (Resolution::Deny, "deny")]);
 }

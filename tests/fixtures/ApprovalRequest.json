@@ -1,0 +1,6 @@
+[
+  { "id": "apr_01J9Z3K8V0XQ7T5R2M4NAPR001", "actionId": "act_01J9Z3K8V0XQ7T5R2M4NACT007", "sessionId": "ses_01J9Z3K8V0XQ7T5R2M4NSES003", "summary": "Run git in /ws/demo-project (arguments redacted)", "status": "pending", "requestedAt": "2026-12-20T10:07:40Z", "expiresAt": "2026-12-20T10:09:40Z", "provenance": "mock" },
+  { "id": "apr_01J9Z3K8V0XQ7T5R2M4NAPR002", "actionId": "act_01J9Z3K8V0XQ7T5R2M4NACT008", "sessionId": "ses_01J9Z3K8V0XQ7T5R2M4NSES003", "summary": "Run git in /ws/demo-project (arguments redacted)", "status": "denied", "requestedAt": "2026-12-20T10:08:00Z", "expiresAt": "2026-12-20T10:10:00Z", "resolvedAt": "2026-12-20T10:08:30Z", "provenance": "mock" },
+  { "id": "apr_01J9Z3K8V0XQ7T5R2M4NAPR003", "actionId": "act_01J9Z3K8V0XQ7T5R2M4NACT009", "sessionId": "ses_01J9Z3K8V0XQ7T5R2M4NSES003", "summary": "Run git in /ws/demo-project (arguments redacted)", "status": "expired", "requestedAt": "2026-12-20T10:09:00Z", "expiresAt": "2026-12-20T10:11:00Z", "provenance": "mock" },
+  { "id": "apr_01J9Z3K8V0XQ7T5R2M4NAPR004", "actionId": "act_01J9Z3K8V0XQ7T5R2M4NACT013", "sessionId": "ses_01J9Z3K8V0XQ7T5R2M4NSES003", "summary": "Run git in /ws/demo-project (arguments redacted)", "status": "approved", "requestedAt": "2026-12-20T10:12:00Z", "expiresAt": "2026-12-20T10:14:00Z", "resolvedAt": "2026-12-20T10:12:40Z", "provenance": "mock" }
+]

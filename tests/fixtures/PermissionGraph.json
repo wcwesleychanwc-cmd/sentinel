@@ -1,0 +1,53 @@
+[
+  {
+    "id": "grf_01J9Z3K8V0XQ7T5R2M4NGRF001",
+    "contractId": "ctr_01J9Z3K8V0XQ7T5R2M4NCTR002",
+    "baseContractId": null,
+    "nodes": [
+      { "id": "agt_01J9Z3K8V0XQ7T5R2M4NAGT002", "kind": "agent", "label": "Claude Code (demo workspace)", "change": "unchanged" },
+      { "id": "ctr_01J9Z3K8V0XQ7T5R2M4NCTR002", "kind": "contract", "label": "Demo workspace contract", "change": "unchanged" },
+      { "id": "rul_01J9Z3K8V0XQ7T5R2M4NRBX001", "kind": "rule", "label": "Read the project README", "change": "unchanged" },
+      { "id": "/ws/README.md", "kind": "resource", "label": "/ws/README.md", "change": "unchanged" },
+      { "id": "file_read", "kind": "action", "label": "file_read", "change": "unchanged" },
+      { "id": "rul_01J9Z3K8V0XQ7T5R2M4NRBX004", "kind": "rule", "label": "Git needs a human yes", "change": "unchanged" },
+      { "id": "git", "kind": "resource", "label": "git", "change": "unchanged" },
+      { "id": "rul_01J9Z3K8V0XQ7T5R2M4NRBX007", "kind": "rule", "label": "Deny DEMO_API_TOKEN", "change": "unchanged" },
+      { "id": "DEMO_API_TOKEN", "kind": "resource", "label": "DEMO_API_TOKEN", "change": "unchanged" }
+    ],
+    "edges": [
+      { "from": "ctr_01J9Z3K8V0XQ7T5R2M4NCTR002", "to": "rul_01J9Z3K8V0XQ7T5R2M4NRBX001", "effect": "allow", "change": "unchanged" },
+      { "from": "rul_01J9Z3K8V0XQ7T5R2M4NRBX001", "to": "/ws/README.md", "effect": "allow", "change": "unchanged" },
+      { "from": "rul_01J9Z3K8V0XQ7T5R2M4NRBX001", "to": "file_read", "effect": "allow", "change": "unchanged" },
+      { "from": "ctr_01J9Z3K8V0XQ7T5R2M4NCTR002", "to": "rul_01J9Z3K8V0XQ7T5R2M4NRBX004", "effect": "require_approval", "change": "unchanged" },
+      { "from": "rul_01J9Z3K8V0XQ7T5R2M4NRBX004", "to": "git", "effect": "require_approval", "change": "unchanged" },
+      { "from": "ctr_01J9Z3K8V0XQ7T5R2M4NCTR002", "to": "rul_01J9Z3K8V0XQ7T5R2M4NRBX007", "effect": "deny", "change": "unchanged" },
+      { "from": "rul_01J9Z3K8V0XQ7T5R2M4NRBX007", "to": "DEMO_API_TOKEN", "effect": "deny", "change": "unchanged" }
+    ],
+    "generatedAt": "2026-12-20T10:03:00Z",
+    "provenance": "mock"
+  },
+  {
+    "id": "grf_01J9Z3K8V0XQ7T5R2M4NGRF002",
+    "contractId": "ctr_01J9Z3K8V0XQ7T5R2M4NCTR002",
+    "baseContractId": "ctr_01J9Z3K8V0XQ7T5R2M4NCTR001",
+    "nodes": [
+      { "id": "agt_01J9Z3K8V0XQ7T5R2M4NAGT002", "kind": "agent", "label": "Claude Code (demo workspace)", "change": "unchanged" },
+      { "id": "ctr_01J9Z3K8V0XQ7T5R2M4NCTR001", "kind": "contract", "label": "Read-only demo contract (superseded)", "change": "removed" },
+      { "id": "ctr_01J9Z3K8V0XQ7T5R2M4NCTR002", "kind": "contract", "label": "Demo workspace contract", "change": "added" },
+      { "id": "rul_01J9Z3K8V0XQ7T5R2M4NRBX008", "kind": "rule", "label": "Read docs", "change": "removed" },
+      { "id": "rul_01J9Z3K8V0XQ7T5R2M4NRBX001", "kind": "rule", "label": "Read the project README", "change": "added" },
+      { "id": "/ws/docs/**", "kind": "resource", "label": "/ws/docs/**", "change": "removed" },
+      { "id": "/ws/README.md", "kind": "resource", "label": "/ws/README.md", "change": "added" },
+      { "id": "file_read", "kind": "action", "label": "file_read", "change": "unchanged" }
+    ],
+    "edges": [
+      { "from": "ctr_01J9Z3K8V0XQ7T5R2M4NCTR001", "to": "rul_01J9Z3K8V0XQ7T5R2M4NRBX008", "effect": "allow", "change": "removed" },
+      { "from": "rul_01J9Z3K8V0XQ7T5R2M4NRBX008", "to": "/ws/docs/**", "effect": "allow", "change": "removed" },
+      { "from": "ctr_01J9Z3K8V0XQ7T5R2M4NCTR002", "to": "rul_01J9Z3K8V0XQ7T5R2M4NRBX001", "effect": "allow", "change": "added" },
+      { "from": "rul_01J9Z3K8V0XQ7T5R2M4NRBX001", "to": "/ws/README.md", "effect": "allow", "change": "added" },
+      { "from": "rul_01J9Z3K8V0XQ7T5R2M4NRBX001", "to": "file_read", "effect": "allow", "change": "added" }
+    ],
+    "generatedAt": "2026-12-20T10:03:30Z",
+    "provenance": "mock"
+  }
+]
