@@ -73,22 +73,39 @@ fn rule(
     }
 }
 
-// shortcut: only the root .env is denied. Globbed secret forms (.env.*, **/.env, *.pem, *.key, id_rsa*, id_ed25519*) are not valid resource syntax, so nested secrets stay readable, upgrade when the pattern syntax allows them.
-fn read_only_rules(ws: &str) -> Vec<PolicyRuleInput> {
-    vec![
-        rule(
-            Effect::Allow,
-            ActionKind::FileRead,
-            format!("{ws}/**"),
-            "Read files in the workspace",
-        ),
+/// Secret files at the workspace root that every template denies.
+const ROOT_SECRETS: &[&str] = &[
+    ".env",
+    ".env.local",
+    ".env.development",
+    ".env.production",
+    ".env.test",
+];
+
+fn deny_root_secrets(
+    ws: &str,
+    action_kind: ActionKind,
+) -> impl Iterator<Item = PolicyRuleInput> + '_ {
+    ROOT_SECRETS.iter().map(move |name| {
         rule(
             Effect::Deny,
-            ActionKind::FileRead,
-            format!("{ws}/.env"),
-            "Never read the workspace .env file",
-        ),
-    ]
+            action_kind,
+            format!("{ws}/{name}"),
+            "Never touch workspace secret files",
+        )
+    })
+}
+
+// shortcut: only root .env files are denied. Globbed secret forms (.env.*, **/.env, *.pem, *.key, id_rsa*, id_ed25519*) are not valid resource syntax, so nested secrets stay readable, upgrade when the pattern syntax allows them.
+fn read_only_rules(ws: &str) -> Vec<PolicyRuleInput> {
+    let mut rules = vec![rule(
+        Effect::Allow,
+        ActionKind::FileRead,
+        format!("{ws}/**"),
+        "Read files in the workspace",
+    )];
+    rules.extend(deny_root_secrets(ws, ActionKind::FileRead));
+    rules
 }
 
 fn edit_workspace_rules(ws: &str) -> Vec<PolicyRuleInput> {
@@ -99,12 +116,6 @@ fn edit_workspace_rules(ws: &str) -> Vec<PolicyRuleInput> {
             ActionKind::FileWrite,
             format!("{ws}/**"),
             "Create and edit files in the workspace",
-        ),
-        rule(
-            Effect::Deny,
-            ActionKind::FileWrite,
-            format!("{ws}/.env"),
-            "Never write the workspace .env file",
         ),
         rule(
             Effect::Allow,
@@ -125,6 +136,8 @@ fn edit_workspace_rules(ws: &str) -> Vec<PolicyRuleInput> {
             "Never delete git metadata",
         ),
     ]);
+    rules.extend(deny_root_secrets(ws, ActionKind::FileWrite));
+    rules.extend(deny_root_secrets(ws, ActionKind::FileDelete));
     rules
 }
 

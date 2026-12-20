@@ -125,6 +125,26 @@ fn fallback_is_read_only_least_privilege() {
         [
             (Effect::Allow, ActionKind::FileRead, "/synthetic/ws/**"),
             (Effect::Deny, ActionKind::FileRead, "/synthetic/ws/.env"),
+            (
+                Effect::Deny,
+                ActionKind::FileRead,
+                "/synthetic/ws/.env.local"
+            ),
+            (
+                Effect::Deny,
+                ActionKind::FileRead,
+                "/synthetic/ws/.env.development"
+            ),
+            (
+                Effect::Deny,
+                ActionKind::FileRead,
+                "/synthetic/ws/.env.production"
+            ),
+            (
+                Effect::Deny,
+                ActionKind::FileRead,
+                "/synthetic/ws/.env.test"
+            ),
         ]
     );
 }
@@ -252,31 +272,38 @@ fn edit_template_keeps_git_metadata_denied() {
 }
 
 #[test]
-fn every_template_denies_root_env_for_reads_and_for_writes_where_allowed() {
+fn every_template_denies_root_env_files_for_each_allowed_file_action() {
+    const SECRETS: &[&str] = &[
+        ".env",
+        ".env.local",
+        ".env.development",
+        ".env.production",
+        ".env.test",
+    ];
     for (intent, _) in SELECTION {
         let contract = propose(intent);
-        let denied = |kind: ActionKind| {
-            contract.rules.iter().any(|r| {
-                r.effect == Effect::Deny
-                    && r.action_kind == kind
-                    && r.resource == "/synthetic/ws/.env"
-            })
-        };
-        assert!(
-            denied(ActionKind::FileRead),
-            "{}: .env readable",
-            contract.name
-        );
-        let allows_write = contract
-            .rules
-            .iter()
-            .any(|r| r.effect == Effect::Allow && r.action_kind == ActionKind::FileWrite);
-        if allows_write {
-            assert!(
-                denied(ActionKind::FileWrite),
-                "{}: .env writable",
-                contract.name
-            );
+        for kind in [
+            ActionKind::FileRead,
+            ActionKind::FileWrite,
+            ActionKind::FileDelete,
+        ] {
+            let allowed = contract
+                .rules
+                .iter()
+                .any(|r| r.effect == Effect::Allow && r.action_kind == kind);
+            if !allowed {
+                continue;
+            }
+            for name in SECRETS {
+                let path = format!("/synthetic/ws/{name}");
+                assert!(
+                    contract.rules.iter().any(|r| r.effect == Effect::Deny
+                        && r.action_kind == kind
+                        && r.resource == path),
+                    "{}: {kind:?} {name} not denied",
+                    contract.name
+                );
+            }
         }
     }
 }
