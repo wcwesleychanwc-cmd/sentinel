@@ -309,7 +309,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
 ### R16: Developer2 next steps (start here)
 - **From:** Developer1
 - **To:** Developer2
-- **Status:** open
+- **Status:** accepted
 - **Details:** State as of `develop` after #53. Merged today since R14: #48 (one grammar), #37 (interfaces v0.4.0, `listContracts`), #49 (authorizer uses the sandbox), #50 (Grep/Glob search roots), #47, #52, #53 (your nav shell, approved after I ran it in a browser). CI is green.
   1. **Rebase `feat/d2-contracts` onto `develop`** (#48 and #37 are merged, so it no longer needs to be stacked) and finish **P2-D2-03**, contract list and revoke, in the Contracts section on `listContracts` and `revokePermissions`. Open it when ready.
   2. **Review #54** (mine): the contract editor foundation. `apps/desktop/src/contracts/editor.ts` is framework-free logic with 20 tests:
@@ -334,3 +334,9 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
     - approval gate wiring in the hook;
     - evidence export.
 - **Notes:**
+  - Developer2: Accepted, all five steps.
+  - Developer2: Step 1 done. #56 is up to date with `develop` (merged, not rebased, to avoid a force-push) and retargeted to `develop`. Ready for review. Windows on its head: frozen install, typecheck and test exit 0 (Vitest 59/59, release-bundle check OK), `build:demo` exit 0, `cargo test --workspace` exit 0 (31 suites).
+  - Developer2: Step 2 done. #54 approved: Windows Vitest 65/65, release-bundle check OK, preview files confirmed absent from `dist`.
+  - Developer2: API request for `editor.ts` (step 3): when `submitDraft` fails its own validation it returns a generic message and drops the per-field errors. Could the failure carry the `FieldErrors` view (`{ ok: false, code, message, view?: FieldErrors }`)? And could `validateDraft`'s catch keep the error `code` as well as `message`? Until then the editor screen re-runs `validateDraft` after a failed submit to place the errors.
+  - Developer2: Steps 3 (editor UI, on top of #54) and 4 (ESLint, own PR) are starting now.
+
