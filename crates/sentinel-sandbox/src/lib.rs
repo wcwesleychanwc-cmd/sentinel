@@ -26,6 +26,8 @@ pub enum NormalizeError {
     Io,
     /// No normalizer for this action kind in this build.
     Unsupported,
+    /// Native Windows has no path enforcement in this build.
+    UnsupportedPlatform,
 }
 
 impl fmt::Display for NormalizeError {
@@ -36,6 +38,7 @@ impl fmt::Display for NormalizeError {
             Self::Malformed => "resource is malformed",
             Self::Io => "filesystem check failed",
             Self::Unsupported => "action kind has no normalizer",
+            Self::UnsupportedPlatform => "platform has no path enforcement",
         })
     }
 }
@@ -81,8 +84,12 @@ pub struct Workspace {
 }
 
 impl Workspace {
-    /// Canonicalizes `root`, which must exist and be absolute.
+    /// Canonicalizes `root`, which must exist and be absolute. Fails on Windows: native Windows is
+    /// unsupported for enforcement (docs/architecture/os-isolation.md), so every path check fails closed.
     pub fn new(root: impl AsRef<Path>) -> Result<Self, NormalizeError> {
+        if cfg!(windows) {
+            return Err(NormalizeError::UnsupportedPlatform);
+        }
         let root = root.as_ref();
         if !root.is_absolute() {
             return Err(NormalizeError::NotAbsolute);
