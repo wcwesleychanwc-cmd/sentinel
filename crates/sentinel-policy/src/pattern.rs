@@ -282,9 +282,8 @@ pub fn matches_folded(kind: ActionKind, pattern: &str, resource: &str) -> bool {
 /// containing `*`) lie at or under `resource`, compared folded like deny rules? For Glob/Grep, whose
 /// resource is a search root: a rule below the root must hit, so `/ws/**/.env` and `/ws/a*/x` hit root
 /// `/ws` (prefix `/ws`) but not `/other`.
-// shortcut: the evaluator cannot tell a search root from a plain file, so a root strictly under the
-// prefix (Grep `/ws/src` vs `/ws/**/.env`) is not hit; treating it as a hit would deny every read
-// under `/ws`. Close it when ActionRequest carries the tool name.
+// The evaluator is tool-agnostic, so a root strictly under the prefix (Grep `/ws/src` vs
+// `/ws/**/.env`) is caught by the authorizer through `could_match_under`.
 pub fn covers_descendant(pattern: &str, resource: &str) -> bool {
     if check_rule_pattern(ActionKind::FileRead, Effect::Deny, pattern).is_err()
         || !valid_resource(ActionKind::FileRead, resource)
@@ -298,6 +297,23 @@ pub fn covers_descendant(pattern: &str, resource: &str) -> bool {
         .collect::<Vec<_>>()
         .join("/");
     root == "/" || literal == root || literal.starts_with(&format!("{root}/"))
+}
+
+/// Matches a valid `pattern` (deny grammar) `root`'s subtree: could it match `root` itself or any path
+/// below it, compared folded? For a Grep/Glob search root. Malformed input returns true (fail closed).
+pub fn could_match_under(pattern: &str, root: &str) -> bool {
+    if check_rule_pattern(ActionKind::FileRead, Effect::Deny, pattern).is_err()
+        || !valid_resource(ActionKind::FileRead, root)
+    {
+        return true;
+    }
+    let (pattern, root) = (fold(pattern), fold(root));
+    if root == "/" {
+        return true;
+    }
+    // Some leading run of pattern segments must match the whole root; the rest matches below it.
+    let ps: Vec<&str> = pattern[1..].split('/').collect();
+    (1..=ps.len()).any(|i| glob_match(&ps[..i].join("/"), &root[1..]))
 }
 
 /// Does a valid `pattern` match a valid `resource`? Malformed input never matches.
@@ -398,6 +414,30 @@ fn segment_match(p: &[u8], t: &[u8]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn could_match_under_cases() {
+        for (p, r, want) in [
+            ("/ws/**/.env", "/ws/src", true),
+            ("/ws/**/.env", "/ws", true),
+            ("/ws/**/.env", "/other", false),
+            ("/ws/**/.env", "/ws2", false),
+            ("/ws/a*/x", "/ws/abc", true),
+            ("/ws/a*/x", "/ws/b", false),
+            ("/ws/secret/**", "/ws/secret/deep", true),
+            ("/ws/x/.env", "/ws", true),
+            ("/ws/x/.env", "/ws/y", false),
+            ("/**/id_rsa*", "/any/where", true),
+            ("/ws/x/.env", "/", true),
+            ("/WS/**/.ENV", "/ws/src", true),
+            ("/ws/*", "/ws/a/b", false),
+            ("/ws/x/.env", "/ws/x/.env/deeper", false),
+            ("bad", "/ws", true),
+            ("/ws/**/.env", "bad", true),
+        ] {
+            assert_eq!(could_match_under(p, r), want, "{p} vs {r}");
+        }
+    }
     use std::time::Instant;
 
     const FR: ActionKind = ActionKind::FileRead;

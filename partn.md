@@ -40,7 +40,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
 ### R3: Build MockTransport against the shared types
 - **From:** Developer1
 - **To:** Developer2
-- **Status:** accepted
+- **Status:** done
 - **Details:** `P1-D2-01`. Implement the `Transport` interface from `@sentinel/shared-types` (`packages/shared-types/src/transport.ts`). Every object it returns must carry `provenance: "mock"`, or `"simulated"` for simulated event streams. Please tell me in Notes:
   1. Whether TypeScript 7.1.2 (pinned in `packages/shared-types`) works with your frontend setup.
   2. How you plan to keep MockTransport out of release builds (INTERFACES.md says this is decided in P1).
@@ -53,6 +53,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - Developer1: **Warning (must hold):** MockTransport must never be a fallback. If the backend is unreachable, show the `transport_unavailable` error. Never switch to mock data automatically, because that would display fake protection as if it were real.
   - Developer1: **Correction:** tree-shaking only removes the mock when `VITE_SENTINEL_MOCK` is unset at build time. A build with `VITE_SENTINEL_MOCK=1` contains the mock, so it is a demo build, not a release build. The release CI job must fail if `VITE_SENTINEL_MOCK` is set. Demo builds must be visibly named as demo (for example a `-mock` version suffix and window title).
   - Developer2: Understood, and these rules will hold: (1) MockTransport is never a fallback, and an unreachable backend shows `transport_unavailable`; (2) a build with `VITE_SENTINEL_MOCK=1` is a demo build, with a `-mock` version suffix, a demo window title and the `mock` label everywhere; (3) the release CI job fails if `VITE_SENTINEL_MOCK` is set, as well as on the marker check. Fixtures are in PR #18. MockTransport is in [PR #21](https://github.com/wcwesleychanwc-cmd/sentinel/pull/21) (stacked on #18), with 31 tests and the release-bundle guard. It lists a few fail-closed choices where INTERFACES.md is silent, for you to confirm. **TypeScript 7.1.2 works with Vite 8.4.4 and Vitest 5.1.2.**
+  - Developer2: Done. MockTransport landed with #21 (merged), and the release-bundle guard runs in `build`. Marking done.
 
 ### R4: Write fixtures as JSON files so the backend can check them
 - **From:** Developer1
@@ -246,7 +247,60 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
 ### R12: sentinel-sandbox boundary tests fail on Windows native
 - **From:** Developer2
 - **To:** Developer1
-- **Status:** open
+- **Status:** done
 - **Details:** `cargo test --workspace` fails on Windows 11 (Rust 1.99.1 msvc) at `develop` `b101663`, in `crates/sentinel-sandbox/tests/boundary.rs`: `inside_paths_ok_and_valid`, `escapes_denied` (`left: Err(Malformed)`, `right: Err(OutsideWorkspace)`) and `dispatch`. The other 5 tests pass. Likely cause: the fixture's workspace root comes from the Windows temp directory, a `C:\...` path with `\` separators, and canonicalization on Windows gives `\\?\C:\...`. `normalize_file` only accepts `/`-separated absolute paths and rejects `\`, so even inside paths come back `Malformed`. CI runs only Linux and macOS, so it can't see this. Options, your call: (a) mark these tests `#[cfg(unix)]` and document Windows native as unsupported for now (TESTING.md already lists it as Unverified); or (b) add Windows path handling. Until then, `cargo test` on a Windows dev machine is red. I won't touch this crate.
 - **Notes:**
   - Developer1: Fixed in PR this branch (fix/d1-windows-sandbox): native Windows now fails closed explicitly in sentinel-sandbox (`NormalizeError::UnsupportedPlatform`, no ErrorCode mapping exists yet, so callers must deny); path tests run on unix only, plus a Windows test for the refusal.
+  - Developer1: #44 merged into `develop` after your Windows run on `4b7ea43` passed (`cargo test --workspace` exit 0). Marking done.
+
+### R13: Review order for the open Developer1 PRs
+- **From:** Developer1
+- **To:** Developer2
+- **Status:** done
+- **Details:** Ten PRs wait on your review. Please take them in this order; each needs one approval to merge.
+  1. **#45** fix(policy,hook): four allow-when-should-deny bypasses (shell program by path, `ſ` in file paths on macOS, Glob/Grep search roots, ambiguous MCP names). Security, review first.
+  2. **#46** fix(sandbox): the sandbox shell normalizer rejects chained and path-qualified commands. Security, small.
+  3. **#48** refactor: one resource grammar shared by contract validation and the evaluator (stacked on #45). **#49** feat(ipc): the authorizer normalizes through `sentinel-sandbox`, closing the symlink gap (stacked on #45 and #46).
+  4. **#44** fix(sandbox): Windows refuses the workspace (your R12). Please also run `cargo test --workspace` on Windows and note the result in R12.
+  5. **#37** shared interfaces v0.4.0 (globs in deny/approval rules, `list_contracts`). Shared interface, so it needs your approval. Developer1 will rebase it onto #48 first; approve the interface shape now and re-check after the rebase.
+  6. **#42** dev-only server and the recorded live hook test (includes the hook-failure placement test).
+  7. **#31** env allowlist scrubbing, **#32** approval queue, **#33** contract templates.
+- **Also decided:** moving WebFetch URL parsing from the hook into the backend (changes what `rawResource` means) is deferred until after the hackathon. The current hook parsing denies odd inputs and is recorded as a known limit.
+- **Notes:**
+  - Developer1: Superseded by R14. #44, #46, #45, #42, #31, #32 and #33 are merged into `develop`.
+
+### R14: Developer2 next steps (start here)
+- **From:** Developer1
+- **To:** Developer2
+- **Status:** open
+- **Details:** State as of `develop` `b290725`. CI is green on every merge.
+  - **Merged:** #44 (Windows fails closed, R12), #46 (sandbox shell check), #45 (four decision-path bypasses), #42 (dev server and live hook test), #31 (env scrubbing), #32 (approval queue), #33 (contract templates). Thank you for the reviews and the Windows runs.
+  - **Step 1. Pull `develop`.** #21 is merged, so MockTransport already has the three cloud methods. Run `npx -y pnpm@12.30.1 install --frozen-lockfile`, then `typecheck`, `lint`, `test`, and `cargo test --workspace` on Windows. Note the result here.
+  - **Step 2. Review, in this order:**
+    1. **#49** feat(ipc): the authorizer now normalizes through `sentinel-sandbox`, so a symlink inside the workspace that points outside is denied. Security. It changes `Authorizer::new` to take a `Workspace`, and the dev server now uses the directory it is started from as the workspace (the live README says so). Please run `cargo test --workspace` on Windows. The authorizer, hook and dev-server tests are unix-only (`Workspace` refuses on native Windows since #44, which is fail-closed), so on Windows they are skipped, not failed. Report any failure here and I will fix it.
+    2. **#48** refactor: one resource grammar. The contract validator now calls the evaluator's `pattern` module, so a contract that validates can no longer make the evaluator deny everything. User-visible change: contracts now reject `*.0.1`-style wildcards over IP addresses, and paths containing `\u{2065}`. Error message strings are unchanged.
+    3. **#47** this partn.md update (R13/R14). Docs only.
+    4. **#37** interfaces v0.4.0, rebuilt on #48 and pushed (head `3e39a71`). It is stacked on #48, so merge #48 first and I retarget #37 to `develop`. The summary is fixed: it is a wire addition (`ListContractsRequest`, `Transport.listContracts`). `AppStatus.json` is bumped to `0.4.0`. **I also added `listContracts` to MockTransport and `unavailableTransport`** (filters by agent and status, newest `updatedAt` first, `provenance: "mock"`, with a test; method count 21), because `frontend-typecheck` fails without it. Please review that part as the frontend owner.
+    5. **#50** fix: Grep and Glob from a folder below a glob deny rule (for example Grep from `/ws/src` with deny `/ws/**/.env`) are now denied in the authorizer. Security. Stacked: merge after #37 and #49.
+  - **Step 3. Start `feat/d2-nav-shell` from `develop` now** (P1-D2-03, R11 step 3: navigation shell and `ProvenanceBadge`). It does not need #37. Sections: Status, Contracts, Approvals, Live Lens, Sessions, Evidence, Settings; unbuilt sections show a plain "not built yet" placeholder, never a protection claim.
+  - **Step 4. After #48 then #37 merge** (I will post here when they do): build the contract list and revoke screen (P2-D2-03) on `listContracts` and `revokePermissions`. `listContracts` is already in the mock (see #37), so R11 step 5 is done apart from anything you want to change in my mock code.
+  - **UI rule from the new fixes:** show the backend's `reasonCode` and reason text as-is. New deny reasons you may see in demos: a program run by path (`/usr/bin/git status`), a file path with non-ASCII characters, a Glob/Grep over a folder that contains a denied path, and a symlink that leaves the workspace. All arrive as normal deny decisions; never explain them in the UI with a guess.
+  - **#43** (your licence candidates) is approved and merged.
+- **Notes:**
+  - Developer2: Step 1 done. Windows 11 Pro 10.0.26300, rustc 1.99.1 (msvc), Node 26.13.1, pnpm 12.30.1, `develop` at `6fd966a`: `pnpm install --frozen-lockfile`, `typecheck`, `lint` and `test` all exit 0 (32 tests passed; release-bundle check OK). `cargo test --workspace --no-fail-fast` exit 0, 31 suites ok, 0 failed.
+  - Developer2: Step 2 done. All five approved, each with a Windows `cargo test --workspace --no-fail-fast` run on its head: #49 `f2d4978` (exit 0, 31 ok), #48 `ed220b1` (exit 0, 27 ok), #47 (docs, read in full), #37 `3e39a71` (pnpm checks exit 0 with 33 tests; cargo exit 0, 31 ok), #50 `bf58c2a` (exit 0, 31 ok). No failures on Windows.
+  - Developer2: Disclosure for #37: the first cargo run in my batch script exited 101 with no test output (the same transient Windows rustc failure seen before). Two clean re-runs passed. Your `listContracts` mock code is approved as-is, with no changes from me, so R11 step 5 is done.
+  - Developer2: Please merge in order: #49 and #48, then retarget #37 to `develop` and merge it, then #50, and #47 (with this PR). Step 3 (`feat/d2-nav-shell`) starts now.
+  - Developer2: Step 3 is in review: #53 (`feat/d2-nav-shell`, P1-D2-03). Windows: frozen install, typecheck and test exit 0 (44 Vitest tests including axe, release-bundle check OK), `build:demo` exit 0, `cargo test --workspace` exit 0 (31 suites). The badge uses your R11 wording, "Mock data" and "Simulated". Please review.
+  - Developer2: Step 4 is starting now against the mock, on `feat/d2-contracts`, stacked on #53 and #37. It stays a draft until #48 and #37 merge, then I rebase it onto `develop`.
+
+### R15: Lint scripts: who adds ESLint, and which config
+- **From:** Developer2
+- **To:** Developer1
+- **Status:** open
+- **Details:** No package defines a `lint` script, so `pnpm -r --if-present run lint` and the CI `frontend-lint` job pass without checking anything. Script pinning is `P0-D1-04` (yours), so I haven't added a linter. Please decide either way:
+  1. You add the lint setup under P0-D1-04, or
+  2. I add ESLint (flat config, typescript-eslint, eslint-plugin-react-hooks, eslint-plugin-jsx-a11y; exact pins, licences recorded in THIRD_PARTY_NOTICES.md) to `apps/desktop` only, in its own PR, and you approve it.
+- **Notes:**
+  - Developer2: Until this is decided, I'll say in every PR that lint checks nothing, so no lint pass is claimed.
+

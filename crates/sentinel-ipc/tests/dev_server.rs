@@ -40,6 +40,8 @@ impl Scratch {
         let dir = std::env::temp_dir().join(format!("sdv{}-{n}", std::process::id()));
         fs::create_dir_all(dir.join("ws")).unwrap();
         fs::write(dir.join("ws/secret.txt"), "synthetic-secret-value").unwrap();
+        // Canonical, so rule paths match the sandbox (macOS /var is /private/var).
+        let dir = dir.canonicalize().unwrap();
         Self { dir }
     }
 
@@ -89,6 +91,8 @@ impl Server {
             .args([
                 "run",
                 "-q",
+                "--manifest-path",
+                concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml"),
                 "-p",
                 "sentinel-ipc",
                 "--example",
@@ -99,6 +103,8 @@ impl Server {
             .arg(contract)
             .arg("--socket")
             .arg(scratch.socket())
+            // The server uses its working directory as the workspace.
+            .current_dir(scratch.workspace())
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
