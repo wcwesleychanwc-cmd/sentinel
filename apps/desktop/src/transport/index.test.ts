@@ -36,7 +36,7 @@ describe("transport selection", () => {
 describe("unavailable transport", () => {
   it("rejects every method with transport_unavailable", async () => {
     const names = Object.keys(unavailableTransport) as (keyof Transport)[];
-    expect(names).toHaveLength(17);
+    expect(names).toHaveLength(20);
     for (const name of names) {
       const method = unavailableTransport[name] as unknown as (...args: unknown[]) => Promise<unknown>;
       await expect(method({}, () => {})).rejects.toMatchObject({ code: "transport_unavailable" });

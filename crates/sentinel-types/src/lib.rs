@@ -6,6 +6,7 @@ mod action;
 mod agent;
 mod app;
 mod approval;
+mod cloud_model;
 mod common;
 mod contract;
 mod enforcement;
@@ -20,6 +21,7 @@ pub use action::*;
 pub use agent::*;
 pub use app::*;
 pub use approval::*;
+pub use cloud_model::*;
 pub use common::*;
 pub use contract::*;
 pub use enforcement::*;
@@ -31,4 +33,4 @@ pub use operations::*;
 pub use session::*;
 
 /// Version of the INTERFACES.md contract these types implement.
-pub const SCHEMA_VERSION: &str = "0.2.0";
+pub const SCHEMA_VERSION: &str = "0.3.0";

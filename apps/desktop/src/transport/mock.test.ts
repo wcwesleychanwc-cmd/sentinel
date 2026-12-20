@@ -20,6 +20,9 @@ const METHODS: Record<keyof Transport, true> = {
   exportEvidenceReport: true,
   configureLocalModel: true,
   getLocalModelStatus: true,
+  configureCloudModel: true,
+  getCloudModelStatus: true,
+  clearCloudKey: true,
   subscribeEvents: true,
 };
 
@@ -227,6 +230,20 @@ describe("MockTransport", () => {
     const report = await transport.exportEvidenceReport({ format: "markdown" });
     expect(report).toMatchObject({ format: "markdown", redacted: true, provenance: "mock" });
     await expectCode(transport.exportEvidenceReport({ sessionIds: ["ses_missing"], format: "json" }), "not_found");
+  });
+
+  it("cloud settings never return the key and never report ready", async () => {
+    const transport = new MockTransport();
+    const key = "dummy-key-not-real-0000";
+    const s = await transport.configureCloudModel({ provider: "anthropic", enabled: true, apiKey: key, consentToSendIntent: true });
+    expect(s).toMatchObject({ state: "unreachable", keyConfigured: true, authority: "advisory", provenance: "mock" });
+    expect(s.consentedAt).toBeDefined();
+    expect(JSON.stringify(await transport.getCloudModelStatus())).not.toContain(key);
+    const noConsent = await transport.configureCloudModel({ provider: "anthropic", enabled: true, consentToSendIntent: false });
+    expect(noConsent.state).toBe("disabled");
+    expect(noConsent.consentedAt).toBeUndefined();
+    expect((await transport.configureCloudModel({ provider: "openai", enabled: true, consentToSendIntent: true })).state).toBe("key_missing");
+    expect(await transport.clearCloudKey({ provider: "anthropic" })).toMatchObject({ state: "disabled", keyConfigured: false });
   });
 
   it("configureLocalModel never reports ready when enabled", async () => {

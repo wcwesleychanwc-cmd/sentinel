@@ -1,13 +1,16 @@
 //! Request and response shapes for the operations table in INTERFACES.md.
 //! Responses that are a bare model reuse the model type directly.
 
+use std::fmt;
+
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
 use crate::agent::AgentKind;
 use crate::approval::ApprovalStatus;
+use crate::cloud_model::CloudProvider;
 use crate::common::ErrorCode;
-use crate::contract::{PolicyRuleInput, SecurityContract};
+use crate::contract::{PolicyRuleInput, ProposalSource, SecurityContract};
 use crate::event::{EventCategory, SecurityEvent};
 use crate::evidence::ReportFormat;
 
@@ -74,6 +77,12 @@ pub struct ValidateContractResponse {
 pub struct GenerateProposedContractRequest {
     pub agent_id: String,
     pub intent: String,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[ts(optional)]
+    pub engine: Option<ProposalSource>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[ts(optional)]
+    pub cloud_provider: Option<CloudProvider>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -226,3 +235,45 @@ pub struct ConfigureLocalModelRequest {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[ts(export)]
 pub struct GetLocalModelStatusRequest {}
+
+/// apiKey is write-only: the backend stores it in the OS keychain and never returns it.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export)]
+pub struct ConfigureCloudModelRequest {
+    pub provider: CloudProvider,
+    pub enabled: bool,
+    /// Never serialized by the backend, so the key cannot reach logs, events or exports.
+    #[serde(skip_serializing, default)]
+    #[ts(optional)]
+    pub api_key: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[ts(optional)]
+    pub model_name: Option<String>,
+    pub consent_to_send_intent: bool,
+}
+
+/// Hand-written so the key never prints. Do not derive Debug here.
+impl fmt::Debug for ConfigureCloudModelRequest {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("ConfigureCloudModelRequest")
+            .field("provider", &self.provider)
+            .field("enabled", &self.enabled)
+            .field("api_key", &self.api_key.as_ref().map(|_| "[redacted]"))
+            .field("model_name", &self.model_name)
+            .field("consent_to_send_intent", &self.consent_to_send_intent)
+            .finish()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export)]
+pub struct GetCloudModelStatusRequest {}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export)]
+pub struct ClearCloudKeyRequest {
+    pub provider: CloudProvider,
+}

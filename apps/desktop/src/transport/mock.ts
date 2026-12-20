@@ -3,6 +3,10 @@ import type {
   AppStatus,
   ApprovalRequest,
   CalculatePermissionDiffRequest,
+  ClearCloudKeyRequest,
+  CloudModelStatus,
+  CloudProvider,
+  ConfigureCloudModelRequest,
   ConfigureLocalModelRequest,
   CreateContractRequest,
   ErrorCode,
@@ -84,6 +88,15 @@ const toRule = (input: PolicyRuleInput, contractId: string): PolicyRule => ({
  * In-memory stand-in for the Rust backend. It replays and echoes synthetic fixtures and its own
  * stored state. It never evaluates policy or computes exposure.
  */
+const cloudDisabled = (provider: CloudProvider): CloudModelStatus => ({
+  provider,
+  state: "disabled",
+  keyConfigured: false,
+  authority: "advisory",
+  lastCheckedAt: nowIso(),
+  provenance: "mock",
+});
+
 export class MockTransport implements Transport {
   /** Read at runtime so the bundler keeps it. The release check greps built output for it. */
   readonly marker = MOCK_TRANSPORT_MARKER;
@@ -297,6 +310,41 @@ export class MockTransport implements Transport {
 
   async getLocalModelStatus(): Promise<LocalModelStatus> {
     return clone(this.status.localModel);
+  }
+
+  // The mock never holds an API key: it records only whether one was sent, and never echoes it.
+  private cloud: Record<CloudProvider, CloudModelStatus> = {
+    anthropic: cloudDisabled("anthropic"),
+    openai: cloudDisabled("openai"),
+    gemini: cloudDisabled("gemini"),
+  };
+
+  async configureCloudModel(req: ConfigureCloudModelRequest): Promise<CloudModelStatus> {
+    const current = this.cloud[req.provider];
+    if (!current) fail("invalid_argument", "Unknown cloud provider.");
+    const keyConfigured = current.keyConfigured || (req.apiKey !== undefined && req.apiKey.length > 0);
+    const next: CloudModelStatus = {
+      ...current,
+      keyConfigured,
+      lastCheckedAt: nowIso(),
+      // shortcut: the mock cannot reach a provider, so a fully configured provider reads as unreachable, never ready.
+      state: !req.enabled ? "disabled" : !keyConfigured ? "key_missing" : req.consentToSendIntent ? "unreachable" : "disabled",
+    };
+    if (req.modelName !== undefined) next.modelName = req.modelName;
+    if (req.consentToSendIntent) next.consentedAt = current.consentedAt ?? nowIso();
+    else delete next.consentedAt;
+    this.cloud[req.provider] = next;
+    return clone(next);
+  }
+
+  async getCloudModelStatus(): Promise<CloudModelStatus[]> {
+    return clone(Object.values(this.cloud));
+  }
+
+  async clearCloudKey(req: ClearCloudKeyRequest): Promise<CloudModelStatus> {
+    if (!this.cloud[req.provider]) fail("invalid_argument", "Unknown cloud provider.");
+    this.cloud[req.provider] = cloudDisabled(req.provider);
+    return clone(this.cloud[req.provider]);
   }
 
   /** Delivers matching fixture events one per macrotask, in order. Resolves to an unsubscribe function. */

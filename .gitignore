@@ -53,3 +53,6 @@ models/
 *.bin
 *.ckpt
 *.onnx
+
+# Claude Code local worktrees
+.claude/worktrees/

@@ -24,5 +24,8 @@ export const unavailableTransport: Transport = {
   exportEvidenceReport: unavailable,
   configureLocalModel: unavailable,
   getLocalModelStatus: unavailable,
+  configureCloudModel: unavailable,
+  getCloudModelStatus: unavailable,
+  clearCloudKey: unavailable,
   subscribeEvents: unavailable,
 };
