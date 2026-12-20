@@ -241,7 +241,12 @@ fn app_status_json() -> Value {
 
 #[test]
 fn schema_version_matches_interfaces_draft() {
-    assert_eq!(SCHEMA_VERSION, "0.2.0");
+    let interfaces = include_str!("../../../INTERFACES.md");
+    let line = format!("- **schemaVersion:** `{SCHEMA_VERSION}`");
+    assert!(
+        interfaces.contains(&line),
+        "INTERFACES.md must contain `{line}`"
+    );
 }
 
 #[test]
