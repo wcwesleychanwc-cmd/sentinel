@@ -25,8 +25,8 @@ Last updated: 2026-12-20. Update this file in every PR that changes project stat
 
 ## Interface changes
 
-- None merged.
-- [INTERFACES.md](INTERFACES.md) is at v0.1.0, a draft not yet approved by both developers.
+- [INTERFACES.md](INTERFACES.md) v0.2.0 is approved and merged (PR #7).
+- INTERFACES.md v0.3.0 (local AI required, optional cloud providers): interface v0.3.0 drafted in PR #14, awaiting Developer 2 approval (partn.md R7).
 
 ## Capability status
 
