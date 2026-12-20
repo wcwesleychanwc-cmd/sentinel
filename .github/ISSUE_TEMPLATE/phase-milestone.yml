@@ -1,0 +1,47 @@
+name: Phase milestone
+description: Track the exit criteria and task list for a project phase
+title: "[Milestone]: "
+labels: ["milestone", "needs-triage"]
+body:
+  - type: input
+    id: phase
+    attributes:
+      label: Phase
+      description: "Example: P2"
+      placeholder: P2
+    validations:
+      required: true
+  - type: input
+    id: name
+    attributes:
+      label: Milestone name
+    validations:
+      required: true
+  - type: textarea
+    id: tasks
+    attributes:
+      label: Task IDs in this milestone
+      description: One per line, for example P2-D1-01 and P2-D2-01.
+      render: text
+    validations:
+      required: true
+  - type: textarea
+    id: exit-criteria
+    attributes:
+      label: Exit criteria
+      description: Observable, testable conditions. Each one should name the command or test that proves it.
+    validations:
+      required: true
+  - type: textarea
+    id: dependencies
+    attributes:
+      label: Interface and cross-developer dependencies
+      description: Interfaces or shared types this phase depends on, and who owns each.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: Enforcement exit criteria point to tests in tests/security, if the phase touches enforcement
+        - label: Both developers have reviewed the exit criteria
+          required: true

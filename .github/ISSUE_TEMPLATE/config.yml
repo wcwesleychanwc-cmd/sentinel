@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability (private)
+    url: https://github.com/wcwesleychanwc-cmd/sentinel/security/advisories/new
+    about: Exploitable vulnerabilities must be reported privately. Never open a public issue for them.

@@ -1,0 +1,114 @@
+# Architecture
+
+Status: **Proposed.** Nothing in this document is implemented or verified. Platform enforcement is a hypothesis until tested (see [TESTING.md](TESTING.md)).
+
+SENTINEL is a modular monorepo, not microservices. A single Rust backend, running inside a Tauri 2 desktop app, is the only component that makes security decisions.
+
+## Components
+
+| Component | Responsibility | Owner |
+|-----------|----------------|-------|
+| `sentinel-core` | Orchestration, shared domain logic, startup wiring | D1 |
+| `sentinel-contracts` | SecurityContract and PolicyRule model, validation, deny-by-default defaults | D1 |
+| `sentinel-policy` | Cedar evaluation to PolicyDecision, evaluator versioning | D1 |
+| `sentinel-sessions` | ProtectedSession lifecycle and state machine | D1 |
+| `sentinel-sandbox` | Controlled execution, workspace boundary, environment scrubbing, OS isolation | D1 |
+| `sentinel-audit` | SecurityEvent log (SQLite), history queries, EvidenceReport generation | D1 |
+| `sentinel-ipc` | Tauri command and event handlers, mapping to [INTERFACES.md](INTERFACES.md) | D1 |
+| `integrations/claude-code` | Authorization hook. Forwards ActionRequests to the backend and enforces the answer | D1 |
+| `integrations/mcp-gateway` | MCP proxy built on the official MCP SDK, forwarding tool calls for authorization | D1 |
+| `integrations/ollama` | Optional local model client. Produces advisory proposals only | D1 |
+| `apps/desktop/src` | React UI: navigation, contract editor, approvals, Live Lens, Blast Radius, settings | D2 |
+| `apps/desktop/src-tauri` | Tauri shell and wiring to `sentinel-ipc` | D1 |
+| `packages/shared-types` | TypeScript types for the interface contract | Both |
+
+## Data flow
+
+```text
+user intent (natural language)
+  -> generate_proposed_contract        [Proposed contract, status "proposed", advisory]
+  -> user review and explicit approval [no auto-apply]
+  -> create_contract (user_confirmed)  [SecurityContract, status "active"]
+  -> start_session                     [ProtectedSession, state machine]
+  -> agent action (hook or MCP call)   [ActionRequest]
+  -> Cedar evaluation                  [PolicyDecision: allow | deny | require_approval]
+       require_approval -> ApprovalRequest (expires, default deny)
+  -> controlled execution              [only if allowed; otherwise blocked]
+  -> SecurityEvent + audit log         [sentinel-audit]
+  -> EvidenceReport                    [export, provenance-labelled]
+```
+
+## Trust boundary
+
+```mermaid
+flowchart LR
+  subgraph Untrusted["Untrusted or advisory"]
+    AG["Claude Code and its tool calls"]
+    LM["Local model (Ollama), proposals only"]
+    UI["React UI in WebView, no decisions"]
+  end
+  subgraph Core["Trusted core: Rust backend"]
+    SHIM["Integration shims (forward only)"]
+    IPC["sentinel-ipc"]
+    POL["sentinel-policy (Cedar, deny by default)"]
+    SES["sentinel-sessions"]
+    SBX["sentinel-sandbox"]
+    AUD["sentinel-audit (SQLite)"]
+  end
+  OS["OS processes and file system"]
+  AG -->|hook / MCP call| SHIM --> POL
+  UI -->|Tauri commands and events| IPC
+  IPC --> POL
+  IPC --> SES
+  IPC --> AUD
+  LM -.->|proposals only| IPC
+  SES --> SBX --> OS
+  AG -.->|child processes| SBX
+```
+
+Anything on the untrusted side may send requests. None of it can set a PolicyDecision, change an approved contract without the user, or mark a platform as enforced.
+
+## Enforcement vs advisory
+
+- **Enforced:** the mechanism blocks the action even if the agent tries to avoid it. Example: a hook that refuses a tool call, or an OS confinement that denies a file open. Only enforced capabilities with a passing enforcement test count as protection.
+- **Advisory:** the mechanism informs, warns or records, but the agent can bypass it. Example: a warning shown in the UI, or a model suggestion. Advisory is never labelled as protection.
+- **Unsupported:** the platform cannot provide the capability. It is reported as such and never silently downgraded.
+
+`EnforcementCapabilities` reports each of these per platform, with a `verified` flag that defaults to false.
+
+## Per-platform enforcement model (hypotheses)
+
+| Platform | Candidate mechanisms | Status |
+|----------|----------------------|--------|
+| macOS | Claude Code hook for tool authorization (coverage TBD). OS-level confinement, mechanism and availability TBD on current macOS | Unverified |
+| Linux | Claude Code hook. Filesystem and process confinement via kernel features (namespaces, seccomp, Landlock), kernel-dependent | Unverified |
+| Windows native | Claude Code hook. Process confinement (job objects or AppContainer-style), feasibility TBD. May be advisory-only | Unverified |
+| Windows WSL2 | Protected sessions run inside a WSL2 Linux environment and reuse the Linux mechanisms. Depends on WSL2 being present | Unverified |
+
+## Open technical risks
+
+| Risk | Why it matters | Next step | Owner |
+|------|----------------|-----------|-------|
+| Cedar fit | Compatibility with the pinned Rust, Tokio and Serde versions is unverified. Expressiveness for paths, globs and shell arguments is unknown | Compatibility spike in P2 (`P2-D1-01`) | D1 |
+| Claude Code hook coverage | Not every tool call may pass through a hook. Shell execution can bypass per-tool rules | Coverage spike in P3 (`P3-D1-01`). Enforce at the execution layer, not only at the hook | D1 |
+| Windows native isolation | No verified mechanism yet | Spike in `P4-D1-02`. Fall back to WSL2 or advisory-only | D1 |
+| Sandbox escapes | Confinement may be bypassed through allowed resources, child processes or kernel bugs | Security tests in `tests/security/`. State residual risk in [SECURITY.md](SECURITY.md) | D1 |
+| MCP SDK compatibility | Official SDK version, licence and transport compatibility unverified | Verify in `P0-D1-03` | D1 |
+| Tauri 2 compatibility | Pinned toolchain and plugin versions unverified | Verify in `P0-D1-03` and `P0-D1-04` | D1 |
+| Local model latency and quality | Could slow contract proposals. Output is untrusted | Keep optional. Output is always advisory | D1 |
+
+## Logical target layout
+
+This is the planned layout, not the current tree. A directory is created only when it holds real content. The repository currently contains only documentation and repository metadata.
+
+```text
+apps/desktop/{src, src-tauri}
+crates/{sentinel-core, sentinel-contracts, sentinel-policy, sentinel-sessions,
+        sentinel-sandbox, sentinel-audit, sentinel-ipc}
+integrations/{claude-code, mcp-gateway, ollama}
+packages/shared-types
+policies/{schemas, templates}
+tests/{unit, integration, security, performance, fixtures, ui}
+demo/
+docs/{architecture, user-guide, threat-model, compatibility}
+```

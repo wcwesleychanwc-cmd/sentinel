@@ -1,0 +1,75 @@
+# Cross-platform Tauri build (macOS, Linux, Windows).
+#
+# A passing build does NOT mean the platform is protected. Enforcement verification
+# (sandboxing, policy enforcement, credential handling) lives in tests/security and
+# is described in TESTING.md.
+#
+# Runs only on PRs targeting main, tags v*, and manual dispatch. It does not run on
+# every push or PR to develop. The build is skipped (green) until
+# apps/desktop/src-tauri/Cargo.toml exists. Required status checks are NOT configured
+# yet; path-filtered triggers are not used here for that reason.
+name: ci-cross-platform-build
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  detect-cross-platform:
+    name: detect-cross-platform
+    runs-on: ubuntu-latest
+    outputs:
+      tauri: ${{ steps.detect.outputs.tauri }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: detect
+        run: |
+          if test -f apps/desktop/src-tauri/Cargo.toml; then
+            echo "tauri=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "tauri=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No apps/desktop/src-tauri/Cargo.toml yet; cross-platform build skipped."
+          fi
+
+  build:
+    name: build-${{ matrix.label }}
+    needs: detect-cross-platform
+    if: needs.detect-cross-platform.outputs.tauri == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            label: linux
+          - os: macos-latest
+            label: macos
+          - os: windows-latest
+            label: windows
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Tauri Linux system dependencies
+        if: matrix.os == 'ubuntu-latest'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libxdo-dev libssl-dev \
+            libayatana-appindicator3-dev librsvg2-dev
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
+      - name: Build Tauri shell
+        run: cargo build --manifest-path apps/desktop/src-tauri/Cargo.toml

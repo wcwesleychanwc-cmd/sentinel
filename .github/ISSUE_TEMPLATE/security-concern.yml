@@ -1,0 +1,60 @@
+name: Security design or hardening concern
+description: Raise a non-vulnerability security design, threat-model or hardening concern
+title: "[Security concern]: "
+labels: ["security", "design", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Do not use this form to report a vulnerability.**
+
+        A vulnerability is anything you can exploit or reproduce that bypasses sandboxing, policy
+        enforcement, authorization, secret handling, or exposes data. Report those privately at
+        https://github.com/wcwesleychanwc-cmd/sentinel/security/advisories/new
+        Public issues are visible to everyone, so exploit details must never appear in one.
+
+        Use this form for design gaps, threat-model questions, hardening suggestions, unclear
+        security requirements, and supply-chain concerns that are not exploitable as written.
+  - type: input
+    id: task-id
+    attributes:
+      label: Related task ID
+      description: "Example: P2-D1-03. Leave blank if none."
+      placeholder: P2-D1-03
+  - type: dropdown
+    id: category
+    attributes:
+      label: Category
+      options:
+        - Threat-model gap
+        - Hardening suggestion
+        - Unclear security requirement
+        - Supply-chain or dependency concern
+        - Security documentation accuracy
+    validations:
+      required: true
+  - type: input
+    id: component
+    attributes:
+      label: Affected component or path
+      placeholder: crates/policy-engine
+    validations:
+      required: true
+  - type: textarea
+    id: concern
+    attributes:
+      label: Concern
+      description: Describe the design or hardening gap in general terms. Do not include a working exploit.
+    validations:
+      required: true
+  - type: textarea
+    id: mitigation
+    attributes:
+      label: Suggested mitigation (optional)
+  - type: checkboxes
+    id: confirm
+    attributes:
+      label: Confirmation
+      options:
+        - label: I read the note above. This is not an exploitable vulnerability, and I have not included exploit details.
+          required: true

@@ -1,0 +1,96 @@
+# Tasks
+
+Work one task ID per branch. Update this file in the same PR. Status values: `todo`, `in-progress`, `blocked`, `done`. Phase plan: [ROADMAP.md](ROADMAP.md). Owners: D1 = Developer 1 (backend and security), D2 = Developer 2 (frontend and UX).
+
+## P0: Foundation and repository
+
+| ID | Description | Owner | Depends on | Status | Acceptance criteria | PR |
+|----|-------------|-------|------------|--------|---------------------|----|
+| P0-D1-01 | Create repository: Apache-2.0, `main` and `develop`, `main` protected against force-push and deletion | D1 | none | done | Repository exists on GitHub with the licence file, both branches, and protection on `main` | - |
+| P0-D1-02 | Foundation documentation set (CLAUDE.md, ARCHITECTURE.md, INTERFACES.md, and the rest) | D1 | P0-D1-01 | in-progress | All files present, relative links resolve, no unverified capability claimed | pending |
+| P0-D1-03 | Verify toolchain and licences for Cedar, Tauri 2 and the official MCP SDK, plus Rust stable and Node LTS | D1 | none | todo | Throwaway spike builds each component with the pinned toolchain. Results and licences recorded in PR and THIRD_PARTY_NOTICES.md. No dependency added before this | - |
+| P0-D1-04 | Pin toolchain versions and check commands (fmt, clippy, test, typecheck, lint) | D1 | P0-D1-03 | todo | Versions and commands written into CONTRIBUTING.md. Commands run successfully on a clean clone | - |
+| P0-D1-05 | CI baseline: required checks on PRs into `develop`, and `develop` protected against force-push and deletion | D1 | P0-D1-04 | todo | A failing check blocks merge. Force-push to `develop` is rejected. Recorded in STATUS.md | - |
+| P0-D2-01 | Accept collaborator invitation and confirm clone, checkout of `develop`, and branch creation | D2 | none | todo | Developer 2 can clone, check out `develop`, and push a `feat/d2-` branch. STATUS.md updated | - |
+| P0-D2-02 | Review INTERFACES.md v0.1.0 draft and record concerns | D2 | P0-D1-02 | todo | Each concern recorded as a comment or change request on the draft PR. Output feeds P1-D1-01 | - |
+| P0-D2-03 | Verify licences for React Flow, Recharts, Tailwind and accessible UI primitives | D2 | none | todo | Each library's licence and version recorded in THIRD_PARTY_NOTICES.md in the PR that adds it. No dependency added before this | - |
+
+## P1: Shared interfaces and mock transport
+
+| ID | Description | Owner | Depends on | Status | Acceptance criteria | PR |
+|----|-------------|-------|------------|--------|---------------------|----|
+| P1-D1-01 | Approve INTERFACES.md v0.2.0, resolving or explicitly deferring every open decision | D1 | P0-D2-02 | todo | Both developers approve via shared-interface PR. Change log updated | - |
+| P1-D1-02 | Serde models and TypeScript types in `packages/shared-types` matching INTERFACES.md | D1 | P1-D1-01 | todo | Types cover every model and enum. Serialization round-trip tests pass | - |
+| P1-D1-03 | Wire-shape contract tests for operations and the error envelope | D1 | P1-D1-02 | todo | Tests fail when a response shape drifts from INTERFACES.md | - |
+| P1-D2-01 | Transport interface and MockTransport in `apps/desktop/src` | D2 | P1-D1-02 | todo | Every operation callable through MockTransport. All output has `provenance: "mock"`. Not reachable in release builds | - |
+| P1-D2-02 | Synthetic fixtures in `tests/fixtures` for every model | D2 | P1-D1-02 | todo | Fixtures cover every enum value and each session state. Contain no real secrets or user data | - |
+| P1-D2-03 | Navigation shell with provenance badge component | D2 | P0-D2-03, P1-D2-01 | todo | Non-real data shows a distinct label. Keyboard-only navigation works. Automated accessibility checks pass | - |
+
+## P2: Contracts and Cedar policy engine
+
+| ID | Description | Owner | Depends on | Status | Acceptance criteria | PR |
+|----|-------------|-------|------------|--------|---------------------|----|
+| P2-D1-01 | Cedar compatibility spike with the pinned toolchain and a deterministic evaluation test | D1 | P0-D1-03 | todo | Cedar builds and evaluates a fixed request set with identical results on repeated runs. Result recorded in ARCHITECTURE.md risks | - |
+| P2-D1-02 | `sentinel-contracts`: contract model and validation, with `defaultEffect` fixed to deny | D1 | P1-D1-02 | todo | Invalid contracts return `contract_invalid` with paths. Non-deny `defaultEffect` rejected | - |
+| P2-D1-03 | `sentinel-policy`: evaluate ActionRequest to PolicyDecision | D1 | P2-D1-01, P2-D1-02 | todo | Tests: no matching allow gives deny. Deny overrides allow. Evaluator error gives deny (SEC-01, SEC-02) | - |
+| P2-D1-04 | `generate_proposed_contract` using deterministic templates first | D1 | P2-D1-02 | todo | Output has status `proposed` and is never active. Creating an active contract requires `userConfirmed` | - |
+| P2-D2-01 | Contract editor against MockTransport | D2 | P1-D2-01 | todo | Editor creates and edits inputs matching INTERFACES.md. Shows validation errors from the error envelope | - |
+| P2-D2-02 | Proposal review flow with diff view and explicit confirm | D2 | P1-D2-01 | todo | Proposals cannot be applied without an explicit confirm action. Verified with mock data | - |
+| P2-D2-03 | Contract list and revoke action | D2 | P1-D2-01 | todo | Revoke calls `revoke_permissions` and shows the returned state. Keyboard operable | - |
+
+## P3: Claude Code integration and authorization hook
+
+| ID | Description | Owner | Depends on | Status | Acceptance criteria | PR |
+|----|-------------|-------|------------|--------|---------------------|----|
+| P3-D1-01 | Claude Code hook coverage spike: which tool calls can be intercepted | D1 | P2-D1-03 | todo | Coverage table written into ARCHITECTURE.md risks. Uncovered paths listed as limitations | - |
+| P3-D1-02 | Authorization hook: ActionRequest to decision, fail closed on error or timeout | D1 | P3-D1-01 | todo | Hook denies on backend error, timeout or missing decision. Tests cover each case | - |
+| P3-D1-03 | Approval gate: ApprovalRequest with finite expiry and default deny | D1 | P3-D1-02 | todo | Expired approval denies. Late resolution returns `approval_expired` (SEC-07) | - |
+| P3-D1-04 | Bypass-attempt security tests for covered tool paths | D1 | P3-D1-02 | todo | Tests in `tests/security` pass (SEC-03). Failing bypass blocks the PR | - |
+| P3-D2-01 | Approval UI: pending card, expiry countdown, approve and deny by keyboard | D2 | P1-D2-01 | todo | Countdown is announced accessibly. Expired state shows as denied. Works with keyboard only | - |
+| P3-D2-02 | Live Lens event feed with provenance labels, using `subscribe_events` | D2 | P1-D2-01 | todo | Events render from mock stream with visible `mock` labels. Respects reduced motion | - |
+| P3-D2-03 | Decision detail view showing effect, reason code, matched rule IDs and evaluator version | D2 | P1-D2-01 | todo | Every decision shows all four fields. Non-real decisions carry a visible provenance label | - |
+
+## P4: Controlled execution and isolation
+
+| ID | Description | Owner | Depends on | Status | Acceptance criteria | PR |
+|----|-------------|-------|------------|--------|---------------------|----|
+| P4-D1-01 | Workspace boundary: path normalization, traversal and symlink escape denial | D1 | P3-D1-02 | todo | Tests for `../`, absolute escapes and symlink escapes pass (SEC-04, SEC-05) | - |
+| P4-D1-02 | Per-platform isolation spikes (macOS, Linux, Windows native, WSL2) | D1 | P0-D1-03 | todo | Results recorded. Enforcement cells stay Unverified until tests pass | - |
+| P4-D1-03 | Session state machine and environment and secret scrubbing | D1 | P4-D1-01 | todo | Transitions match INTERFACES.md. Scrubbing test passes (SEC-06). No secret values in events | - |
+| P4-D2-01 | Session UX: start and stop, state badges, enforcement level labels | D2 | P1-D2-01 | todo | Each state has a distinct label. `enforced` shows only when verified | - |
+| P4-D2-02 | Permission and failure state UI | D2 | P4-D2-01 | todo | Failed and fail-closed states are shown clearly with the error envelope message | - |
+
+## P5: Blast Radius and Live Lens
+
+| ID | Description | Owner | Depends on | Status | Acceptance criteria | PR |
+|----|-------------|-------|------------|--------|---------------------|----|
+| P5-D1-01 | `calculate_permission_diff` and PermissionGraph builder | D1 | P2-D1-02 | todo | Graph matches expected added, removed and unchanged sets in tests | - |
+| P5-D1-02 | `revoke_permissions` with audit event and session stop | D1 | P5-D1-01, P3-D1-02 | todo | Revoked rules deny the next ActionRequest (SEC-08). Audit event written | - |
+| P5-D2-01 | Blast Radius view using React Flow, with a keyboard-accessible list alternative | D2 | P1-D2-01 | todo | Graph and list show the same nodes. Keyboard-only navigation works | - |
+| P5-D2-02 | Live Lens charts using Recharts, with a table alternative | D2 | P3-D2-02 | todo | Each chart has an equivalent table. Colour is not the only signal | - |
+
+## P6: Audit, evidence and optional local AI
+
+| ID | Description | Owner | Depends on | Status | Acceptance criteria | PR |
+|----|-------------|-------|------------|--------|---------------------|----|
+| P6-D1-01 | `sentinel-audit`: SQLite event log and paged `get_audit_history` | D1 | P3-D1-02 | todo | Pages are stable. Cursor errors return `invalid_argument`. Database is never committed | - |
+| P6-D1-02 | `export_evidence_report` with redaction and provenance labels | D1 | P6-D1-01 | todo | Export refused unless `redacted` is true. Limitations listed. No secret values in output | - |
+| P6-D1-03 | Ollama client, advisory only, loopback endpoint by default | D1 | P2-D1-04 | todo | Output never changes a decision. Works with local AI disabled. Cut first if schedule is tight | - |
+| P6-D2-01 | Evidence export and audit history UI | D2 | P1-D2-01 | todo | Export shows generated file path. Mock reports carry a visible label | - |
+| P6-D2-02 | Local model settings UI using `configure_local_model` | D2 | P1-D2-01 | todo | Settings show `advisory` authority and current state. Cut first if schedule is tight | - |
+
+## P7: Cross-platform validation and hardening
+
+| ID | Description | Owner | Depends on | Status | Acceptance criteria | PR |
+|----|-------------|-------|------------|--------|---------------------|----|
+| P7-D1-01 | Enforcement tests per platform, updating TESTING.md matrix | D1 | P4-D1-02 | todo | A cell becomes Verified only with a linked passing test | - |
+| P7-D1-02 | Full security regression suite (SEC-01 to SEC-10) in CI and on native runs | D1 | P7-D1-01 | todo | All SEC tests pass. Results linked from TESTING.md | - |
+| P7-D2-01 | Usability and accessibility testing: keyboard-only, screen reader, reduced motion | D2 | P5-D2-01, P4-D2-02 | todo | Findings recorded with severity. Blocking issues fixed before P8 | - |
+
+## P8: Demo, docs and submission
+
+| ID | Description | Owner | Depends on | Status | Acceptance criteria | PR |
+|----|-------------|-------|------------|--------|---------------------|----|
+| P8-D1-01 | Final architecture and threat-model docs, then develop to main release | D1 | P7-D1-02 | todo | Docs state only verified capabilities. Release from `develop` to `main` tagged | - |
+| P8-D2-01 | User guide and demo script | D2 | P7-D2-01 | todo | Guide matches the shipped UI. Demo runs from a clean checkout | - |
+| P8-D2-02 | Submission package, due before Dec 27, 2026, 9 AM Pacific (recheck the official rules page) | D2 | P7-D2-01 | todo | Package matches the confirmed submission requirements. Blocker tracked in STATUS.md | - |

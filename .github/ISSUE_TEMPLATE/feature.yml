@@ -1,0 +1,61 @@
+name: Feature request
+description: Propose a new capability or a change to SENTINEL behavior
+title: "[Feature]: "
+labels: ["enhancement", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Check the task list and `INTERFACES.md` first. The request may already be tracked.
+        Do not use this form for security vulnerabilities (see the private advisory link above).
+  - type: input
+    id: task-id
+    attributes:
+      label: Related task ID
+      description: "Example: P2-D1-03. Leave blank if none."
+      placeholder: P2-D1-03
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Desktop UI (apps/desktop/src)
+        - Tauri shell and IPC (apps/desktop/src-tauri)
+        - Rust crates (crates/)
+        - Integrations (integrations/)
+        - Policies and schemas (policies/)
+        - Shared types and interfaces (packages/shared-types, INTERFACES.md)
+        - Docs
+        - Unsure
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or motivation
+      description: What can't you do today, and why does it matter?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed behavior
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+  - type: checkboxes
+    id: interface
+    attributes:
+      label: Interface impact
+      options:
+        - label: This may change INTERFACES.md or packages/shared-types (both developers must agree)
+  - type: checkboxes
+    id: searched
+    attributes:
+      label: Checks
+      options:
+        - label: I searched existing issues and the task list
+          required: true

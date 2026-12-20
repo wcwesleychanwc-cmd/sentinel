@@ -1,0 +1,105 @@
+# Frontend CI (pnpm workspace) for apps/desktop/src, packages/ and tests/ui.
+#
+# Every job skips (and reports green) while no pnpm/package.json exists; detect-frontend
+# writes a notice when that happens. Once it exists, pnpm install --frozen-lockfile
+# fails loudly if pnpm-lock.yaml is missing or out of date.
+# The pnpm version comes from the packageManager field in package.json.
+# Required status checks are NOT configured yet: path-filtered workflows report no
+# check for unrelated PRs, so they cannot simply be marked required.
+name: ci-frontend
+
+on:
+  pull_request:
+    paths:
+      - "apps/desktop/src/**"
+      - "packages/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "apps/desktop/package.json"
+      - "tests/ui/**"
+      - ".github/workflows/ci-frontend.yml"
+  push:
+    branches: [main, develop]
+    paths:
+      - "apps/desktop/src/**"
+      - "packages/**"
+      - "package.json"
+      - "pnpm-lock.yaml"
+      - "pnpm-workspace.yaml"
+      - "apps/desktop/package.json"
+      - "tests/ui/**"
+      - ".github/workflows/ci-frontend.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  detect-frontend:
+    name: detect-frontend
+    runs-on: ubuntu-latest
+    outputs:
+      frontend: ${{ steps.detect.outputs.frontend }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: detect
+        run: |
+          if test -f package.json || test -f pnpm-workspace.yaml || test -f apps/desktop/package.json; then
+            echo "frontend=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "frontend=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No package.json or pnpm-workspace.yaml yet; frontend jobs skipped."
+          fi
+
+  frontend-typecheck:
+    name: frontend-typecheck
+    needs: detect-frontend
+    if: needs.detect-frontend.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r --if-present run typecheck
+
+  frontend-lint:
+    name: frontend-lint
+    needs: detect-frontend
+    if: needs.detect-frontend.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r --if-present run lint
+
+  frontend-test:
+    name: frontend-test
+    needs: detect-frontend
+    if: needs.detect-frontend.outputs.frontend == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -r --if-present run test
