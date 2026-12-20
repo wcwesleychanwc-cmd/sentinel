@@ -249,3 +249,17 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
 - **Status:** open
 - **Details:** `cargo test --workspace` fails on Windows 11 (Rust 1.99.1 msvc) at `develop` `b101663`, in `crates/sentinel-sandbox/tests/boundary.rs`: `inside_paths_ok_and_valid`, `escapes_denied` (`left: Err(Malformed)`, `right: Err(OutsideWorkspace)`) and `dispatch`. The other 5 tests pass. Likely cause: the fixture's workspace root comes from the Windows temp directory, a `C:\...` path with `\` separators, and canonicalization on Windows gives `\\?\C:\...`. `normalize_file` only accepts `/`-separated absolute paths and rejects `\`, so even inside paths come back `Malformed`. CI runs only Linux and macOS, so it can't see this. Options, your call: (a) mark these tests `#[cfg(unix)]` and document Windows native as unsupported for now (TESTING.md already lists it as Unverified); or (b) add Windows path handling. Until then, `cargo test` on a Windows dev machine is red. I won't touch this crate.
 - **Notes:**
+
+### R13: Review order for the open Developer1 PRs
+- **From:** Developer1
+- **To:** Developer2
+- **Status:** open
+- **Details:** Eight PRs wait on your review. Please take them in this order; each needs one approval to merge.
+  1. **#45** fix(policy,hook): four allow-when-should-deny bypasses (shell program by path, `ſ` in file paths on macOS, Glob/Grep search roots, ambiguous MCP names). Security, review first.
+  2. **#46** fix(sandbox): the sandbox shell normalizer rejects chained and path-qualified commands. Security, small.
+  3. **#44** fix(sandbox): Windows refuses the workspace (your R12). Please also run `cargo test --workspace` on Windows and note the result in R12.
+  4. **#37** shared interfaces v0.4.0 (globs in deny/approval rules, `list_contracts`). Shared interface, so it needs your approval. Developer1 will rebase it onto a single-grammar PR first; approve the interface shape now and re-check after the rebase.
+  5. **#42** dev-only server and the recorded live hook test (includes the hook-failure placement test).
+  6. **#31** env allowlist scrubbing, **#32** approval queue, **#33** contract templates.
+- **Also decided:** moving WebFetch URL parsing from the hook into the backend (changes what `rawResource` means) is deferred until after the hackathon. The current hook parsing denies odd inputs and is recorded as a known limit.
+- **Notes:**
