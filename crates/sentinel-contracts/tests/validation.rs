@@ -285,6 +285,17 @@ fn contracts_and_policy_grammar_agree() {
         (ActionKind::NetworkConnect, "*.example.123:443"),
         (ActionKind::FileRead, "/ws/a\u{2065}b"),
         (ActionKind::SecretAccess, "KEY\u{2065}"),
+        // Glob forms: valid for deny and approval only, and each glob limit.
+        (ActionKind::FileRead, "/ws/**/.env"),
+        (ActionKind::FileRead, "/ws/a*b*c*d*e"),
+        (ActionKind::FileRead, "/ws/a*b*c*d*e*f"),
+        (ActionKind::FileRead, "/**/a/**/b/**/c/**"),
+        (ActionKind::FileRead, "/**/**/**/**/**"),
+        (ActionKind::FileRead, "/ws/a?"),
+        (ActionKind::FileRead, "/ws/[a]"),
+        (ActionKind::FileRead, "/ws/a\\b"),
+        (ActionKind::FileRead, "/ws/**/"),
+        (ActionKind::SecretAccess, "A*"),
     ];
     let mut cases: Vec<(ActionKind, &str)> = drift.to_vec();
     for (kinds, valid, invalid) in tables {
@@ -298,7 +309,18 @@ fn contracts_and_policy_grammar_agree() {
             sentinel_policy::pattern::valid_pattern(kind, value),
             "{kind:?} disagrees on {value:?}"
         );
+        for effect in [Effect::Allow, Effect::Deny, Effect::RequireApproval] {
+            assert_eq!(
+                validate_rule_resource(kind, effect, value).is_ok(),
+                sentinel_policy::pattern::valid_rule_pattern(kind, effect, value),
+                "{kind:?} {effect:?} disagrees on {value:?}"
+            );
+        }
     }
+    // An allow rule with a glob is rejected, and a deny rule with the same glob is accepted.
+    assert!(validate_rule_resource(ActionKind::FileRead, Effect::Allow, "/ws/**/.env").is_err());
+    assert!(validate_rule_resource(ActionKind::FileRead, Effect::Deny, "/ws/**/.env").is_ok());
+    assert!(validate_rule_resource(ActionKind::FileRead, Effect::Deny, "/ws/a*b*c*d*e*f").is_err());
     for (kind, value) in drift {
         assert!(validate_resource(*kind, value).is_err(), "{value:?}");
     }

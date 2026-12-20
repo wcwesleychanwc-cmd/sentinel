@@ -13,6 +13,7 @@ export const unavailableTransport: Transport = {
   listAgents: unavailable,
   createContract: unavailable,
   validateContract: unavailable,
+  listContracts: unavailable,
   generateProposedContract: unavailable,
   calculatePermissionDiff: unavailable,
   startSession: unavailable,

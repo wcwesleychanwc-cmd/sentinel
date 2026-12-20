@@ -628,6 +628,44 @@ fn search_root_hits_deny_and_approval_rules_below_it() {
 }
 
 #[test]
+fn search_root_hits_deny_and_approval_glob_rules_by_literal_prefix() {
+    for (effect, code) in [
+        (Effect::Deny, ReasonCode::ExplicitDeny),
+        (Effect::RequireApproval, ReasonCode::ApprovalRequired),
+    ] {
+        for (root, glob) in [
+            ("/ws", "/ws/**/.env"),
+            ("/ws", "/ws/a*/x"),
+            ("/", "/ws/**/.env"),
+            ("/ws", "/WS/**/.env"),
+        ] {
+            let rules = vec![
+                rule("a", Effect::Allow, FILE_READ, "/**"),
+                rule("d", effect, FILE_READ, glob),
+            ];
+            let v = run(&req(FILE_READ, Some(root)), rules);
+            assert_verdict(&v, effect, code, &["d"]);
+        }
+    }
+    // A root elsewhere is not hit, and neither is a plain file under the prefix.
+    for root in ["/other", "/ws2", "/ws/src/main.rs"] {
+        let rules = vec![
+            rule("a", Effect::Allow, FILE_READ, "/**"),
+            rule("d", Effect::Deny, FILE_READ, "/ws/**/.env"),
+        ];
+        let v = run(&req(FILE_READ, Some(root)), rules);
+        assert_verdict(&v, Effect::Allow, ReasonCode::ExplicitAllow, &["a"]);
+    }
+}
+
+#[test]
+fn allow_rule_with_glob_fails_closed() {
+    let rules = vec![rule("a", Effect::Allow, FILE_READ, "/ws/**/x")];
+    let v = run(&req(FILE_READ, Some("/ws/a/x")), rules);
+    assert_evaluator_error(&v);
+}
+
+#[test]
 fn m1_nfd_vs_nfc_denied_on_files() {
     let nfd = "/ws/cafe\u{301}/x";
     let rules = vec![
