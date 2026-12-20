@@ -1,7 +1,7 @@
 use sentinel_core::{app_status, current_platform};
 use sentinel_types::{
     CapabilityName, EnforcementStatus, LocalModelProvider, LocalModelState, ModelAuthority,
-    Platform, Provenance, SCHEMA_VERSION,
+    Provenance, SCHEMA_VERSION,
 };
 
 #[test]
@@ -59,7 +59,7 @@ fn local_model_is_disabled_and_advisory() {
 #[cfg(target_os = "macos")]
 #[test]
 fn current_platform_is_macos_on_macos() {
-    assert_eq!(current_platform(), Platform::Macos);
+    assert_eq!(current_platform(), sentinel_types::Platform::Macos);
 }
 
 #[test]
