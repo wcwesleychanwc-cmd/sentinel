@@ -249,6 +249,14 @@ fn check_host(host: &str) -> Result<(), &'static str> {
         Some(rest) if !rest.contains('.') => {
             return Err("wildcard must be '*.' followed by at least two labels");
         }
+        Some(rest)
+            if rest
+                .rsplit('.')
+                .next()
+                .is_some_and(|l| l.bytes().all(|b| b.is_ascii_digit())) =>
+        {
+            return Err("wildcard must not cover a numeric last label");
+        }
         Some(rest) => rest,
         None => host,
     };
