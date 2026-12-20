@@ -26,6 +26,8 @@ pub enum NormalizeError {
     Io,
     /// No normalizer for this action kind in this build.
     Unsupported,
+    /// Native Windows has no path enforcement in this build.
+    UnsupportedPlatform,
 }
 
 impl fmt::Display for NormalizeError {
@@ -36,6 +38,7 @@ impl fmt::Display for NormalizeError {
             Self::Malformed => "resource is malformed",
             Self::Io => "filesystem check failed",
             Self::Unsupported => "action kind has no normalizer",
+            Self::UnsupportedPlatform => "platform has no path enforcement",
         })
     }
 }
@@ -81,8 +84,12 @@ pub struct Workspace {
 }
 
 impl Workspace {
-    /// Canonicalizes `root`, which must exist and be absolute.
+    /// Canonicalizes `root`, which must exist and be absolute. Fails on Windows: native Windows is
+    /// unsupported for enforcement (docs/architecture/os-isolation.md), so every path check fails closed.
     pub fn new(root: impl AsRef<Path>) -> Result<Self, NormalizeError> {
+        if cfg!(windows) {
+            return Err(NormalizeError::UnsupportedPlatform);
+        }
         let root = root.as_ref();
         if !root.is_absolute() {
             return Err(NormalizeError::NotAbsolute);
@@ -218,22 +225,31 @@ pub fn normalize_network(
     Ok(format!("{host}:{port}"))
 }
 
-/// Program name only: the basename of the first whitespace-separated token. Arguments are
-/// ignored on purpose, because rules match the program name.
+/// Program name only: the first space/tab-separated token, unchanged. Arguments are ignored on
+/// purpose, because rules match the program name. The whole line must be one simple command:
+/// chaining, substitution, redirection, escapes and other whitespace are rejected, so the token
+/// is the only program that runs.
 pub fn normalize_shell(command_line_or_program: &str) -> Result<String, NormalizeError> {
-    let first = command_line_or_program
-        .split_whitespace()
-        .next()
-        .unwrap_or("");
-    let name = first.rsplit('/').next().unwrap_or("");
-    let ok = (1..=MAX_NAME_BYTES).contains(&name.len())
-        && name
+    const META: [char; 12] = [
+        ';', '&', '|', '`', '$', '(', ')', '<', '>', '\n', '\r', '\\',
+    ];
+    let s = command_line_or_program;
+    if s.contains(META)
+        || s.chars()
+            .any(|c| c.is_whitespace() && c != ' ' && c != '\t')
+    {
+        return Err(NormalizeError::Malformed);
+    }
+    let token = s.split([' ', '\t']).find(|t| !t.is_empty()).unwrap_or("");
+    let ok = (1..=MAX_NAME_BYTES).contains(&token.len())
+        && !token.contains(['/', '\'', '"', '='])
+        && token
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"._+-".contains(&b))
-        && name != "."
-        && name != "..";
+        && token != "."
+        && token != "..";
     if ok {
-        Ok(name.to_string())
+        Ok(token.to_string())
     } else {
         Err(NormalizeError::Malformed)
     }
