@@ -55,8 +55,7 @@ fn enforcement_json() -> Value {
             {
                 "name": "approval_gate",
                 "status": "enforced",
-                "verified": true,
-                "evidenceRef": "evidence/synthetic-test-run-1",
+                "verified": false,
                 "notes": "Synthetic"
             }
         ],
@@ -69,6 +68,19 @@ fn local_model_json() -> Value {
         "provider": "ollama",
         "state": "not_installed",
         "endpoint": "http://127.0.0.1:11434",
+        "authority": "advisory",
+        "lastCheckedAt": T0,
+        "provenance": "mock"
+    })
+}
+
+fn cloud_model_json() -> Value {
+    json!({
+        "provider": "anthropic",
+        "state": "ready",
+        "keyConfigured": true,
+        "modelName": "synthetic-model",
+        "consentedAt": T0,
         "authority": "advisory",
         "lastCheckedAt": T0,
         "provenance": "mock"
@@ -242,7 +254,12 @@ fn app_status_json() -> Value {
 
 #[test]
 fn schema_version_matches_interfaces_draft() {
-    assert_eq!(SCHEMA_VERSION, "0.2.0");
+    let interfaces = include_str!("../../../INTERFACES.md");
+    let line = format!("- **schemaVersion:** `{SCHEMA_VERSION}`");
+    assert!(
+        interfaces.contains(&line),
+        "INTERFACES.md must contain `{line}`"
+    );
 }
 
 #[test]
@@ -260,8 +277,20 @@ fn round_trip_models() {
     round_trip::<AppStatus>(app_status_json());
     round_trip::<EnforcementCapabilities>(enforcement_json());
     round_trip::<LocalModelStatus>(local_model_json());
+    round_trip::<CloudModelStatus>(cloud_model_json());
+    round_trip::<CloudModelStatus>(json!({
+        "provider": "gemini",
+        "state": "key_missing",
+        "keyConfigured": false,
+        "authority": "advisory",
+        "lastCheckedAt": T0,
+        "provenance": "mock"
+    }));
     round_trip::<Agent>(agent_json());
     round_trip::<SecurityContract>(contract_json());
+    let mut proposed = contract_json();
+    proposed["proposalSource"] = json!("cloud_model");
+    round_trip::<SecurityContract>(proposed);
     round_trip::<PolicyRule>(policy_rule_json());
     round_trip::<ActionRequest>(action_json());
     round_trip::<PolicyDecision>(decision_json());
@@ -312,6 +341,18 @@ fn error_envelope_rejects_unknown_code_and_extra_field() {
     assert_rejected::<ErrorEnvelope>(json!({ "code": "InvalidArgument", "message": "Synthetic" }));
     assert_rejected::<ErrorEnvelope>(
         json!({ "code": "internal", "message": "Synthetic", "extra": true }),
+    );
+}
+
+#[test]
+fn mock_enforcement_never_reports_verified() {
+    let parsed: EnforcementCapabilities = serde_json::from_value(enforcement_json()).unwrap();
+    assert_eq!(parsed.provenance, Provenance::Mock);
+    assert!(
+        parsed
+            .capabilities
+            .iter()
+            .all(|c| !c.verified && c.evidence_ref.is_none())
     );
 }
 
@@ -371,6 +412,12 @@ fn round_trip_operation_shapes() {
     round_trip::<GenerateProposedContractRequest>(
         json!({ "agentId": AGENT_ID, "intent": "Synthetic" }),
     );
+    round_trip::<GenerateProposedContractRequest>(json!({
+        "agentId": AGENT_ID,
+        "intent": "Synthetic",
+        "engine": "cloud_model",
+        "cloudProvider": "openai"
+    }));
     round_trip::<CalculatePermissionDiffRequest>(json!({
         "baseContractId": CONTRACT_ID,
         "targetContractId": CONTRACT_ID
@@ -404,6 +451,81 @@ fn round_trip_operation_shapes() {
         json!({ "enabled": true, "endpoint": "http://127.0.0.1:11434" }),
     );
     round_trip::<GetLocalModelStatusRequest>(json!({}));
+    round_trip::<ConfigureCloudModelRequest>(json!({
+        "provider": "anthropic",
+        "enabled": true,
+        "modelName": "synthetic-model",
+        "consentToSendIntent": true
+    }));
+    round_trip::<ConfigureCloudModelRequest>(json!({
+        "provider": "openai",
+        "enabled": false,
+        "consentToSendIntent": false
+    }));
+    round_trip::<GetCloudModelStatusRequest>(json!({}));
+    round_trip::<ClearCloudKeyRequest>(json!({ "provider": "gemini" }));
+}
+
+#[test]
+fn fail_closed_unknown_cloud_provider_rejected() {
+    assert_rejected::<ClearCloudKeyRequest>(json!({ "provider": "mistral" }));
+    assert_rejected::<ConfigureCloudModelRequest>(json!({
+        "provider": "mistral",
+        "enabled": true,
+        "consentToSendIntent": true
+    }));
+}
+
+#[test]
+fn fail_closed_cloud_status_rejects_api_key_field() {
+    let mut v = cloud_model_json();
+    v["apiKey"] = json!("sk-test-SECRET123");
+    assert_rejected::<CloudModelStatus>(v);
+}
+
+#[test]
+fn fail_closed_cloud_authority_must_be_advisory() {
+    let mut v = cloud_model_json();
+    v["authority"] = json!("decisive");
+    assert_rejected::<CloudModelStatus>(v);
+}
+
+#[test]
+fn configure_cloud_model_api_key_is_read_but_never_serialized() {
+    let req: ConfigureCloudModelRequest = serde_json::from_value(json!({
+        "provider": "anthropic",
+        "enabled": true,
+        "apiKey": "sk-test-SECRET123",
+        "consentToSendIntent": true
+    }))
+    .unwrap();
+    assert_eq!(req.api_key.as_deref(), Some("sk-test-SECRET123"));
+    let out = serde_json::to_string(&req).unwrap();
+    assert!(!out.contains("SECRET123"), "key serialized: {out}");
+    assert!(!out.contains("apiKey"), "key field serialized: {out}");
+}
+
+#[test]
+fn configure_cloud_model_debug_redacts_api_key() {
+    let req: ConfigureCloudModelRequest = serde_json::from_value(json!({
+        "provider": "anthropic",
+        "enabled": true,
+        "apiKey": "sk-test-SECRET123",
+        "consentToSendIntent": true
+    }))
+    .unwrap();
+    let debug = format!("{req:?}");
+    assert!(!debug.contains("SECRET123"), "key leaked: {debug}");
+    assert!(debug.contains("[redacted]"), "no redaction marker: {debug}");
+
+    let without_key = ConfigureCloudModelRequest {
+        provider: CloudProvider::Gemini,
+        enabled: false,
+        api_key: None,
+        model_name: None,
+        consent_to_send_intent: false,
+    };
+    assert!(format!("{without_key:?}").contains("api_key: None"));
 }
 
 #[test]
@@ -513,6 +635,13 @@ fn fail_closed_unknown_effect_rejected() {
 #[test]
 fn fail_closed_unknown_event_type_rejected() {
     assert_rejected::<EventEnvelope>(json!({ "type": "decision_made", "payload": event_json() }));
+}
+
+#[test]
+fn fail_closed_unknown_envelope_key_rejected() {
+    let mut v = json!({ "type": "security_event", "payload": event_json() });
+    v["extra"] = json!("not in the envelope");
+    assert_rejected::<EventEnvelope>(v);
 }
 
 #[test]
@@ -698,5 +827,22 @@ fn enum_wire_strings_are_exact() {
         (LocalModelState::Error, "error"),
     ]);
     assert_wire(&[(ModelAuthority::Advisory, "advisory")]);
+    assert_wire(&[
+        (CloudProvider::Anthropic, "anthropic"),
+        (CloudProvider::Openai, "openai"),
+        (CloudProvider::Gemini, "gemini"),
+    ]);
+    assert_wire(&[
+        (CloudModelState::Disabled, "disabled"),
+        (CloudModelState::KeyMissing, "key_missing"),
+        (CloudModelState::Ready, "ready"),
+        (CloudModelState::Unreachable, "unreachable"),
+        (CloudModelState::Error, "error"),
+    ]);
+    assert_wire(&[
+        (ProposalSource::Template, "template"),
+        (ProposalSource::LocalModel, "local_model"),
+        (ProposalSource::CloudModel, "cloud_model"),
+    ]);
     assert_wire(&[(Resolution::Approve, "approve"), (Resolution::Deny, "deny")]);
 }

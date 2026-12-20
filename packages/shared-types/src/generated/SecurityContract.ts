@@ -2,6 +2,7 @@
 import type { ContractStatus } from "./ContractStatus";
 import type { DefaultEffect } from "./DefaultEffect";
 import type { PolicyRule } from "./PolicyRule";
+import type { ProposalSource } from "./ProposalSource";
 import type { Provenance } from "./Provenance";
 
-export type SecurityContract = { id: string, agentId: string, name: string, status: ContractStatus, defaultEffect: DefaultEffect, intent?: string, rules: Array<PolicyRule>, approvedAt?: string, provenance: Provenance, createdAt: string, updatedAt: string, };
+export type SecurityContract = { id: string, agentId: string, name: string, status: ContractStatus, defaultEffect: DefaultEffect, intent?: string, proposalSource?: ProposalSource, rules: Array<PolicyRule>, approvedAt?: string, provenance: Provenance, createdAt: string, updatedAt: string, };
