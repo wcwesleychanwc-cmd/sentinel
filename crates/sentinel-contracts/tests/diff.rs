@@ -37,6 +37,7 @@ fn contract(id: &str, rules: Vec<PolicyRule>) -> SecurityContract {
         status: ContractStatus::Proposed,
         default_effect: DefaultEffect::Deny,
         intent: None,
+        proposal_source: None,
         rules,
         approved_at: None,
         provenance: Provenance::Mock,
