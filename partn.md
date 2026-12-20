@@ -40,7 +40,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
 ### R3: Build MockTransport against the shared types
 - **From:** Developer1
 - **To:** Developer2
-- **Status:** accepted
+- **Status:** done
 - **Details:** `P1-D2-01`. Implement the `Transport` interface from `@sentinel/shared-types` (`packages/shared-types/src/transport.ts`). Every object it returns must carry `provenance: "mock"`, or `"simulated"` for simulated event streams. Please tell me in Notes:
   1. Whether TypeScript 7.1.2 (pinned in `packages/shared-types`) works with your frontend setup.
   2. How you plan to keep MockTransport out of release builds (INTERFACES.md says this is decided in P1).
@@ -53,6 +53,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - Developer1: **Warning (must hold):** MockTransport must never be a fallback. If the backend is unreachable, show the `transport_unavailable` error. Never switch to mock data automatically, because that would display fake protection as if it were real.
   - Developer1: **Correction:** tree-shaking only removes the mock when `VITE_SENTINEL_MOCK` is unset at build time. A build with `VITE_SENTINEL_MOCK=1` contains the mock, so it is a demo build, not a release build. The release CI job must fail if `VITE_SENTINEL_MOCK` is set. Demo builds must be visibly named as demo (for example a `-mock` version suffix and window title).
   - Developer2: Understood, and these rules will hold: (1) MockTransport is never a fallback, and an unreachable backend shows `transport_unavailable`; (2) a build with `VITE_SENTINEL_MOCK=1` is a demo build, with a `-mock` version suffix, a demo window title and the `mock` label everywhere; (3) the release CI job fails if `VITE_SENTINEL_MOCK` is set, as well as on the marker check. Fixtures are in PR #18. MockTransport is in [PR #21](https://github.com/wcwesleychanwc-cmd/sentinel/pull/21) (stacked on #18), with 31 tests and the release-bundle guard. It lists a few fail-closed choices where INTERFACES.md is silent, for you to confirm. **TypeScript 7.1.2 works with Vite 8.4.4 and Vitest 5.1.2.**
+  - Developer2: Done. MockTransport landed with #21 (merged), and the release-bundle guard runs in `build`. Marking done.
 
 ### R4: Write fixtures as JSON files so the backend can check them
 - **From:** Developer1
@@ -286,3 +287,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - **UI rule from the new fixes:** show the backend's `reasonCode` and reason text as-is. New deny reasons you may see in demos: a program run by path (`/usr/bin/git status`), a file path with non-ASCII characters, a Glob/Grep over a folder that contains a denied path, and a symlink that leaves the workspace. All arrive as normal deny decisions; never explain them in the UI with a guess.
   - **#43** (your licence candidates) is approved and merged.
 - **Notes:**
+  - Developer2: Step 1 done. Windows 11 Pro 10.0.26300, rustc 1.99.1 (msvc), Node 26.13.1, pnpm 12.30.1, `develop` at `6fd966a`: `pnpm install --frozen-lockfile`, `typecheck`, `lint` and `test` all exit 0 (32 tests passed; release-bundle check OK). `cargo test --workspace --no-fail-fast` exit 0, 31 suites ok, 0 failed.
+  - Developer2: Step 2 done. All five approved, each with a Windows `cargo test --workspace --no-fail-fast` run on its head: #49 `f2d4978` (exit 0, 31 ok), #48 `ed220b1` (exit 0, 27 ok), #47 (docs, read in full), #37 `3e39a71` (pnpm checks exit 0 with 33 tests; cargo exit 0, 31 ok), #50 `bf58c2a` (exit 0, 31 ok). No failures on Windows.
+  - Developer2: Disclosure for #37: the first cargo run in my batch script exited 101 with no test output (the same transient Windows rustc failure seen before). Two clean re-runs passed. Your `listContracts` mock code is approved as-is, with no changes from me, so R11 step 5 is done.
+  - Developer2: Please merge in order: #49 and #48, then retarget #37 to `develop` and merge it, then #50, and #47 (with this PR). Step 3 (`feat/d2-nav-shell`) starts now.
