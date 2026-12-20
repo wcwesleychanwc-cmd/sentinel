@@ -54,8 +54,7 @@ fn enforcement_json() -> Value {
             {
                 "name": "approval_gate",
                 "status": "enforced",
-                "verified": true,
-                "evidenceRef": "evidence/synthetic-test-run-1",
+                "verified": false,
                 "notes": "Synthetic"
             }
         ],
@@ -277,6 +276,18 @@ fn round_trip_models() {
 }
 
 #[test]
+fn mock_enforcement_never_reports_verified() {
+    let parsed: EnforcementCapabilities = serde_json::from_value(enforcement_json()).unwrap();
+    assert_eq!(parsed.provenance, Provenance::Mock);
+    assert!(
+        parsed
+            .capabilities
+            .iter()
+            .all(|c| !c.verified && c.evidence_ref.is_none())
+    );
+}
+
+#[test]
 fn round_trip_failed_session_with_error() {
     round_trip::<ProtectedSession>(json!({
         "id": SESSION_ID,
@@ -391,6 +402,13 @@ fn fail_closed_unknown_effect_rejected() {
 #[test]
 fn fail_closed_unknown_event_type_rejected() {
     assert_rejected::<EventEnvelope>(json!({ "type": "decision_made", "payload": event_json() }));
+}
+
+#[test]
+fn fail_closed_unknown_envelope_key_rejected() {
+    let mut v = json!({ "type": "security_event", "payload": event_json() });
+    v["extra"] = json!("not in the envelope");
+    assert_rejected::<EventEnvelope>(v);
 }
 
 #[test]

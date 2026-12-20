@@ -4,6 +4,8 @@ Last updated: 2026-12-20. Update this file in every PR that changes project stat
 
 **Current phase:** P0, Foundation and repository. **Nothing is enforced yet.** No capability below is verified.
 
+CI: generated TS drift check; detect gates removed; actions pinned by SHA; develop requires 1 approving review and secrets-scan.
+
 ## Completed
 
 - Repository created on GitHub, with Apache-2.0 licence (`LICENSE`).
