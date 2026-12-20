@@ -9,6 +9,7 @@ Last updated: 2026-12-20. Update this file in every PR that changes project stat
 - Repository created on GitHub, with Apache-2.0 licence (`LICENSE`).
 - `main` and `develop` exist. `main` is protected against force-push and deletion (`P0-D1-01`, done).
 - Foundation documentation in progress on branch `docs/foundation` (`P0-D1-02`).
+- Dependency spike passed (`P0-D1-03`): Cedar 4.16.0, rmcp 3.16.0, rusqlite 0.44.0, Tokio 1.54.2 and Serde build and run on Rust 1.99.1. Tauri 2.13.1 passes `cargo check` only. Versions and licences in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). No dependency added yet.
 
 ## Blockers
 
@@ -16,7 +17,7 @@ Last updated: 2026-12-20. Update this file in every PR that changes project stat
 |---------|--------|-------|--------|
 | Developer 2 collaborator invitation not yet accepted | Developer 2 cannot push branches (`P0-D2-01`) | D2 | open |
 | Deadline taken from team spec (Dec 27, 2026, 9 AM Pacific), not from the rules page, which was not verified | Schedule in ROADMAP.md assumes it. Recheck https://forgehacks-december-2026.devpost.com/rules before submitting | D1 and D2 | open |
-| Cedar, Tauri 2 and MCP SDK compatibility unverified | Blocks P2 and P3 until `P0-D1-03` passes | D1 | open |
+| `rustfmt` not installed on the D1 machine, so `cargo fmt --check` cannot run yet | Blocks `P0-D1-04` check commands | D1 | open |
 
 ## Interface changes
 
@@ -44,5 +45,5 @@ Platform enforcement status is tracked in the matrix in [TESTING.md](TESTING.md)
 
 ## Next tasks
 
-- **Developer 1:** finish `P0-D1-02` (foundation docs PR), then start `P0-D1-03` (toolchain and licence verification).
+- **Developer 1:** merge `P0-D1-02` and `P0-D1-03`, then `P0-D1-04` (pin toolchain and check commands).
 - **Developer 2:** `P0-D2-01` (accept invitation and confirm clone). Then `P0-D2-02` (review INTERFACES.md draft). Then `P0-D2-03` (frontend licence checks).
