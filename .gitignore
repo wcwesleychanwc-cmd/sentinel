@@ -25,6 +25,7 @@ apps/desktop/src-tauri/gen/
 .env
 .env.*
 !.env.example
+!apps/desktop/.env.demo
 *.pem
 *.key
 *.p12

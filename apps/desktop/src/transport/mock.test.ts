@@ -1,0 +1,330 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+import type { EventEnvelope, Transport } from "@sentinel/shared-types";
+import { MOCK_TRANSPORT_MARKER, MockTransport } from "./mock";
+
+const METHODS: Record<keyof Transport, true> = {
+  getAppStatus: true,
+  registerAgent: true,
+  listAgents: true,
+  createContract: true,
+  validateContract: true,
+  generateProposedContract: true,
+  calculatePermissionDiff: true,
+  startSession: true,
+  stopSession: true,
+  listApprovals: true,
+  resolveApproval: true,
+  revokePermissions: true,
+  getAuditHistory: true,
+  exportEvidenceReport: true,
+  configureLocalModel: true,
+  getLocalModelStatus: true,
+  subscribeEvents: true,
+};
+
+// Synthetic IDs taken from tests/fixtures.
+const AGENT = "agt_01J9Z3K8V0XQ7T5R2M4NAGT002";
+const ACTIVE_CONTRACT = "ctr_01J9Z3K8V0XQ7T5R2M4NCTR002";
+const ACTIVE_SESSION = "ses_01J9Z3K8V0XQ7T5R2M4NSES003";
+const PENDING_APPROVAL = "apr_01J9Z3K8V0XQ7T5R2M4NAPR001";
+const DENIED_APPROVAL = "apr_01J9Z3K8V0XQ7T5R2M4NAPR002";
+const RULE = "rul_01J9Z3K8V0XQ7T5R2M4NRBX002";
+
+const GOOD_RULE = { effect: "allow", actionKind: "file_read", resource: "/ws/docs/**", enabled: true } as const;
+
+/** Fails if any object with a provenance key is not labelled mock or simulated. */
+function expectLabelled(value: unknown): void {
+  if (Array.isArray(value)) {
+    value.forEach(expectLabelled);
+    return;
+  }
+  if (typeof value !== "object" || value === null) return;
+  if ("provenance" in value) expect(["mock", "simulated"]).toContain(value.provenance);
+  Object.values(value).forEach(expectLabelled);
+}
+
+const expectCode = (promise: Promise<unknown>, code: string): Promise<unknown> =>
+  expect(promise).rejects.toMatchObject({ code });
+
+describe("MockTransport", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("implements every Transport method and exposes the release-check marker", () => {
+    const transport = new MockTransport();
+    for (const name of Object.keys(METHODS)) {
+      expect(typeof transport[name as keyof Transport]).toBe("function");
+    }
+    expect(transport.marker).toBe(MOCK_TRANSPORT_MARKER);
+  });
+
+  it("getAppStatus returns the mock status with the local model", async () => {
+    const status = await new MockTransport().getAppStatus();
+    expect(status).toMatchObject({
+      provenance: "mock",
+      platform: "windows_wsl2",
+      localModel: { state: "disabled", authority: "advisory" },
+    });
+  });
+
+  it("registerAgent creates an unconfigured agent with a ULID-shaped id", async () => {
+    const transport = new MockTransport();
+    const agent = await transport.registerAgent({ kind: "claude_code", displayName: "Demo" });
+    expect(agent).toMatchObject({ kind: "claude_code", status: "unconfigured", provenance: "mock" });
+    expect(agent.id).toMatch(/^agt_[0-9ABCDEFGHJKMNPQRSTVWXYZ]{26}$/);
+    expect(agent.createdAt).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+    expect((await transport.listAgents()).map((a) => a.id)).toContain(agent.id);
+  });
+
+  it("registerAgent rejects a blank display name", async () => {
+    await expectCode(new MockTransport().registerAgent({ kind: "claude_code", displayName: " " }), "invalid_argument");
+  });
+
+  it("createContract requires explicit user confirmation", async () => {
+    const request = { agentId: AGENT, name: "c", rules: [GOOD_RULE], userConfirmed: false };
+    await expectCode(new MockTransport().createContract(request), "approval_required");
+  });
+
+  it("createContract with confirmation returns an active contract with fresh rule ids", async () => {
+    const contract = await new MockTransport().createContract({
+      agentId: AGENT,
+      name: "c",
+      rules: [GOOD_RULE],
+      userConfirmed: true,
+    });
+    expect(contract).toMatchObject({ status: "active", defaultEffect: "deny", provenance: "mock" });
+    expect(contract.id).toMatch(/^ctr_/);
+    expect(contract.rules[0]).toMatchObject({ contractId: contract.id, effect: "allow", enabled: true });
+    expect(contract.rules[0].id).toMatch(/^rul_/);
+  });
+
+  it("createContract rejects invalid rules with contract_invalid and the validation errors", async () => {
+    const bad = { ...GOOD_RULE, effect: "maybe" } as never;
+    await expect(
+      new MockTransport().createContract({ agentId: AGENT, name: "c", rules: [bad], userConfirmed: true }),
+    ).rejects.toMatchObject({
+      code: "contract_invalid",
+      details: { errors: [expect.objectContaining({ path: "rules[0].effect", code: "invalid_argument" })] },
+    });
+  });
+
+  it("createContract returns not_found for an unknown agent", async () => {
+    await expectCode(
+      new MockTransport().createContract({ agentId: "agt_missing", name: "c", rules: [], userConfirmed: true }),
+      "not_found",
+    );
+  });
+
+  it("validateContract reports errors and never persists", async () => {
+    const transport = new MockTransport();
+    expect(await transport.validateContract({ agentId: AGENT, name: "c", rules: [GOOD_RULE] })).toEqual({
+      valid: true,
+      errors: [],
+    });
+    const result = await transport.validateContract({ agentId: AGENT, name: "c", rules: [{ ...GOOD_RULE, resource: "" }] });
+    expect(result.valid).toBe(false);
+    expect(result.errors[0]).toMatchObject({ path: "rules[0].resource", code: "invalid_argument" });
+    await expectCode(transport.validateContract({ agentId: AGENT, name: "", rules: [] } as never), "invalid_argument");
+  });
+
+  it("generateProposedContract returns a proposal that is never active", async () => {
+    const transport = new MockTransport();
+    const proposal = await transport.generateProposedContract({ agentId: AGENT, intent: "read docs" });
+    expect(proposal).toMatchObject({ status: "proposed", rules: [], intent: "read docs", provenance: "mock" });
+    await expectCode(
+      transport.startSession({ agentId: AGENT, contractId: proposal.id, workspaceRoot: "/ws" }),
+      "contract_invalid",
+    );
+    await expectCode(transport.generateProposedContract({ agentId: "agt_missing", intent: "x" }), "not_found");
+  });
+
+  it("calculatePermissionDiff returns a labelled graph and checks both contract ids", async () => {
+    const transport = new MockTransport();
+    const graph = await transport.calculatePermissionDiff({ targetContractId: ACTIVE_CONTRACT });
+    expect(graph).toMatchObject({ provenance: "mock" });
+    expect(graph.nodes.length).toBeGreaterThan(0);
+    await expectCode(transport.calculatePermissionDiff({ targetContractId: "ctr_missing" }), "not_found");
+  });
+
+  it("startSession starts an advisory session only for an active contract", async () => {
+    const session = await new MockTransport().startSession({
+      agentId: AGENT,
+      contractId: ACTIVE_CONTRACT,
+      workspaceRoot: "/ws/demo",
+    });
+    expect(session).toMatchObject({ state: "starting", enforcementLevel: "advisory", provenance: "mock" });
+    expect(session.id).toMatch(/^ses_/);
+  });
+
+  it("stopSession moves an active session to stopping, then refuses a second stop", async () => {
+    const transport = new MockTransport();
+    expect(await transport.stopSession({ sessionId: ACTIVE_SESSION })).toMatchObject({ state: "stopping" });
+    await expectCode(transport.stopSession({ sessionId: ACTIVE_SESSION }), "session_state_invalid");
+    await expectCode(transport.stopSession({ sessionId: "ses_missing" }), "not_found");
+  });
+
+  it("listApprovals filters by status and session", async () => {
+    // Fixture approvals expire on wall-clock time, so pin the clock inside their window.
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-20T10:08:00Z"));
+    const transport = new MockTransport();
+    const pending = await transport.listApprovals({ status: "pending", sessionId: ACTIVE_SESSION });
+    expect(pending.length).toBeGreaterThan(0);
+    expect(pending.every((a) => a.status === "pending" && a.sessionId === ACTIVE_SESSION)).toBe(true);
+    await expectCode(transport.listApprovals({ status: "bogus" } as never), "invalid_argument");
+  });
+
+  it("resolveApproval approves a pending request once, then reports conflict", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-20T10:08:00Z"));
+    const transport = new MockTransport();
+    const resolved = await transport.resolveApproval({ approvalId: PENDING_APPROVAL, resolution: "approve" });
+    expect(resolved).toMatchObject({ status: "approved", resolvedAt: "2026-12-20T10:08:00Z" });
+    await expectCode(transport.resolveApproval({ approvalId: PENDING_APPROVAL, resolution: "deny" }), "conflict");
+    await expectCode(transport.resolveApproval({ approvalId: DENIED_APPROVAL, resolution: "approve" }), "conflict");
+  });
+
+  it("resolveApproval reports approval_expired after the window closes", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-12-20T11:00:00Z"));
+    const transport = new MockTransport();
+    await expectCode(transport.resolveApproval({ approvalId: PENDING_APPROVAL, resolution: "approve" }), "approval_expired");
+    const expired = await transport.listApprovals({ status: "expired" });
+    expect(expired.map((a) => a.id)).toContain(PENDING_APPROVAL);
+  });
+
+  it("revokePermissions revokes only the named rules and keeps the contract and sessions", async () => {
+    const transport = new MockTransport();
+    const result = await transport.revokePermissions({ contractId: ACTIVE_CONTRACT, ruleIds: [RULE] });
+    expect(result.revokedRuleIds).toEqual([RULE]);
+    expect(result.contract.status).toBe("active");
+    expect(result.contract.rules.find((r) => r.id === RULE)?.enabled).toBe(false);
+    expect(await transport.stopSession({ sessionId: ACTIVE_SESSION })).toMatchObject({ state: "stopping" });
+  });
+
+  it("revokePermissions without ruleIds revokes the contract and stops its live sessions", async () => {
+    const transport = new MockTransport();
+    const result = await transport.revokePermissions({ contractId: ACTIVE_CONTRACT });
+    expect(result.contract.status).toBe("revoked");
+    await expectCode(transport.stopSession({ sessionId: ACTIVE_SESSION }), "session_state_invalid");
+    await expectCode(transport.revokePermissions({ contractId: ACTIVE_CONTRACT }), "conflict");
+    await expectCode(
+      transport.startSession({ agentId: AGENT, contractId: ACTIVE_CONTRACT, workspaceRoot: "/ws" }),
+      "contract_invalid",
+    );
+  });
+
+  it("revokePermissions rejects an unknown rule and an empty ruleIds list", async () => {
+    const transport = new MockTransport();
+    await expectCode(transport.revokePermissions({ contractId: ACTIVE_CONTRACT, ruleIds: ["rul_missing"] }), "not_found");
+    await expectCode(transport.revokePermissions({ contractId: ACTIVE_CONTRACT, ruleIds: [] }), "invalid_argument");
+  });
+
+  it("getAuditHistory pages through every event and enforces the limit", async () => {
+    const transport = new MockTransport();
+    const all = (await transport.getAuditHistory({ limit: 200 })).items;
+    const seen: string[] = [];
+    let cursor: string | undefined;
+    do {
+      const page = await transport.getAuditHistory({ limit: 3, cursor });
+      expect(page.items.length).toBeLessThanOrEqual(3);
+      seen.push(...page.items.map((e) => e.id));
+      cursor = page.nextCursor ?? undefined;
+    } while (cursor !== undefined);
+    expect(seen).toEqual(all.map((e) => e.id));
+    await expectCode(transport.getAuditHistory({ limit: 201 }), "invalid_argument");
+    await expectCode(transport.getAuditHistory({ cursor: "next" }), "invalid_argument");
+  });
+
+  it("exportEvidenceReport echoes the requested format and rejects unknown formats", async () => {
+    const transport = new MockTransport();
+    const report = await transport.exportEvidenceReport({ format: "markdown" });
+    expect(report).toMatchObject({ format: "markdown", redacted: true, provenance: "mock" });
+    await expectCode(transport.exportEvidenceReport({ format: "pdf" } as never), "invalid_argument");
+    await expectCode(transport.exportEvidenceReport({ sessionIds: ["ses_missing"], format: "json" }), "not_found");
+  });
+
+  it("configureLocalModel never reports ready when enabled", async () => {
+    const transport = new MockTransport();
+    const enabled = await transport.configureLocalModel({ enabled: true, modelName: "demo-model:mock" });
+    expect(enabled).toMatchObject({ state: "unreachable", modelName: "demo-model:mock", authority: "advisory" });
+    expect(await transport.getLocalModelStatus()).toMatchObject({ state: "unreachable" });
+    expect(await transport.configureLocalModel({ enabled: false })).toMatchObject({ state: "disabled" });
+    await expectCode(transport.configureLocalModel({ enabled: "yes" } as never), "invalid_argument");
+  });
+
+  it("every result carries mock or simulated provenance, recursively", async () => {
+    const transport = new MockTransport();
+    const results = await Promise.all([
+      transport.getAppStatus(),
+      transport.listAgents(),
+      transport.listApprovals({}),
+      transport.getAuditHistory({}),
+      transport.exportEvidenceReport({ format: "json" }),
+      transport.calculatePermissionDiff({ targetContractId: ACTIVE_CONTRACT }),
+      transport.revokePermissions({ contractId: ACTIVE_CONTRACT, ruleIds: [RULE] }),
+    ]);
+    results.forEach(expectLabelled);
+    expect((await transport.getAppStatus()).provenance).toBe("mock");
+    expect((await transport.getAuditHistory({})).items.every((e) => e.provenance === "simulated")).toBe(true);
+  });
+
+  it("returns clones, so mutating a result does not change later results", async () => {
+    const transport = new MockTransport();
+    const agents = await transport.listAgents();
+    agents[0].displayName = "tampered";
+    agents.pop();
+    expect((await transport.listAgents()).map((a) => a.displayName)).not.toContain("tampered");
+    expect((await transport.listAgents()).length).toBe(agents.length + 1);
+
+    const status = await transport.getAppStatus();
+    status.localModel.state = "ready";
+    expect((await transport.getAppStatus()).localModel.state).toBe("disabled");
+  });
+
+  describe("subscribeEvents", () => {
+    it("delivers every fixture event asynchronously as a security_event envelope", async () => {
+      vi.useFakeTimers();
+      const transport = new MockTransport();
+      const total = (await transport.getAuditHistory({ limit: 200 })).items.length;
+      const received: EventEnvelope[] = [];
+      await transport.subscribeEvents({}, (event) => received.push(event));
+      expect(received).toHaveLength(0);
+      await vi.runAllTimersAsync();
+      expect(received).toHaveLength(total);
+      expect(received.every((e) => e.type === "security_event" && e.payload.provenance === "simulated")).toBe(true);
+    });
+
+    it("respects sessionId and category filters", async () => {
+      vi.useFakeTimers();
+      const transport = new MockTransport();
+      const bySession: EventEnvelope[] = [];
+      await transport.subscribeEvents({ sessionId: ACTIVE_SESSION }, (e) => bySession.push(e));
+      const byCategory: EventEnvelope[] = [];
+      await transport.subscribeEvents({ categories: ["approval"] }, (e) => byCategory.push(e));
+      await vi.runAllTimersAsync();
+      expect(bySession.length).toBeGreaterThan(0);
+      expect(bySession.every((e) => e.type === "security_event" && e.payload.sessionId === ACTIVE_SESSION)).toBe(true);
+      expect(byCategory.length).toBeGreaterThan(0);
+      expect(byCategory.every((e) => e.type === "security_event" && e.payload.category === "approval")).toBe(true);
+    });
+
+    it("stops delivering once unsubscribed", async () => {
+      vi.useFakeTimers();
+      const transport = new MockTransport();
+      const received: EventEnvelope[] = [];
+      let unsubscribe = (): void => {};
+      unsubscribe = await transport.subscribeEvents({}, (event) => {
+        received.push(event);
+        unsubscribe();
+      });
+      await vi.runAllTimersAsync();
+      expect(received).toHaveLength(1);
+    });
+
+    it("rejects an unknown category with invalid_argument", async () => {
+      await expectCode(new MockTransport().subscribeEvents({ categories: ["bogus"] } as never, () => {}), "invalid_argument");
+    });
+  });
+});

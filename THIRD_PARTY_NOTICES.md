@@ -9,6 +9,8 @@ Every dependency is listed here before it is added. Licences are verified before
 | ts-rs | 12.0.1 | MIT | crates.io | #3 |
 | typescript (npm, dev) | 7.1.2 | Apache-2.0 | npm | #3 |
 | cedar-policy | 4.16.0 | Apache-2.0 | crates.io | this PR (`P2-D1-01`) |
+| vite (npm, dev) | 8.4.4 | MIT | npm | this PR (`P1-D2-01`) |
+| vitest (npm, dev) | 5.1.2 | MIT | npm | this PR (`P1-D2-01`) |
 
 ## Verified candidates (`P0-D1-03`, not yet added)
 

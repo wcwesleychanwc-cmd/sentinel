@@ -1,0 +1,17 @@
+{
+  "name": "@sentinel/desktop",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run && vite build && node scripts/check-release-bundle.mjs",
+    "build": "vite build",
+    "build:demo": "vite build --mode demo"
+  },
+  "devDependencies": {
+    "@sentinel/shared-types": "workspace:*",
+    "typescript": "^7.1.2",
+    "vite": "8.4.4",
+    "vitest": "5.1.2"
+  }
+}
