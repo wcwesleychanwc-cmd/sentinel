@@ -239,7 +239,10 @@ fn sec02_malformed_request_resource_per_kind() {
         (FILE_READ, "/ws/*"),
         (ActionKind::FileWrite, "relative"),
         (ActionKind::FileDelete, "/ws/**"),
-        (NETWORK, "Example.com"),
+        (NETWORK, "Example.com:443"),
+        (NETWORK, "api.example.com"),
+        (FILE_READ, "/ws/a\u{202E}gpj.exe"),
+        (FILE_READ, "/ws/\u{200B}.env"),
         (NETWORK, "*.example.com"),
         (NETWORK, "a.example.com:0"),
         (NETWORK, "a.example.com:65536"),
@@ -290,7 +293,7 @@ fn sec02_malformed_enabled_rule_fails_whole_evaluation() {
         rule("a", Effect::Allow, NETWORK, "a.example.com"),
         rule("bad", Effect::Allow, NETWORK, "*.com"),
     ];
-    assert_evaluator_error(&run(&req(NETWORK, Some("a.example.com")), rules));
+    assert_evaluator_error(&run(&req(NETWORK, Some("a.example.com:443")), rules));
 }
 
 #[test]
@@ -355,7 +358,11 @@ fn contract_gates() {
     let denied = |c: Option<&SecurityContract>, code| {
         let v = evaluate(&r, Some(&s), c);
         assert_verdict(&v, Effect::Deny, code, &[]);
-        assert_eq!(v.contract_id, None);
+        // Status denials identify the contract; id and agent mismatches do not.
+        let identified = c.is_some_and(|c| {
+            c.id == CONTRACT && c.agent_id == AGENT && c.status != ContractStatus::Active
+        });
+        assert_eq!(v.contract_id.as_deref(), identified.then_some(CONTRACT));
     };
     denied(None, ReasonCode::NoApprovedContract);
     denied(
@@ -426,10 +433,10 @@ fn files_malformed_patterns() {
 
 #[test]
 fn network_wildcard_and_ports() {
-    assert!(allows(NETWORK, "*.example.com", "a.example.com"));
+    assert!(allows(NETWORK, "*.example.com", "a.example.com:443"));
     assert!(allows(NETWORK, "*.example.com", "a.b.example.com:443"));
-    assert!(!allows(NETWORK, "*.example.com", "example.com"));
-    assert!(!allows(NETWORK, "*.example.com", "badexample.com"));
+    assert!(!allows(NETWORK, "*.example.com", "example.com:443"));
+    assert!(!allows(NETWORK, "*.example.com", "badexample.com:443"));
     assert!(allows(
         NETWORK,
         "api.example.com:443",
@@ -440,7 +447,6 @@ fn network_wildcard_and_ports() {
         "api.example.com:443",
         "api.example.com:80"
     ));
-    assert!(!allows(NETWORK, "api.example.com:443", "api.example.com"));
     assert!(allows(NETWORK, "api.example.com", "api.example.com:80"));
     assert!(allows(NETWORK, "*.example.com:443", "a.example.com:443"));
     assert!(!allows(NETWORK, "*.example.com:443", "a.example.com:80"));
@@ -468,26 +474,26 @@ fn network_malformed_patterns() {
         "*.0.1",
     ];
     for p in bad {
-        rejects_pattern(NETWORK, p, "a.example.com");
+        rejects_pattern(NETWORK, p, "a.example.com:443");
     }
     rejects_pattern(
         NETWORK,
         &format!("{}.example.com", "a".repeat(64)),
-        "a.example.com",
+        "a.example.com:443",
     );
     rejects_pattern(
         NETWORK,
         &format!("{0}.{0}.{0}.{1}", "a".repeat(63), "a".repeat(62)),
-        "a.example.com",
+        "a.example.com:443",
     );
 }
 
 #[test]
 fn network_length_limits_are_inclusive() {
     let label63 = format!("{}.example.com", "a".repeat(63));
-    assert!(allows(NETWORK, &label63, &label63));
+    assert!(allows(NETWORK, &label63, &format!("{label63}:443")));
     let host253 = format!("{0}.{0}.{0}.{1}", "a".repeat(63), "a".repeat(61));
-    assert!(allows(NETWORK, &host253, &host253));
+    assert!(allows(NETWORK, &host253, &format!("{host253}:443")));
 }
 
 #[test]
@@ -563,4 +569,122 @@ fn evaluation_is_deterministic() {
         rule("q", Effect::RequireApproval, NETWORK, "a.b.example.com:443"),
     ];
     assert_eq!(run(&r, rules.clone()), run(&r, rules));
+}
+
+const P: &str = "/Users/u/.ssh/**";
+
+fn deny_ssh_rules(effect: Effect) -> Vec<PolicyRule> {
+    vec![
+        rule("a", Effect::Allow, FILE_READ, "/Users/u/**"),
+        rule("d", effect, FILE_READ, P),
+    ]
+}
+
+#[test]
+fn m1_case_difference_denied_on_files() {
+    let v = run(
+        &req(FILE_READ, Some("/Users/u/.SSH/id_rsa")),
+        deny_ssh_rules(Effect::Deny),
+    );
+    assert_verdict(&v, Effect::Deny, ReasonCode::ExplicitDeny, &["d"]);
+}
+
+#[test]
+fn m1_nfd_vs_nfc_denied_on_files() {
+    let nfd = "/ws/cafe\u{301}/x";
+    let rules = vec![
+        rule("a", Effect::Allow, FILE_READ, "/ws/**"),
+        rule("d", Effect::Deny, FILE_READ, "/ws/caf\u{e9}/**"),
+    ];
+    let v = run(&req(FILE_READ, Some(nfd)), rules);
+    assert_verdict(&v, Effect::Deny, ReasonCode::ExplicitDeny, &["d"]);
+}
+
+#[test]
+fn m1_case_difference_requires_approval() {
+    let v = run(
+        &req(FILE_READ, Some("/Users/u/.SSH/id_rsa")),
+        deny_ssh_rules(Effect::RequireApproval),
+    );
+    assert_verdict(
+        &v,
+        Effect::RequireApproval,
+        ReasonCode::ApprovalRequired,
+        &["d"],
+    );
+}
+
+#[test]
+fn m1_allow_stays_byte_exact() {
+    let v = run(
+        &req(FILE_READ, Some("/ws/A.rs")),
+        vec![rule("a", Effect::Allow, FILE_READ, "/ws/a.rs")],
+    );
+    assert_verdict(&v, Effect::Deny, ReasonCode::NoMatchingAllow, &[]);
+}
+
+#[test]
+fn m1_fold_is_files_only() {
+    let k = ActionKind::ShellExec;
+    let v = run(
+        &req(k, Some("GIT")),
+        vec![rule("d", Effect::Deny, k, "git")],
+    );
+    assert_verdict(&v, Effect::Deny, ReasonCode::NoMatchingAllow, &[]);
+}
+
+#[test]
+fn m2_network_request_needs_port() {
+    let allow = vec![rule("a", Effect::Allow, NETWORK, "api.example.com")];
+    assert_evaluator_error(&run(&req(NETWORK, Some("api.example.com")), allow.clone()));
+    let v = run(&req(NETWORK, Some("api.example.com:443")), allow);
+    assert_verdict(&v, Effect::Allow, ReasonCode::ExplicitAllow, &["a"]);
+    let rules = vec![
+        rule("a", Effect::Allow, NETWORK, "api.example.com"),
+        rule("d", Effect::Deny, NETWORK, "api.example.com:443"),
+    ];
+    let v = run(&req(NETWORK, Some("api.example.com:443")), rules);
+    assert_verdict(&v, Effect::Deny, ReasonCode::ExplicitDeny, &["d"]);
+}
+
+#[test]
+fn l1_real_request_needs_real_session_and_contract() {
+    let mut r = req(FILE_READ, Some("/ws/a"));
+    r.provenance = Provenance::Real;
+    let rules = || vec![rule("a", Effect::Allow, FILE_READ, "/ws/**")];
+    let mut s = session(SessionState::Active);
+    let mut c = contract(ContractStatus::Active, rules());
+    // Simulated session and contract.
+    let v = evaluate(&r, Some(&s), Some(&c));
+    assert_evaluator_error(&v);
+    assert_eq!(v.contract_id.as_deref(), Some(CONTRACT));
+    // Real session, simulated contract.
+    s.provenance = Provenance::Real;
+    assert_evaluator_error(&evaluate(&r, Some(&s), Some(&c)));
+    // Simulated session, real contract.
+    c.provenance = Provenance::Real;
+    s.provenance = Provenance::Simulated;
+    assert_evaluator_error(&evaluate(&r, Some(&s), Some(&c)));
+    // All real: allowed.
+    s.provenance = Provenance::Real;
+    assert_verdict(
+        &evaluate(&r, Some(&s), Some(&c)),
+        Effect::Allow,
+        ReasonCode::ExplicitAllow,
+        &["a"],
+    );
+}
+
+#[test]
+fn unicode_format_characters_rejected() {
+    // sec02 cases cover requests; here a pattern with a format character fails the evaluation.
+    rejects_pattern(FILE_READ, "/ws/\u{200B}.env", "/ws/a");
+    rejects_pattern(FILE_READ, "/ws/a\u{202E}gpj.exe", "/ws/a");
+    for c in ['\u{AD}', '\u{200F}', '\u{2060}', '\u{2069}', '\u{FEFF}'] {
+        let res = format!("/ws/a{c}b");
+        assert_evaluator_error(&run(
+            &req(FILE_READ, Some(&res)),
+            vec![rule("a", Effect::Allow, FILE_READ, "/**")],
+        ));
+    }
 }

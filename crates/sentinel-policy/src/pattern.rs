@@ -1,14 +1,23 @@
-//! Resource syntax and matching. Byte-exact and case-sensitive. A pattern or resource that fails
+//! Resource syntax and matching. Byte-exact and case-sensitive, except `matches_folded`. A pattern or resource that fails
 //! `valid_pattern` or `valid_resource` is malformed, and the caller must fail closed. The limits
 //! mirror the contracts validator (`sentinel-contracts`), which this crate does not depend on.
 
 use sentinel_types::ActionKind;
+use unicode_normalization::UnicodeNormalization;
 
 const MAX_RESOURCE_BYTES: usize = 4096;
 const MAX_HOST_BYTES: usize = 253;
 const MAX_LABEL_BYTES: usize = 63;
 const MAX_NAME_BYTES: usize = 255;
 const MAX_MCP_PART_BYTES: usize = 128;
+
+/// Unicode format (Cf) characters are invisible and can disguise names (bidi overrides, zero-width).
+fn is_format_char(c: char) -> bool {
+    matches!(c, '\u{AD}' | '\u{600}'..='\u{605}' | '\u{61C}' | '\u{6DD}' | '\u{70F}' | '\u{8E2}'
+        | '\u{180E}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}'
+        | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{206F}' | '\u{FEFF}'
+        | '\u{FFF9}'..='\u{FFFB}' | '\u{110BD}' | '\u{110CD}' | '\u{E0001}' | '\u{E0020}'..='\u{E007F}')
+}
 
 /// 1 to `max` ASCII letters, digits or `extra` bytes, and not `.` or `..`.
 fn token(s: &str, max: usize, extra: &[u8]) -> bool {
@@ -98,7 +107,7 @@ pub fn valid_resource(kind: ActionKind, s: &str) -> bool {
 fn valid(kind: ActionKind, s: &str, wildcard: bool) -> bool {
     // Checked for every kind. Control characters include NUL.
     if s.len() > MAX_RESOURCE_BYTES
-        || s.chars().any(char::is_control)
+        || s.chars().any(|c| c.is_control() || is_format_char(c))
         || s.starts_with(char::is_whitespace)
         || s.ends_with(char::is_whitespace)
     {
@@ -121,11 +130,26 @@ fn valid(kind: ActionKind, s: &str, wildcard: bool) -> bool {
             abs_path(base) && !base.contains(['*', '?', '[', ']', '{', '}', '\\'])
         }
         ActionKind::NetworkConnect if wildcard => net_pattern(s).is_some(),
-        ActionKind::NetworkConnect => host_port(s).is_some_and(|(h, _)| host(h)),
+        // A request must name a port.
+        ActionKind::NetworkConnect => host_port(s).is_some_and(|(h, p)| host(h) && p.is_some()),
         ActionKind::ShellExec => token(s, MAX_NAME_BYTES, b"._+-"),
         ActionKind::McpCall => mcp(s, wildcard),
         ActionKind::SecretAccess => token(s, MAX_NAME_BYTES, b"_.-"),
     }
+}
+
+fn fold(s: &str) -> String {
+    s.nfc().collect::<String>().to_lowercase().nfc().collect()
+}
+
+/// `matches`, or for files a match after NFC and lowercase folding of both sides (case-insensitive
+/// filesystems). Only for deny and approval rules: it is never narrower than `matches`.
+pub fn matches_folded(kind: ActionKind, pattern: &str, resource: &str) -> bool {
+    matches(kind, pattern, resource)
+        || (matches!(
+            kind,
+            ActionKind::FileRead | ActionKind::FileWrite | ActionKind::FileDelete
+        ) && matches(kind, &fold(pattern), &fold(resource)))
 }
 
 /// Does a valid `pattern` match a valid `resource`? Malformed input never matches.

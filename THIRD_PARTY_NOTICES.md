@@ -7,6 +7,8 @@ Every dependency is listed here before it is added. Licences are verified before
 | serde | 1.0.230 | MIT OR Apache-2.0 | crates.io | #3 |
 | serde_json | 1.0.157 | MIT OR Apache-2.0 | crates.io | #3 |
 | ts-rs | 12.0.1 | MIT | crates.io | #3 |
+| unicode-normalization | 0.1.26 | MIT OR Apache-2.0 | crates.io | PR #23 |
+| tinyvec (transitive) | 1.13.3 | Zlib OR Apache-2.0 OR MIT | crates.io | PR #23 |
 | typescript (npm, dev) | 7.1.2 | Apache-2.0 | npm | #3 |
 
 ## Verified candidates (`P0-D1-03`, not yet added)

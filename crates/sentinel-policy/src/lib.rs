@@ -4,7 +4,7 @@
 mod pattern;
 
 use sentinel_types::{
-    ActionRequest, ContractStatus, Effect, PolicyRule, ProtectedSession, ReasonCode,
+    ActionRequest, ContractStatus, Effect, PolicyRule, ProtectedSession, Provenance, ReasonCode,
     SecurityContract, SessionState,
 };
 
@@ -73,12 +73,18 @@ pub fn evaluate(
     };
     match contract.status {
         ContractStatus::Active => {}
-        ContractStatus::Revoked => return deny(ReasonCode::Revoked, None),
+        ContractStatus::Revoked => return deny(ReasonCode::Revoked, Some(&contract.id)),
         ContractStatus::Proposed | ContractStatus::Superseded => {
-            return deny(ReasonCode::NoApprovedContract, None);
+            return deny(ReasonCode::NoApprovedContract, Some(&contract.id));
         }
     }
     let cid = Some(contract.id.as_str());
+    // A real request must not be judged by simulated or mock state.
+    if request.provenance == Provenance::Real
+        && (session.provenance != Provenance::Real || contract.provenance != Provenance::Real)
+    {
+        return deny(ReasonCode::EvaluatorError, cid);
+    }
     let kind = request.action_kind;
 
     let Some(resource) = request
@@ -106,7 +112,14 @@ pub fn evaluate(
             .rules
             .iter()
             .filter(relevant)
-            .filter(|r| r.effect == effect && pattern::matches(kind, &r.resource, resource))
+            .filter(|r| {
+                r.effect == effect
+                    && if effect == Effect::Allow {
+                        pattern::matches(kind, &r.resource, resource)
+                    } else {
+                        pattern::matches_folded(kind, &r.resource, resource)
+                    }
+            })
             .map(|r| r.id.clone())
             .collect()
     };

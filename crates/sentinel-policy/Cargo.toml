@@ -7,6 +7,7 @@ license.workspace = true
 
 [dependencies]
 sentinel-types = { path = "../sentinel-types" }
+unicode-normalization = "0.1.26"
 
 [dev-dependencies]
 serde_json.workspace = true
