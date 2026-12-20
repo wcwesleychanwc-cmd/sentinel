@@ -89,7 +89,7 @@ Anything on the untrusted side may send requests. None of it can set a PolicyDec
 
 | Risk | Why it matters | Next step | Owner |
 |------|----------------|-----------|-------|
-| Cedar fit | Compatibility with the pinned Rust, Tokio and Serde versions is unverified. Expressiveness for paths, globs and shell arguments is unknown | Compatibility spike in P2 (`P2-D1-01`) | D1 |
+| Cedar fit | `P2-D1-01` results (tests in `crates/sentinel-policy/tests/cedar_fit.rs`): evaluation was deterministic over 1000 runs of 15 requests in one process. Unknown actions and missing attributes deny. **A forbid that errors (for example, reading a missing attribute) is skipped, so a permit can still allow.** `like` does a raw string match: `*` crosses `/`, and `..` is not normalized. `@id` annotations are ignored by `PolicySet::from_str` | `P2-D1-03`: treat any evaluation error as deny, whatever Cedar's decision. Normalize paths before evaluation (`P4-D1-01`). Give policies stable ids explicitly. Not tested across processes or platforms | D1 |
 | Claude Code hook coverage | Not every tool call may pass through a hook. Shell execution can bypass per-tool rules | Coverage spike in P3 (`P3-D1-01`). Enforce at the execution layer, not only at the hook | D1 |
 | Windows native isolation | No verified mechanism yet | Spike in `P4-D1-02`. Fall back to WSL2 or advisory-only | D1 |
 | Sandbox escapes | Confinement may be bypassed through allowed resources, child processes or kernel bugs | Security tests in `tests/security/`. State residual risk in [SECURITY.md](SECURITY.md) | D1 |
