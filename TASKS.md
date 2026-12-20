@@ -59,7 +59,7 @@ Work one task ID per branch. Update this file in the same PR. Status values: `to
 
 | ID | Description | Owner | Depends on | Status | Acceptance criteria | PR |
 |----|-------------|-------|------------|--------|---------------------|----|
-| P4-D1-01 | Workspace boundary: path normalization, traversal and symlink escape denial | D1 | P3-D1-02 | todo | Tests for `../`, absolute escapes and symlink escapes pass (SEC-04, SEC-05) | - |
+| P4-D1-01 | Workspace boundary: path normalization, traversal and symlink escape denial | D1 | P3-D1-02 | in-progress | Tests for `../`, absolute escapes and symlink escapes pass (SEC-04, SEC-05) | - |
 | P4-D1-02 | Per-platform isolation spikes (macOS, Linux, Windows native, WSL2) | D1 | P0-D1-03 | in-progress | Results recorded. Enforcement cells stay Unverified until tests pass | - |
 | P4-D1-03 | Session state machine and environment and secret scrubbing | D1 | P4-D1-01 | todo | Transitions match INTERFACES.md. Scrubbing test passes (SEC-06). No secret values in events | - |
 | P4-D2-01 | Session UX: start and stop, state badges, enforcement level labels | D2 | P1-D2-01 | todo | Each state has a distinct label. `enforced` shows only when verified | - |

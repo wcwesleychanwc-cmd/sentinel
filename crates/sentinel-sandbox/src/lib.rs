@@ -1,0 +1,260 @@
+//! Workspace boundary: turns raw tool-call resources into the `normalizedResource` strings the
+//! policy evaluator decides on. Every failure is an error, and the caller must deny (fail closed).
+//! Error text never echoes the input, so raw paths and command lines stay out of logs.
+//!
+//! The output syntax mirrors `sentinel-policy` `valid_resource`. Examples it accepts:
+//! `/ws/src/main.rs`, `example.com:443`, `git`. Examples it rejects: `/ws/../etc`, `example.com`
+//! (no port), `rm;ls`.
+
+use std::fmt;
+use std::io::ErrorKind;
+use std::path::{Path, PathBuf};
+
+use sentinel_types::ActionKind;
+
+const MAX_RESOURCE_BYTES: usize = 4096;
+const MAX_HOST_BYTES: usize = 253;
+const MAX_LABEL_BYTES: usize = 63;
+const MAX_NAME_BYTES: usize = 255;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NormalizeError {
+    NotAbsolute,
+    OutsideWorkspace,
+    Malformed,
+    /// A filesystem check failed, or hit a dangling symlink. Unknown means deny.
+    Io,
+    /// No normalizer for this action kind in this build.
+    Unsupported,
+}
+
+impl fmt::Display for NormalizeError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(match self {
+            Self::NotAbsolute => "path is not absolute",
+            Self::OutsideWorkspace => "path resolves outside the workspace",
+            Self::Malformed => "resource is malformed",
+            Self::Io => "filesystem check failed",
+            Self::Unsupported => "action kind has no normalizer",
+        })
+    }
+}
+
+impl std::error::Error for NormalizeError {}
+
+/// Unicode format (Cf) characters. Same set as the evaluator.
+fn is_format_char(c: char) -> bool {
+    matches!(c, '\u{AD}' | '\u{600}'..='\u{605}' | '\u{61C}' | '\u{6DD}' | '\u{70F}' | '\u{8E2}'
+        | '\u{180E}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}'
+        | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{206F}' | '\u{FEFF}'
+        | '\u{FFF9}'..='\u{FFFB}' | '\u{110BD}' | '\u{110CD}' | '\u{E0001}' | '\u{E0020}'..='\u{E007F}')
+}
+
+/// Characters the evaluator forbids in a file resource, plus `\` and a leading `~` (never expanded here).
+fn clean_path_text(s: &str) -> bool {
+    s.len() <= MAX_RESOURCE_BYTES
+        && !s.is_empty()
+        && !s.starts_with('~')
+        && !s.starts_with(char::is_whitespace)
+        && !s.ends_with(char::is_whitespace)
+        && !s
+            .chars()
+            .any(|c| c.is_control() || is_format_char(c) || "\\?[]{}*".contains(c))
+}
+
+/// The evaluator's file syntax: absolute, no empty, `.` or `..` segments.
+fn valid_abs(s: &str) -> bool {
+    clean_path_text(s)
+        && match s.strip_prefix('/') {
+            Some("") => true,
+            Some(rest) => rest
+                .split('/')
+                .all(|seg| !seg.is_empty() && seg != "." && seg != ".."),
+            None => false,
+        }
+}
+
+/// The directory the agent may touch. `root` is canonical.
+#[derive(Debug, Clone)]
+pub struct Workspace {
+    root: PathBuf,
+}
+
+impl Workspace {
+    /// Canonicalizes `root`, which must exist and be absolute.
+    pub fn new(root: impl AsRef<Path>) -> Result<Self, NormalizeError> {
+        let root = root.as_ref();
+        if !root.is_absolute() {
+            return Err(NormalizeError::NotAbsolute);
+        }
+        let root = root.canonicalize().map_err(|_| NormalizeError::Io)?;
+        Ok(Self { root })
+    }
+
+    /// Resolves `p` (absolute, lexically clean) through symlinks to a canonical path that need not
+    /// fully exist: the longest existing prefix is canonicalized and the rest is appended.
+    fn resolve(&self, p: &str) -> Result<PathBuf, NormalizeError> {
+        if !clean_path_text(p) {
+            return Err(NormalizeError::Malformed);
+        }
+        if !p.starts_with('/') {
+            return Err(NormalizeError::NotAbsolute);
+        }
+        let segs: Vec<&str> = p
+            .split('/')
+            .filter(|s| !s.is_empty() && *s != ".")
+            .collect();
+        for k in (0..=segs.len()).rev() {
+            let prefix = format!("/{}", segs[..k].join("/"));
+            match Path::new(&prefix).canonicalize() {
+                Ok(mut canon) => {
+                    let rest = &segs[k..];
+                    if rest.contains(&"..") {
+                        return Err(NormalizeError::Malformed);
+                    }
+                    canon.extend(rest);
+                    return Ok(canon);
+                }
+                Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
+                    // A dangling symlink is NotFound too, but creating through it escapes.
+                    if std::fs::symlink_metadata(&prefix).is_ok() {
+                        return Err(NormalizeError::Io);
+                    }
+                }
+                Err(_) => return Err(NormalizeError::Io),
+            }
+        }
+        Err(NormalizeError::Io)
+    }
+
+    fn resolve_inside(&self, p: &str) -> Result<PathBuf, NormalizeError> {
+        let resolved = self.resolve(p)?;
+        if resolved.starts_with(&self.root) {
+            Ok(resolved)
+        } else {
+            Err(NormalizeError::OutsideWorkspace)
+        }
+    }
+
+    /// Normalizes a file path for `normalizedResource`. Relative paths resolve against `cwd`,
+    /// which must be absolute and inside the workspace. `~` is not expanded.
+    ///
+    /// shortcut: this is a check at one moment. A symlink swapped in after it (TOCTOU) defeats
+    /// it. OS-level enforcement (P4-D1-02) is the real boundary. Upgrade when that lands.
+    pub fn normalize_file(&self, requested: &str, cwd: &str) -> Result<String, NormalizeError> {
+        if !clean_path_text(requested) {
+            return Err(NormalizeError::Malformed);
+        }
+        let full = if requested.starts_with('/') {
+            requested.to_string()
+        } else {
+            let base = self.resolve_inside(cwd)?;
+            let base = base.to_str().ok_or(NormalizeError::Malformed)?;
+            format!("{}/{requested}", base.trim_end_matches('/'))
+        };
+        let out = self.resolve_inside(&full)?;
+        let out = out.to_str().ok_or(NormalizeError::Malformed)?;
+        if valid_abs(out) {
+            Ok(out.to_string())
+        } else {
+            Err(NormalizeError::Malformed)
+        }
+    }
+}
+
+/// Lowercase `host:port`. Only DNS names and canonical dotted-quad IPv4 are accepted.
+/// IPv6 literals and non-ASCII hosts are rejected (no IDNA in this build).
+pub fn normalize_network(
+    host_port: &str,
+    default_port: Option<u16>,
+) -> Result<String, NormalizeError> {
+    use NormalizeError::Malformed;
+    if !host_port.is_ascii() || host_port.starts_with('[') || host_port.matches(':').count() > 1 {
+        return Err(Malformed);
+    }
+    let (host, port) = match host_port.split_once(':') {
+        Some((h, p)) => {
+            let canonical = p.bytes().all(|b| b.is_ascii_digit()) && !p.starts_with('0');
+            match p.parse::<u16>() {
+                Ok(n) if canonical => (h, n),
+                _ => return Err(Malformed),
+            }
+        }
+        None => match default_port {
+            Some(n) if n != 0 => (host_port, n),
+            _ => return Err(Malformed),
+        },
+    };
+    let host = host.to_ascii_lowercase();
+    let host = host.strip_suffix('.').unwrap_or(&host);
+    let label_ok = |l: &str| {
+        (1..=MAX_LABEL_BYTES).contains(&l.len())
+            && !l.starts_with('-')
+            && !l.ends_with('-')
+            && l.bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+    };
+    if host.len() > MAX_HOST_BYTES || !host.split('.').all(label_ok) {
+        return Err(Malformed);
+    }
+    // A last label starting with a digit can be read as an IPv4 form (`127.1`, `2130706433`).
+    // Only a canonical dotted quad is allowed.
+    if host
+        .rsplit('.')
+        .next()
+        .is_some_and(|l| l.starts_with(|c: char| c.is_ascii_digit()))
+    {
+        let octets: Vec<&str> = host.split('.').collect();
+        let quad = octets.len() == 4
+            && octets.iter().all(|o| {
+                o.bytes().all(|b| b.is_ascii_digit())
+                    && (*o == "0" || !o.starts_with('0'))
+                    && o.parse::<u8>().is_ok()
+            });
+        if !quad {
+            return Err(Malformed);
+        }
+    }
+    Ok(format!("{host}:{port}"))
+}
+
+/// Program name only: the basename of the first whitespace-separated token. Arguments are
+/// ignored on purpose, because rules match the program name.
+pub fn normalize_shell(command_line_or_program: &str) -> Result<String, NormalizeError> {
+    let first = command_line_or_program
+        .split_whitespace()
+        .next()
+        .unwrap_or("");
+    let name = first.rsplit('/').next().unwrap_or("");
+    let ok = (1..=MAX_NAME_BYTES).contains(&name.len())
+        && name
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._+-".contains(&b))
+        && name != "."
+        && name != "..";
+    if ok {
+        Ok(name.to_string())
+    } else {
+        Err(NormalizeError::Malformed)
+    }
+}
+
+/// What a normalizer needs beyond the raw string.
+#[derive(Debug, Clone)]
+pub struct Context {
+    pub workspace: Workspace,
+    pub cwd: String,
+}
+
+/// Dispatch by action kind. MCP and secret names need no path or host handling and are not
+/// normalized here: they return `Unsupported`, so a caller cannot get a string by accident.
+pub fn normalize(kind: ActionKind, raw: &str, ctx: &Context) -> Result<String, NormalizeError> {
+    match kind {
+        ActionKind::FileRead | ActionKind::FileWrite | ActionKind::FileDelete => {
+            ctx.workspace.normalize_file(raw, &ctx.cwd)
+        }
+        ActionKind::NetworkConnect => normalize_network(raw, None),
+        ActionKind::ShellExec => normalize_shell(raw),
+        ActionKind::McpCall | ActionKind::SecretAccess => Err(NormalizeError::Unsupported),
+    }
+}
