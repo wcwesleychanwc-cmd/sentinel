@@ -1,0 +1,47 @@
+//! Hook <-> backend wire protocol (newline-delimited JSON, one request and one response per
+//! connection) and the minimal authorizer behind it. Any error denies.
+
+mod authorizer;
+
+pub use authorizer::{Authorizer, serve_one};
+
+use sentinel_types::{ActionKind, Effect};
+use serde::{Deserialize, Serialize};
+
+pub const PROTOCOL_VERSION: u32 = 1;
+/// Largest accepted line, in either direction.
+pub const MAX_MESSAGE_BYTES: usize = 64 * 1024;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct HookRequest {
+    pub version: u32,
+    pub session_token: String,
+    pub tool_name: String,
+    pub action_kind: ActionKind,
+    /// Untrusted: as requested by the agent.
+    pub raw_resource: String,
+    pub cwd: String,
+    pub tool_use_id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct HookResponse {
+    pub version: u32,
+    pub effect: Effect,
+    pub reason: String,
+}
+
+impl HookResponse {
+    pub fn new(effect: Effect, reason: &str) -> Self {
+        Self {
+            version: PROTOCOL_VERSION,
+            effect,
+            reason: reason.to_owned(),
+        }
+    }
+    pub fn deny(reason: &str) -> Self {
+        Self::new(Effect::Deny, reason)
+    }
+}

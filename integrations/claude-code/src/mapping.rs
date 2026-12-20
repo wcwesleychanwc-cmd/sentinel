@@ -1,0 +1,203 @@
+//! Maps a Claude Code tool call to an ActionKind and a raw resource. Pure and unit-tested.
+
+use sentinel_types::ActionKind;
+use serde_json::Value;
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Mapped {
+    /// Ask the backend.
+    Action(ActionKind, String),
+    /// Tool with no side effect of its own: no backend call.
+    Passthrough,
+    /// Deny, with a fixed reason (never includes input content).
+    Deny(&'static str),
+}
+
+/// Tools that perform no side effects by themselves. Subagents (Agent/Task) run their own tool
+/// calls, and those pass through this hook too. Everything not mapped and not listed is denied.
+const NO_SIDE_EFFECT_TOOLS: &[&str] = &["TodoWrite", "Agent", "Task"];
+
+fn str_field<'a>(input: &'a Value, key: &str) -> Option<&'a str> {
+    input.get(key)?.as_str().filter(|s| !s.is_empty())
+}
+
+/// `https://host[:port]/...` to `host:port` (lowercase). Userinfo, IPv6 and other schemes deny.
+pub fn url_host_port(url: &str) -> Option<String> {
+    let (scheme, rest) = url.split_once("://")?;
+    let default = match scheme.to_ascii_lowercase().as_str() {
+        "https" => 443,
+        "http" => 80,
+        _ => return None,
+    };
+    let authority = rest.split(['/', '?', '#']).next()?;
+    if authority.contains(['@', '[', ']', '\\']) {
+        return None;
+    }
+    let (host, port) = match authority.split_once(':') {
+        Some((h, p)) => (
+            h,
+            p.parse::<u16>()
+                .ok()
+                .filter(|_| p.bytes().all(|b| b.is_ascii_digit()))?,
+        ),
+        None => (authority, default),
+    };
+    (!host.is_empty()).then(|| format!("{}:{port}", host.to_ascii_lowercase()))
+}
+
+/// `mcp__<server>__<tool>`: split at the first `__` after the prefix, so the tool may contain `__`.
+pub fn mcp_resource(tool_name: &str) -> Option<String> {
+    let (server, tool) = tool_name.strip_prefix("mcp__")?.split_once("__")?;
+    (!server.is_empty() && !tool.is_empty()).then(|| format!("{server}/{tool}"))
+}
+
+pub fn map_tool(tool_name: &str, input: &Value, cwd: &str) -> Mapped {
+    let action = |k, r: Option<&str>| match r {
+        Some(r) => Mapped::Action(k, r.to_owned()),
+        None => Mapped::Deny("tool input missing a required field"),
+    };
+    match tool_name {
+        "Read" => action(ActionKind::FileRead, str_field(input, "file_path")),
+        "Write" | "Edit" => action(ActionKind::FileWrite, str_field(input, "file_path")),
+        "NotebookEdit" => action(ActionKind::FileWrite, str_field(input, "notebook_path")),
+        "Glob" | "Grep" => match input.get("path") {
+            None | Some(Value::Null) => action(ActionKind::FileRead, Some(cwd)),
+            Some(Value::String(p)) if !p.is_empty() => action(ActionKind::FileRead, Some(p)),
+            _ => Mapped::Deny("tool input has an invalid path"),
+        },
+        "Bash" => action(ActionKind::ShellExec, str_field(input, "command")),
+        "WebFetch" => match str_field(input, "url").and_then(url_host_port) {
+            Some(hp) => Mapped::Action(ActionKind::NetworkConnect, hp),
+            None => Mapped::Deny("url could not be parsed"),
+        },
+        t if t.starts_with("mcp__") => match mcp_resource(t) {
+            Some(r) => Mapped::Action(ActionKind::McpCall, r),
+            None => Mapped::Deny("malformed MCP tool name"),
+        },
+        t if NO_SIDE_EFFECT_TOOLS.contains(&t) => Mapped::Passthrough,
+        _ => Mapped::Deny("tool is not covered by SENTINEL"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn m(tool: &str, input: Value) -> Mapped {
+        map_tool(tool, &input, "/cwd")
+    }
+    fn act(k: ActionKind, r: &str) -> Mapped {
+        Mapped::Action(k, r.into())
+    }
+
+    #[test]
+    fn file_tools() {
+        assert_eq!(
+            m("Read", json!({"file_path":"/a/b"})),
+            act(ActionKind::FileRead, "/a/b")
+        );
+        assert_eq!(
+            m("Write", json!({"file_path":"/a/b","content":"x"})),
+            act(ActionKind::FileWrite, "/a/b")
+        );
+        assert_eq!(
+            m("Edit", json!({"file_path":"/a/b"})),
+            act(ActionKind::FileWrite, "/a/b")
+        );
+        assert_eq!(
+            m("NotebookEdit", json!({"notebook_path":"/a/n.ipynb"})),
+            act(ActionKind::FileWrite, "/a/n.ipynb")
+        );
+        assert!(matches!(m("Read", json!({})), Mapped::Deny(_)));
+        assert!(matches!(m("Read", json!({"file_path":5})), Mapped::Deny(_)));
+    }
+
+    #[test]
+    fn glob_grep_default_to_cwd() {
+        assert_eq!(
+            m("Glob", json!({"pattern":"*"})),
+            act(ActionKind::FileRead, "/cwd")
+        );
+        assert_eq!(
+            m("Grep", json!({"path":"/x"})),
+            act(ActionKind::FileRead, "/x")
+        );
+        assert!(matches!(m("Grep", json!({"path":7})), Mapped::Deny(_)));
+    }
+
+    #[test]
+    fn bash_and_web() {
+        assert_eq!(
+            m("Bash", json!({"command":"ls -la"})),
+            act(ActionKind::ShellExec, "ls -la")
+        );
+        assert!(matches!(m("Bash", json!({})), Mapped::Deny(_)));
+        assert_eq!(
+            m("WebFetch", json!({"url":"https://Example.com/x"})),
+            act(ActionKind::NetworkConnect, "example.com:443")
+        );
+        assert_eq!(
+            m("WebFetch", json!({"url":"http://a.b:8080?q"})),
+            act(ActionKind::NetworkConnect, "a.b:8080")
+        );
+        assert_eq!(
+            m("WebFetch", json!({"url":"http://a.b"})),
+            act(ActionKind::NetworkConnect, "a.b:80")
+        );
+    }
+
+    #[test]
+    fn malformed_urls_deny() {
+        for u in [
+            "",
+            "example.com",
+            "ftp://a.b/",
+            "https://",
+            "https://u@a.b/",
+            "https://[::1]/",
+            "https://a.b:x/",
+            "https://a.b:/",
+            "https://a.b:99999/",
+            "https://a.b:+80/",
+        ] {
+            assert!(
+                matches!(m("WebFetch", json!({"url":u})), Mapped::Deny(_)),
+                "{u}"
+            );
+        }
+    }
+
+    #[test]
+    fn mcp_names() {
+        assert_eq!(
+            m("mcp__files__read_file", json!({})),
+            act(ActionKind::McpCall, "files/read_file")
+        );
+        assert_eq!(
+            m("mcp__files__a__b", json!({})),
+            act(ActionKind::McpCall, "files/a__b")
+        );
+        for t in ["mcp__", "mcp__files", "mcp____x", "mcp__files__"] {
+            assert!(matches!(m(t, json!({})), Mapped::Deny(_)), "{t}");
+        }
+    }
+
+    #[test]
+    fn unmapped_tools() {
+        for t in ["TodoWrite", "Agent", "Task"] {
+            assert_eq!(m(t, json!({})), Mapped::Passthrough);
+        }
+        for t in [
+            "WebSearch",
+            "Skill",
+            "NotebookRead",
+            "Monitor",
+            "Unknown",
+            "",
+            "read",
+        ] {
+            assert!(matches!(m(t, json!({})), Mapped::Deny(_)), "{t}");
+        }
+    }
+}
