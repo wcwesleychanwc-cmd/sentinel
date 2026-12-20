@@ -1,8 +1,8 @@
 //! Approval gate for SENTINEL: pending approvals with a finite expiry, default deny. Pure in-memory and clock-free:
 //! callers pass `now` as whole-second UTC RFC 3339 (`YYYY-MM-DDTHH:MM:SSZ`). No hook wait and no UI here.
 
-use std::collections::BTreeMap;
 use std::collections::btree_map::Entry;
+use std::collections::{BTreeMap, BTreeSet};
 
 use sentinel_types::{
     ActionRequest, ApprovalRequest, ApprovalStatus, Effect, ErrorCode, ListApprovalsRequest,
@@ -40,6 +40,8 @@ impl ApprovalError {
 #[derive(Debug, Default)]
 pub struct ApprovalQueue {
     approvals: BTreeMap<String, ApprovalRequest>,
+    /// Ids whose one allowed action was consumed. ApprovalStatus has no consumed variant, so this lives here.
+    used: BTreeSet<String>,
 }
 
 impl ApprovalQueue {
@@ -105,7 +107,7 @@ impl ApprovalQueue {
     }
 
     /// Marks every pending approval past its `expiresAt` as `expired`, and returns their ids.
-    /// An invalid `now` changes nothing. Pending approvals deny in `effect_for` either way.
+    /// An invalid `now` changes nothing. Pending approvals deny in `consume` either way.
     pub fn expire_due(&mut self, now: &str) -> Vec<String> {
         if parse_utc(now).is_err() {
             return Vec::new();
@@ -120,10 +122,10 @@ impl ApprovalQueue {
         expired
     }
 
-    /// The decision for an approval id at `now`. Allow only when the approval is `approved`, was resolved before its
-    /// `expiresAt`, and `now` is still before `expiresAt`. Everything else denies, including an unknown id or invalid `now`.
-    /// The approval is not consumed: the caller must match each action to its approval.
-    pub fn effect_for(&self, id: &str, now: &str) -> Effect {
+    /// The single decision an approval gives, for `action_id`, at `now`. Allow only when the approval is `approved`,
+    /// its actionId is `action_id`, `now` is before `expiresAt`, and it has not been consumed before. Allow consumes
+    /// the approval, so a second call denies. Everything else denies, including an unknown id or invalid `now`.
+    pub fn consume(&mut self, id: &str, action_id: &str, now: &str) -> Effect {
         if parse_utc(now).is_err() {
             return Effect::Deny;
         }
@@ -132,12 +134,18 @@ impl ApprovalQueue {
         };
         let expires = approval.expires_at.as_str();
         let allowed = approval.status == ApprovalStatus::Approved
+            && approval.action_id == action_id
             && approval
                 .resolved_at
                 .as_deref()
                 .is_some_and(|resolved| resolved < expires)
-            && now < expires;
-        if allowed { Effect::Allow } else { Effect::Deny }
+            && now < expires
+            && !self.used.contains(id);
+        if !allowed {
+            return Effect::Deny;
+        }
+        self.used.insert(id.to_owned());
+        Effect::Allow
     }
 
     /// Approvals matching the filter, in id order. Reports the stored status, so call `expire_due` first to show overdue pending requests as expired.
@@ -155,13 +163,19 @@ impl ApprovalQueue {
             .collect()
     }
 
-    /// Expires every pending approval for a session that stopped or was revoked, and returns their ids.
+    /// Voids every pending approval, and every approved one not yet consumed, for a session that stopped or was
+    /// revoked. Returns their ids. Consumed approvals keep their status. After this, `consume` denies them.
     /// shortcut: there is no cancelled status, so these become `expired`. The action is denied either way.
-    /// shortcut: approved approvals are not voided here, so the caller must check that the session is still active.
     pub fn cancel_for_session(&mut self, session_id: &str) -> Vec<String> {
+        let used = &self.used;
         let mut cancelled = Vec::new();
         for approval in self.approvals.values_mut() {
-            if approval.session_id == session_id && approval.status == ApprovalStatus::Pending {
+            let open = match approval.status {
+                ApprovalStatus::Pending => true,
+                ApprovalStatus::Approved => !used.contains(&approval.id),
+                ApprovalStatus::Denied | ApprovalStatus::Expired => false,
+            };
+            if approval.session_id == session_id && open {
                 approval.status = ApprovalStatus::Expired;
                 cancelled.push(approval.id.clone());
             }

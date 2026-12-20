@@ -9,6 +9,7 @@ use sentinel_types::{
 const SESSION: &str = "ses_01J9Z3K8V0XQ7T5R2M4N6P8S0A";
 const OTHER_SESSION: &str = "ses_01J9Z3K8V0XQ7T5R2M4N6P8S0B";
 const ACTION: &str = "act_01J9Z3K8V0XQ7T5R2M4N6P8S0A";
+const OTHER_ACTION: &str = "act_01J9Z3K8V0XQ7T5R2M4N6P8S0B";
 const APPROVAL: &str = "apr_01J9Z3K8V0XQ7T5R2M4N6P8S0A";
 const APPROVAL_B: &str = "apr_01J9Z3K8V0XQ7T5R2M4N6P8S0B";
 const APPROVAL_C: &str = "apr_01J9Z3K8V0XQ7T5R2M4N6P8S0C";
@@ -119,7 +120,7 @@ fn duplicate_approval_id_is_rejected_and_keeps_the_original() {
         .expect_err("a reused id must not reset the approval");
     assert_eq!(error, ApprovalError::Duplicate);
     assert_eq!(error.code(), ErrorCode::Conflict);
-    assert_eq!(queue.effect_for(APPROVAL, T0), Effect::Allow);
+    assert_eq!(queue.consume(APPROVAL, ACTION, T0), Effect::Allow);
 }
 
 #[test]
@@ -134,7 +135,7 @@ fn approve_before_expiry_allows() {
         Some("2026-12-20T14:04:59Z")
     );
     assert_eq!(
-        queue.effect_for(APPROVAL, "2026-12-20T14:04:59Z"),
+        queue.consume(APPROVAL, ACTION, "2026-12-20T14:04:59Z"),
         Effect::Allow
     );
 }
@@ -145,7 +146,7 @@ fn approved_action_is_denied_once_its_window_has_passed() {
     queue
         .resolve(APPROVAL, Resolution::Approve, T0)
         .expect("approve");
-    assert_eq!(queue.effect_for(APPROVAL, EXPIRES_120), Effect::Deny);
+    assert_eq!(queue.consume(APPROVAL, ACTION, EXPIRES_120), Effect::Deny);
 }
 
 #[test]
@@ -155,7 +156,7 @@ fn deny_resolves_to_denied_and_denies() {
         .resolve(APPROVAL, Resolution::Deny, T0)
         .expect("deny is a valid resolution");
     assert_eq!(approval.status, ApprovalStatus::Denied);
-    assert_eq!(queue.effect_for(APPROVAL, T0), Effect::Deny);
+    assert_eq!(queue.consume(APPROVAL, ACTION, T0), Effect::Deny);
 }
 
 #[test]
@@ -174,7 +175,7 @@ fn resolve_exactly_at_expiry_is_expired_and_denied() {
         .expect("approval is stored");
     assert_eq!(stored.status, ApprovalStatus::Expired);
     assert_eq!(stored.resolved_at, None);
-    assert_eq!(queue.effect_for(APPROVAL, EXPIRES_120), Effect::Deny);
+    assert_eq!(queue.consume(APPROVAL, ACTION, EXPIRES_120), Effect::Deny);
 }
 
 #[test]
@@ -190,7 +191,7 @@ fn resolve_after_expiry_is_rejected_and_stays_expired() {
         .resolve(APPROVAL, Resolution::Approve, "2026-12-20T14:04:00Z")
         .expect_err("an expired approval stays expired");
     assert_eq!(error, ApprovalError::Expired);
-    assert_eq!(queue.effect_for(APPROVAL, T0), Effect::Deny);
+    assert_eq!(queue.consume(APPROVAL, ACTION, T0), Effect::Deny);
 }
 
 #[test]
@@ -204,7 +205,7 @@ fn double_resolve_is_not_pending() {
         .expect_err("second resolution must fail");
     assert_eq!(error, ApprovalError::NotPending);
     assert_eq!(error.code(), ErrorCode::Conflict);
-    assert_eq!(queue.effect_for(APPROVAL, T0), Effect::Allow);
+    assert_eq!(queue.consume(APPROVAL, ACTION, T0), Effect::Allow);
 }
 
 #[test]
@@ -215,13 +216,13 @@ fn unknown_id_is_not_found_and_denies() {
         .expect_err("unknown id");
     assert_eq!(error, ApprovalError::NotFound);
     assert_eq!(error.code(), ErrorCode::NotFound);
-    assert_eq!(queue.effect_for(APPROVAL_B, T0), Effect::Deny);
+    assert_eq!(queue.consume(APPROVAL_B, ACTION, T0), Effect::Deny);
 }
 
 #[test]
 fn pending_approval_denies() {
-    let queue = queue_with_pending();
-    assert_eq!(queue.effect_for(APPROVAL, T0), Effect::Deny);
+    let mut queue = queue_with_pending();
+    assert_eq!(queue.consume(APPROVAL, ACTION, T0), Effect::Deny);
 }
 
 #[test]
@@ -247,7 +248,7 @@ fn expire_due_expires_only_overdue_pending_approvals() {
     });
     assert_eq!(pending.len(), 1);
     assert_eq!(pending[0].id, APPROVAL_B);
-    assert_eq!(queue.effect_for(APPROVAL, EXPIRES_120), Effect::Deny);
+    assert_eq!(queue.consume(APPROVAL, ACTION, EXPIRES_120), Effect::Deny);
 }
 
 #[test]
@@ -279,8 +280,8 @@ fn cancel_for_session_expires_only_that_sessions_pending_approvals() {
         vec![APPROVAL.to_owned()],
         "only the pending approval of that session is cancelled"
     );
-    assert_eq!(queue.effect_for(APPROVAL, T0), Effect::Deny);
-    assert_eq!(queue.effect_for(APPROVAL_C, T0), Effect::Deny);
+    assert_eq!(queue.consume(APPROVAL, ACTION, T0), Effect::Deny);
+    assert_eq!(queue.consume(APPROVAL_C, ACTION, T0), Effect::Deny);
 
     let other = queue.list(&ListApprovalsRequest {
         status: Some(ApprovalStatus::Pending),
@@ -326,7 +327,7 @@ fn malformed_now_is_rejected_everywhere_and_denies() {
             "resolve at {now:?}"
         );
         assert_eq!(
-            queue.effect_for(APPROVAL, now),
+            queue.consume(APPROVAL, ACTION, now),
             Effect::Deny,
             "effect at {now:?}"
         );
@@ -376,4 +377,55 @@ fn list_filters_by_status_and_session() {
         })
         .is_empty()
     );
+}
+
+#[test]
+fn second_consume_is_denied() {
+    let mut queue = queue_with_pending();
+    queue
+        .resolve(APPROVAL, Resolution::Approve, T0)
+        .expect("approve");
+    assert_eq!(queue.consume(APPROVAL, ACTION, T0), Effect::Allow);
+    assert_eq!(queue.consume(APPROVAL, ACTION, T0), Effect::Deny);
+}
+
+#[test]
+fn wrong_action_id_denies_and_does_not_consume() {
+    let mut queue = queue_with_pending();
+    queue
+        .resolve(APPROVAL, Resolution::Approve, T0)
+        .expect("approve");
+    assert_eq!(queue.consume(APPROVAL, OTHER_ACTION, T0), Effect::Deny);
+    assert_eq!(
+        queue.consume(APPROVAL, ACTION, T0),
+        Effect::Allow,
+        "a mismatched attempt must not use up the approval"
+    );
+}
+
+#[test]
+fn approved_then_cancelled_for_session_denies() {
+    let mut queue = queue_with_pending();
+    queue
+        .resolve(APPROVAL, Resolution::Approve, T0)
+        .expect("approve");
+    assert_eq!(queue.cancel_for_session(SESSION), vec![APPROVAL.to_owned()]);
+    assert_eq!(queue.consume(APPROVAL, ACTION, T0), Effect::Deny);
+
+    let stored = queue.list(&all_filter());
+    assert_eq!(stored[0].status, ApprovalStatus::Expired);
+}
+
+#[test]
+fn cancel_keeps_a_consumed_approval_as_approved() {
+    let mut queue = queue_with_pending();
+    queue
+        .resolve(APPROVAL, Resolution::Approve, T0)
+        .expect("approve");
+    assert_eq!(queue.consume(APPROVAL, ACTION, T0), Effect::Allow);
+    assert!(queue.cancel_for_session(SESSION).is_empty());
+
+    let stored = queue.list(&all_filter());
+    assert_eq!(stored[0].status, ApprovalStatus::Approved);
+    assert_eq!(queue.consume(APPROVAL, ACTION, T0), Effect::Deny);
 }
