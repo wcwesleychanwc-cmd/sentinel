@@ -2,7 +2,7 @@
 
 Single source of truth for the frontend and backend contract. If code and this file disagree, fix the code or open a shared-interface PR.
 
-- **schemaVersion:** `0.2.0` (proposed in `P1-D1-01`, needs approval from both developers)
+- **schemaVersion:** `0.2.0` (approved by both developers, PR #7)
 - **Versioning:** semantic versioning. Additive changes (new optional field, new enum value, new operation) are a minor bump. Breaking changes (removed or renamed field, changed meaning, changed required status) are a major bump and need both developers' sign-off. Consumers must treat unknown enum values as deny or unsupported (fail closed).
 - **Ownership:** changes need both developers' approval via PR. Developer 1 has final say on security semantics.
 
@@ -267,7 +267,7 @@ No operation accepts a PolicyDecision, an EnforcementCapabilities change, or a `
 
 - **Production:** Tauri commands, one per operation, named as in the table above. `subscribe_events` uses a Tauri event channel.
 - **Frontend access:** the UI calls a `Transport` interface defined in `packages/shared-types`. It never imports Tauri APIs or Rust internals directly.
-- **MockTransport (Developer 2, P1):** implements the same interface with the same operation names and types. Responses come from synthetic fixtures in `tests/fixtures`. Every object has `provenance: "mock"` (or `"simulated"` for simulated event streams). The mock must not be reachable in release builds. The gating mechanism is decided in P1.
+- **MockTransport (Developer 2, P1):** implements the same interface with the same operation names and types. Responses come from synthetic fixtures in `tests/fixtures`. Every object has `provenance: "mock"` (or `"simulated"` for simulated event streams). The mock must not be reachable in release builds: it is loaded by dynamic `import()` only when `import.meta.env.DEV` is true or `VITE_SENTINEL_MOCK=1` is set for demo builds, and CI fails if a mock-only marker string appears in the release bundle. Mock mode always shows the `mock` provenance label.
 
 ## Open decisions (TBD)
 
@@ -279,4 +279,4 @@ No operation accepts a PolicyDecision, an EnforcementCapabilities change, or a `
 | Version | Date | Change | PR | Approval |
 |---------|------|--------|----|----------|
 | 0.1.0 | 2026-12-20 | Initial draft | #1 | merged |
-| 0.2.0 | 2026-12-20 | Approval window 2 min default, 10 min max. Revoking a whole contract stops its sessions. Audit page limit 50 default, 200 max. Fixed `PolicyRuleInput` wording (PolicyRule has no provenance field). Resource pattern syntax per `actionKind`. No wire shape changes | pending | pending: both developers |
+| 0.2.0 | 2026-12-20 | Approval window 2 min default, 10 min max. Revoking a whole contract stops its sessions. Audit page limit 50 default, 200 max. Fixed `PolicyRuleInput` wording (PolicyRule has no provenance field). Resource pattern syntax per `actionKind`. No wire shape changes | #7 | approved: both developers |

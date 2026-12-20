@@ -10,6 +10,7 @@ Pinned in `P0-D1-04`.
 - Node 26.13.1 (`.node-version`).
 - pnpm 12.30.1 (`packageManager` in `package.json`). If pnpm is not installed, prefix commands with `npx -y pnpm@12.30.1` instead of `pnpm`.
 - Tauri 2 prerequisites for your operating system, from the official Tauri 2 prerequisites page. Needed once `apps/desktop/src-tauri` exists.
+- **Windows:** the Rust MSVC toolchain needs Visual Studio Build Tools with the "Desktop development with C++" workload. In Git Bash, Microsoft's `link.exe` must come before `/usr/bin` on `PATH`; otherwise run cargo from PowerShell. If corepack fails with `Cannot find matching keyid`, use `npx -y pnpm@12.30.1` or a newer Node. (Reported by Developer 2, partn.md R5.)
 
 ## Setup (Developer 2)
 
