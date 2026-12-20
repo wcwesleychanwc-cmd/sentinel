@@ -41,7 +41,7 @@ Work one task ID per branch. Update this file in the same PR. Status values: `to
 | P2-D1-04 | `generate_proposed_contract` using deterministic templates first | D1 | P2-D1-02 | in-progress | Output has status `proposed` and is never active. Creating an active contract requires `userConfirmed` | - |
 | P2-D2-01 | Contract editor against MockTransport | D1 | P1-D2-01 | todo | Editor creates and edits inputs matching INTERFACES.md. Shows validation errors from the error envelope | - |
 | P2-D2-02 | Proposal review flow with explicit confirm. The diff comes from the backend (`calculate_permission_diff`); the UI only displays it | D1 | P1-D2-01, P5-D1-01 | todo | Proposals cannot be applied without an explicit confirm action. Shows `proposalSource` (needs interface v0.3.0, PR #14). Verified with mock data | - |
-| P2-D2-03 | Contract list and revoke action | D2 | P1-D2-01 | todo | Revoke calls `revoke_permissions` and shows the returned state. Keyboard operable | - |
+| P2-D2-03 | Contract list and revoke action | D2 | P1-D2-01 | in-progress | Revoke calls `revoke_permissions` and shows the returned state. Keyboard operable | - |
 
 ## P3: Claude Code integration and authorization hook
 
