@@ -3,7 +3,7 @@
 use sentinel_contracts::{TEMPLATES, propose_from_template, validate_contract, validate_resource};
 use sentinel_types::{
     ActionKind, ContractStatus, DefaultEffect, Effect, ErrorCode, ErrorEnvelope,
-    GenerateProposedContractRequest, PolicyRuleInput, Provenance, SecurityContract,
+    GenerateProposedContractRequest, PolicyRuleInput, ProposalSource, Provenance, SecurityContract,
     ValidateContractRequest,
 };
 
@@ -159,6 +159,7 @@ fn output_is_proposed_never_active() {
             "intent {intent:?}"
         );
         assert_ne!(contract.status, ContractStatus::Active);
+        assert_eq!(contract.proposal_source, Some(ProposalSource::Template));
         assert_eq!(contract.default_effect, DefaultEffect::Deny);
         assert_eq!(contract.provenance, Provenance::Real);
         assert_eq!(contract.approved_at, None);

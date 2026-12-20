@@ -6,8 +6,8 @@
 
 use sentinel_types::{
     ActionKind, ContractStatus, DefaultEffect, Effect, ErrorCode, ErrorEnvelope,
-    GenerateProposedContractRequest, PolicyRule, PolicyRuleInput, Provenance, SecurityContract,
-    ValidateContractRequest,
+    GenerateProposedContractRequest, PolicyRule, PolicyRuleInput, ProposalSource, Provenance,
+    SecurityContract, ValidateContractRequest,
 };
 
 use crate::{validate_contract, validate_resource};
@@ -249,6 +249,7 @@ pub fn propose_from_template(
         default_effect: DefaultEffect::Deny,
         // The intent is not stored. The proposal is generated from the template, and the user's text is never echoed.
         intent: None,
+        proposal_source: Some(ProposalSource::Template),
         rules,
         approved_at: None,
         provenance: Provenance::Real,

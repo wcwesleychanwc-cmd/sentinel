@@ -6,7 +6,8 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
-cedar-policy.workspace = true
+sentinel-types = { path = "../sentinel-types" }
+unicode-normalization = "0.1.26"
 
 [dev-dependencies]
 serde_json.workspace = true
