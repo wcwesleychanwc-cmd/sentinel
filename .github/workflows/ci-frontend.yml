@@ -4,21 +4,12 @@
 # writes a notice when that happens. Once it exists, pnpm install --frozen-lockfile
 # fails loudly if pnpm-lock.yaml is missing or out of date.
 # The pnpm version comes from the packageManager field in package.json.
-# Required status checks are NOT configured yet: path-filtered workflows report no
-# check for unrelated PRs, so they cannot simply be marked required.
+# PR checks run on every PR (no path filter) so they can be required on develop (P0-D1-05).
+# Jobs that have nothing to check are skipped, and a skipped required job counts as passing.
 name: ci-frontend
 
 on:
   pull_request:
-    paths:
-      - "apps/desktop/src/**"
-      - "packages/**"
-      - "package.json"
-      - "pnpm-lock.yaml"
-      - "pnpm-workspace.yaml"
-      - "apps/desktop/package.json"
-      - "tests/ui/**"
-      - ".github/workflows/ci-frontend.yml"
   push:
     branches: [main, develop]
     paths:
@@ -69,7 +60,7 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: lts/*
+          node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm -r --if-present run typecheck
@@ -84,7 +75,7 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: lts/*
+          node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm -r --if-present run lint
@@ -99,7 +90,7 @@ jobs:
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: lts/*
+          node-version-file: .node-version
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm -r --if-present run test
