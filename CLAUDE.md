@@ -23,6 +23,18 @@ Neither developer modifies the other's area without coordination.
 5. Keep commits small and reviewable, using Conventional Commits (see [CONTRIBUTING.md](CONTRIBUTING.md)).
 6. The frontend/backend contract is [INTERFACES.md](INTERFACES.md). Change it only through a shared-interface PR.
 
+## Requests between developers (partn.md)
+
+[partn.md](partn.md) is the shared board for asking the other developer for help. Read it at the start of every session.
+
+- Developer 1 (`wcwesleychanwc-cmd`, lead and main backend) marks own requests `Developer1`. Developer 2 (`ZechenFeng`, main frontend) marks theirs `Developer2`.
+- Each request is `R<number>`, with **From**, **To**, **Status** and **Notes**. Status is `open`, `accepted`, `declined` or `done`.
+- Either developer may mark a request `done` once it is resolved.
+- Read the other developer's Notes, side notes and disclosures before acting on a request.
+- Developer 2 may write requests for Developer 1. Developer 1 accepts or declines them. Developer 1 has the final say on security decisions.
+- Declining requires a written reason in the request. The other developer may oppose a denial in Notes if they judge the reason unreasonable.
+- Never delete the other developer's notes.
+
 ## Security invariants
 
 - **Deny by default.** No matching allow rule, no approved contract, or no active session means deny.
