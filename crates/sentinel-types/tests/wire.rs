@@ -385,6 +385,8 @@ fn round_trip_operation_shapes() {
     }));
     round_trip::<StopSessionRequest>(json!({ "sessionId": SESSION_ID }));
     round_trip::<ListApprovalsRequest>(json!({ "status": "pending", "sessionId": SESSION_ID }));
+    round_trip::<ListContractsRequest>(json!({ "agentId": AGENT_ID, "status": "active" }));
+    round_trip::<ListContractsRequest>(json!({}));
     round_trip::<ResolveApprovalRequest>(
         json!({ "approvalId": APPROVAL_ID, "resolution": "approve" }),
     );

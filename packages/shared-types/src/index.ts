@@ -41,6 +41,7 @@ export * from "./generated/GraphEdge";
 export * from "./generated/GraphNode";
 export * from "./generated/ListAgentsRequest";
 export * from "./generated/ListApprovalsRequest";
+export * from "./generated/ListContractsRequest";
 export * from "./generated/LocalModelProvider";
 export * from "./generated/LocalModelState";
 export * from "./generated/LocalModelStatus";
