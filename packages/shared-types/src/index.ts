@@ -1,4 +1,4 @@
-// Re-exports every ts-rs generated wire type (INTERFACES.md v0.2.0).
+// Re-exports every ts-rs generated wire type (INTERFACES.md v0.3.0).
 // Generated files are written by `cargo test --workspace` from crates/sentinel-types.
 export * from "./generated/ActionKind";
 export * from "./generated/ActionRequest";
@@ -13,6 +13,11 @@ export * from "./generated/CalculatePermissionDiffRequest";
 export * from "./generated/Capability";
 export * from "./generated/CapabilityName";
 export * from "./generated/Change";
+export * from "./generated/ClearCloudKeyRequest";
+export * from "./generated/CloudModelState";
+export * from "./generated/CloudModelStatus";
+export * from "./generated/CloudProvider";
+export * from "./generated/ConfigureCloudModelRequest";
 export * from "./generated/ConfigureLocalModelRequest";
 export * from "./generated/ContractStatus";
 export * from "./generated/CreateContractRequest";
@@ -30,6 +35,7 @@ export * from "./generated/GenerateProposedContractRequest";
 export * from "./generated/GetAppStatusRequest";
 export * from "./generated/GetAuditHistoryRequest";
 export * from "./generated/GetAuditHistoryResponse";
+export * from "./generated/GetCloudModelStatusRequest";
 export * from "./generated/GetLocalModelStatusRequest";
 export * from "./generated/GraphEdge";
 export * from "./generated/GraphNode";
@@ -45,6 +51,8 @@ export * from "./generated/Platform";
 export * from "./generated/PolicyDecision";
 export * from "./generated/PolicyRule";
 export * from "./generated/PolicyRuleInput";
+export * from "./generated/ProposalEngine";
+export * from "./generated/ProposalSource";
 export * from "./generated/ProtectedSession";
 export * from "./generated/Provenance";
 export * from "./generated/ReasonCode";
