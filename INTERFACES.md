@@ -65,9 +65,19 @@ Error codes: `invalid_argument` (validation failed), `not_found` (ID does not ex
 | contractId | string (`ctr_`) | yes | |
 | effect | Effect | yes | When allow and deny both match, deny wins |
 | actionKind | ActionKind | yes | |
-| resource | string | yes | Pattern syntax TBD in P2. Stored in normalized form |
+| resource | string | yes | Pattern in the syntax below for its `actionKind`. Anything else is rejected with `contract_invalid` |
 | description | string | no | Plain-language label shown to the user |
 | enabled | boolean | yes | Disabled rules are ignored. They never count as allow |
+
+Resource pattern syntax, by `actionKind` (deliberately small; richer patterns would be a minor version bump):
+
+| actionKind | Pattern | Examples |
+|------------|---------|----------|
+| file_read, file_write, file_delete | An absolute path with `/` separators, or a directory followed by `/**` for its whole subtree. No `.` or `..` segments, no empty segments, no other wildcards. Requested paths are canonicalized (`..` and symlinks resolved) before matching | `/ws/README.md`, `/ws/src/**` |
+| network_connect | `host` or `host:port`. Lowercase. A leading `*.` matches subdomains only (not the bare domain) | `api.example.com:443`, `*.example.com` |
+| shell_exec | A program name only, never arguments. No `/`, spaces or wildcards. Arguments are controlled by the execution layer, not by string matching | `cargo`, `git` |
+| mcp_call | `server/tool`, or `server/*` for every tool on that server | `files/read_file`, `files/*` |
+| secret_access | An exact secret name. No wildcards | `GITHUB_TOKEN` |
 
 The compiled Cedar policy is internal to the backend and is not exposed to the UI.
 
@@ -261,7 +271,6 @@ No operation accepts a PolicyDecision, an EnforcementCapabilities change, or a `
 
 ## Open decisions (TBD)
 
-- Resource pattern syntax and normalization rules. Deferred to `P2-D1-02`.
 - Fallback when no local model is available for `generate_proposed_contract`. Proposed: deterministic templates. Developer 1 confirmed; Developer 2 to confirm.
 - Required `details` schema per SecurityEvent category. Deferred to `P6-D1-01`.
 
@@ -270,4 +279,4 @@ No operation accepts a PolicyDecision, an EnforcementCapabilities change, or a `
 | Version | Date | Change | PR | Approval |
 |---------|------|--------|----|----------|
 | 0.1.0 | 2026-12-20 | Initial draft | #1 | merged |
-| 0.2.0 | 2026-12-20 | Approval window 2 min default, 10 min max. Revoking a whole contract stops its sessions. Audit page limit 50 default, 200 max. Fixed `PolicyRuleInput` wording (PolicyRule has no provenance field). No wire shape changes | pending | pending: both developers |
+| 0.2.0 | 2026-12-20 | Approval window 2 min default, 10 min max. Revoking a whole contract stops its sessions. Audit page limit 50 default, 200 max. Fixed `PolicyRuleInput` wording (PolicyRule has no provenance field). Resource pattern syntax per `actionKind`. No wire shape changes | pending | pending: both developers |
