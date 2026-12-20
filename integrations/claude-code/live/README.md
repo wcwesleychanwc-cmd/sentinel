@@ -44,14 +44,25 @@ The server will not restart until both are gone.
 
 ## What it logs
 
-One line per request on stderr: `<UTC time> <toolName> <actionKind> <effect> <reason>`. It never logs the raw resource (it can hold secrets) or the token. Tool names with control characters are replaced by `?`.
+One line per request on stderr: `<UTC time> <toolName> <actionKind> <effect> <reason>`. When a rule needs approval, one more line: `<UTC time> approval <apr_id> <actionKind> <toolName> (stdin: ...)`. It never logs the raw resource (it can hold secrets) or the token. Tool names with control characters are replaced by `?`.
+
+## Approving
+
+A `git ...` call hits a `require_approval` rule in the example contract. The hook blocks while the server waits (120 s window; `--approval-window-secs <1-600>` changes it). Type one command per line on the server's stdin, using the id from the `approval` log line:
+
+```
+approve apr_...
+deny apr_...
+```
+
+No decision in time, or `deny`, answers `deny` to the hook. Approving is single use for that one call; the same call again opens a new approval. The socket has no approve command, on purpose: the agent can reach it and holds the token. Set the hook's settings `timeout` to at least 150 s.
 
 ## Limits
 
 - Simulated and labelled as such. Nothing it reports is verified protection.
-- Handles one connection at a time. Each stream has a 5 s read and write timeout, but a client that keeps trickling bytes can still hold the server past 5 s.
+- One thread per connection, so a waiting approval or a stalled client blocks only itself. The request line has a 10 s read timeout and replies a 5 s write timeout; there is no cap on connections (dev only).
 - Malformed requests are answered `deny` without a log line.
-- `require_approval` is answered as such. The hook treats it as deny until `P3-D1-03`.
+- `require_approval` is never answered as such; the reply is allow or deny after the wait.
 - Claude Code's own permission rules still apply. The hook only sees the tools it is registered for.
 
 ## Tests

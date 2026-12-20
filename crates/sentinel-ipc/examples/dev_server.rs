@@ -3,8 +3,10 @@
 //! Serves one Unix socket with a simulated Active session built from a SecurityContract JSON.
 //! Every decision comes from `Authorizer`; this file only wires it to a socket and logs one line
 //! per request. The log holds neither the raw resource nor the token.
+//! A `require_approval` request waits for `approve <id>` or `deny <id>` on stdin (one per line).
+//! The socket cannot decide approvals: the agent can reach it and holds the token.
 //!
-//! cargo run -p sentinel-ipc --example dev_server -- --contract <contract.json> --socket <path> [--token-file <path>]
+//! cargo run -p sentinel-ipc --example dev_server -- --contract <contract.json> --socket <path> [--token-file <path>] [--approval-window-secs <1-600>]
 
 #[cfg(unix)]
 mod imp {
@@ -13,25 +15,27 @@ mod imp {
     use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
     use std::os::unix::net::UnixListener;
     use std::path::{Path, PathBuf};
-    use std::time::{Duration, SystemTime, UNIX_EPOCH};
+    use std::sync::Arc;
+    use std::time::Duration;
 
-    use sentinel_ipc::{Authorizer, serve_one};
+    use sentinel_ipc::{Authorizer, serve_one, utc_now};
     use sentinel_types::{
         ContractStatus, EnforcementStatus, Platform, ProtectedSession, Provenance,
         SecurityContract, SessionState,
     };
     use serde::Serialize;
 
-    const USAGE: &str =
-        "usage: dev_server --contract <contract.json> --socket <path> [--token-file <path>]";
-    /// Per-stream read and write timeout, so a stuck client cannot hold the sequential server.
-    const IO_TIMEOUT: Duration = Duration::from_secs(5);
+    const USAGE: &str = "usage: dev_server --contract <contract.json> --socket <path> [--token-file <path>] [--approval-window-secs <1-600>]";
+    /// Reading the request line only. The approval wait that follows is not bounded by it.
+    const READ_TIMEOUT: Duration = Duration::from_secs(10);
+    const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
     const SESSION_ID: &str = "ses_01J9Z3K8V0XQ7T5R2M4NSESDEV";
 
     struct Args {
         contract: PathBuf,
         socket: PathBuf,
         token_file: Option<PathBuf>,
+        window_secs: Option<u32>,
     }
 
     pub fn run() -> Result<(), String> {
@@ -92,7 +96,24 @@ mod imp {
         // The workspace is the directory the server was started in, the same as `workspace_root`.
         let workspace = sentinel_sandbox::Workspace::new(Path::new(&session.workspace_root))
             .map_err(|e| format!("cannot open workspace: {e:?}"))?;
-        let authorizer = Authorizer::new(session, contract, token, workspace);
+        let mut authorizer = Authorizer::new(session, contract, token, workspace)
+            .with_approval_observer(|id, kind, tool| {
+                // Not the resource or summary: both can hold the raw secret path or command.
+                eprintln!(
+                    "{} approval {id} {} {} (stdin: approve {id} | deny {id})",
+                    utc_now(),
+                    wire_name(&kind),
+                    printable(tool)
+                );
+            });
+        if let Some(secs) = args.window_secs {
+            authorizer = authorizer.with_approval_window(secs);
+        }
+        let authorizer = Arc::new(authorizer);
+        {
+            let authorizer = Arc::clone(&authorizer);
+            std::thread::spawn(move || stdin_commands(&authorizer));
+        }
         eprintln!(
             "dev_server: listening on {} (token file {}); simulated, not protection",
             socket.display(),
@@ -108,29 +129,52 @@ mod imp {
                 }
             };
             // A stream without timeouts is dropped, so the hook times out and denies.
-            if stream.set_read_timeout(Some(IO_TIMEOUT)).is_err()
-                || stream.set_write_timeout(Some(IO_TIMEOUT)).is_err()
+            if stream.set_read_timeout(Some(READ_TIMEOUT)).is_err()
+                || stream.set_write_timeout(Some(WRITE_TIMEOUT)).is_err()
             {
                 continue;
             }
-            serve_one(stream, |req| {
-                let resp = authorizer.authorize(req);
-                eprintln!(
-                    "{} {} {} {} {}",
-                    utc_now(),
-                    printable(&req.tool_name),
-                    wire_name(&req.action_kind),
-                    wire_name(&resp.effect),
-                    resp.reason
-                );
-                resp
+            // One thread per connection, so a stalled client or a waiting approval blocks only itself.
+            let authorizer = Arc::clone(&authorizer);
+            std::thread::spawn(move || {
+                serve_one(stream, |req| {
+                    let resp = authorizer.authorize(req);
+                    eprintln!(
+                        "{} {} {} {} {}",
+                        utc_now(),
+                        printable(&req.tool_name),
+                        wire_name(&req.action_kind),
+                        wire_name(&resp.effect),
+                        resp.reason
+                    );
+                    resp
+                });
             });
         }
         Ok(())
     }
 
+    /// `approve <id>` or `deny <id>`, one per line. Anything else prints usage and changes nothing.
+    fn stdin_commands(authorizer: &Authorizer) {
+        for line in std::io::stdin().lines() {
+            let Ok(line) = line else { return };
+            let parts: Vec<&str> = line.split_whitespace().collect();
+            let result = match parts.as_slice() {
+                ["approve", id] => authorizer.resolve_approval(id, true),
+                ["deny", id] => authorizer.resolve_approval(id, false),
+                _ => {
+                    eprintln!("dev_server: usage: approve <id> | deny <id>");
+                    continue;
+                }
+            };
+            if let Err(e) = result {
+                eprintln!("dev_server: cannot resolve approval: {e:?}");
+            }
+        }
+    }
+
     fn parse_args() -> Result<Args, String> {
-        let (mut contract, mut socket, mut token_file) = (None, None, None);
+        let (mut contract, mut socket, mut token_file, mut window_secs) = (None, None, None, None);
         let mut it = std::env::args_os().skip(1);
         while let Some(flag) = it.next() {
             let value = PathBuf::from(it.next().ok_or_else(|| USAGE.to_owned())?);
@@ -138,6 +182,15 @@ mod imp {
                 Some("--contract") => contract = Some(value),
                 Some("--socket") => socket = Some(value),
                 Some("--token-file") => token_file = Some(value),
+                Some("--approval-window-secs") => {
+                    window_secs = Some(
+                        value
+                            .to_str()
+                            .and_then(|v| v.parse::<u32>().ok())
+                            .filter(|v| (1..=600).contains(v))
+                            .ok_or_else(|| USAGE.to_owned())?,
+                    );
+                }
                 _ => return Err(USAGE.to_owned()),
             }
         }
@@ -145,6 +198,7 @@ mod imp {
             contract: contract.ok_or_else(|| USAGE.to_owned())?,
             socket: socket.ok_or_else(|| USAGE.to_owned())?,
             token_file,
+            window_secs,
         })
     }
 
@@ -186,33 +240,6 @@ mod imp {
             Ok(serde_json::Value::String(s)) => s,
             _ => "unknown".to_owned(),
         }
-    }
-
-    fn utc_now() -> String {
-        let secs = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_secs() as i64);
-        format_utc(secs)
-    }
-
-    /// `YYYY-MM-DDTHH:MM:SSZ` for Unix seconds (proleptic Gregorian, days-from-civil inverse).
-    fn format_utc(secs: i64) -> String {
-        let days = secs.div_euclid(86_400) + 719_468;
-        let rem = secs.rem_euclid(86_400);
-        let era = days.div_euclid(146_097);
-        let doe = days - era * 146_097;
-        let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
-        let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-        let mp = (5 * doy + 2) / 153;
-        let day = doy - (153 * mp + 2) / 5 + 1;
-        let month = if mp < 10 { mp + 3 } else { mp - 9 };
-        let year = yoe + era * 400 + i64::from(month <= 2);
-        format!(
-            "{year:04}-{month:02}-{day:02}T{:02}:{:02}:{:02}Z",
-            rem / 3600,
-            rem % 3600 / 60,
-            rem % 60
-        )
     }
 }
 

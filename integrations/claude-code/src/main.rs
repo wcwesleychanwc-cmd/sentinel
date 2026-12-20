@@ -10,13 +10,14 @@ use std::sync::mpsc;
 use std::time::Duration;
 
 use mapping::{Mapped, map_tool};
-use sentinel_ipc::{HookRequest, HookResponse, MAX_MESSAGE_BYTES, PROTOCOL_VERSION};
+use sentinel_ipc::{DEFAULT_APPROVAL_WINDOW_SECS, HookRequest, HookResponse, PROTOCOL_VERSION};
 use sentinel_types::Effect;
 use serde::Deserialize;
 
 const MAX_STDIN_BYTES: u64 = 1024 * 1024;
-const DEFAULT_TIMEOUT_MS: u64 = 2_000;
-const MAX_TIMEOUT_MS: u64 = 10_000;
+/// The backend blocks a `require_approval` call for up to the approval window, so wait longer than that.
+const DEFAULT_TIMEOUT_MS: u64 = (DEFAULT_APPROVAL_WINDOW_SECS as u64 + 10) * 1_000;
+const MAX_TIMEOUT_MS: u64 = DEFAULT_TIMEOUT_MS;
 
 /// Used fields are required; unknown extra fields are accepted.
 #[derive(Deserialize)]
@@ -38,6 +39,7 @@ fn timeout() -> Duration {
 
 #[cfg(unix)]
 fn exchange(socket: &str, req: &HookRequest) -> Result<HookResponse, &'static str> {
+    use sentinel_ipc::MAX_MESSAGE_BYTES;
     use std::io::BufRead;
     let mut stream =
         std::os::unix::net::UnixStream::connect(socket).map_err(|_| "backend unreachable")?;
@@ -103,8 +105,8 @@ fn run() -> Result<(), String> {
     match resp.effect {
         Effect::Allow => Ok(()),
         Effect::Deny => Err(resp.reason),
-        // shortcut: no approval wait yet; P3-D1-03 adds it. Treated as deny.
-        Effect::RequireApproval => Err("approval required (not yet supported)".into()),
+        // The backend waits for the decision itself and answers allow or deny. This reply is a protocol error.
+        Effect::RequireApproval => Err("unexpected approval reply from backend".into()),
     }
 }
 

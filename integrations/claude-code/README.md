@@ -11,7 +11,7 @@
       {
         "matcher": "*",
         "hooks": [
-          { "type": "command", "command": "/path/to/sentinel-hook", "timeout": 5, "onFailure": "block" }
+          { "type": "command", "command": "/path/to/sentinel-hook", "timeout": 150, "onFailure": "block" }
         ]
       }
     ]
@@ -19,7 +19,7 @@
 }
 ```
 
-`onFailure: "block"` is required: without it Claude Code lets the call proceed when the hook crashes, times out or exits with another code. Keep the settings `timeout` (seconds) above the hook's own timeout.
+`onFailure: "block"` is required: without it Claude Code lets the call proceed when the hook crashes, times out or exits with another code. Keep the settings `timeout` (seconds) above the hook's own timeout. A `require_approval` rule makes the call block while the backend waits for a human decision (up to the 120 s approval window), so the settings `timeout` must be at least the window plus a margin (150 is safe), or Claude Code kills the hook and blocks the call.
 
 ## Environment
 
@@ -27,7 +27,7 @@
 |----------|----------|---------|
 | `SENTINEL_SOCKET` | yes | Unix socket path of the backend |
 | `SENTINEL_SESSION_TOKEN` | yes | Per-session secret sent to the backend |
-| `SENTINEL_HOOK_TIMEOUT_MS` | no | Default 2000, capped at 10000 |
+| `SENTINEL_HOOK_TIMEOUT_MS` | no | Default and cap 130000 (approval window 120 s plus margin). Lower it only if no rule needs approval |
 
 ## Tool mapping
 
@@ -50,7 +50,7 @@ One connection, one line each way, newline-delimited JSON, at most 64 KiB, unkno
 Request: `{"version":1,"sessionToken","toolName","actionKind","rawResource","cwd","toolUseId"}`.
 Response: `{"version":1,"effect":"allow"|"deny"|"require_approval","reason"}`.
 
-Allow exits 0 with no output; it never emits `permissionDecision: "allow"`, so it cannot widen Claude's own rules. Deny exits 2 with the reason on stderr. `require_approval` is treated as deny until `P3-D1-03`.
+Allow exits 0 with no output; it never emits `permissionDecision: "allow"`, so it cannot widen Claude's own rules. Deny exits 2 with the reason on stderr. The backend answers `require_approval` rules only after the decision: `allow` if approved in time, otherwise `deny` (denied or expired). A `require_approval` reply reaching the hook is a protocol error and exits 2.
 
 ## Fail closed
 
