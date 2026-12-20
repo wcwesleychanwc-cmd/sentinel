@@ -13,6 +13,15 @@ pub enum ContractStatus {
     Revoked,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "snake_case")]
+#[ts(export)]
+pub enum ProposalSource {
+    Template,
+    LocalModel,
+    CloudModel,
+}
+
 /// Invariant: the only accepted value is `"deny"`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "snake_case")]
@@ -62,6 +71,9 @@ pub struct SecurityContract {
     #[serde(skip_serializing_if = "Option::is_none", default)]
     #[ts(optional)]
     pub intent: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[ts(optional)]
+    pub proposal_source: Option<ProposalSource>,
     pub rules: Vec<PolicyRule>,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     #[ts(optional)]

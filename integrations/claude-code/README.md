@@ -1,0 +1,76 @@
+# sentinel-hook (Claude Code PreToolUse hook)
+
+`P3-D1-02`. **Not yet protection: live tests pending (P3-D1-01).** This is a library plus binary with tests. It is not wired into a running app and has not been run inside Claude Code.
+
+## Register
+
+```json
+{
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "*",
+        "hooks": [
+          { "type": "command", "command": "/path/to/sentinel-hook", "timeout": 5, "onFailure": "block" }
+        ]
+      }
+    ]
+  }
+}
+```
+
+`onFailure: "block"` is required: without it Claude Code lets the call proceed when the hook crashes, times out or exits with another code. Keep the settings `timeout` (seconds) above the hook's own timeout.
+
+## Environment
+
+| Variable | Required | Meaning |
+|----------|----------|---------|
+| `SENTINEL_SOCKET` | yes | Unix socket path of the backend |
+| `SENTINEL_SESSION_TOKEN` | yes | Per-session secret sent to the backend |
+| `SENTINEL_HOOK_TIMEOUT_MS` | no | Default 2000, capped at 10000 |
+
+## Tool mapping
+
+| Tool | Action kind | Resource |
+|------|-------------|----------|
+| Read | file_read | `file_path` |
+| Glob, Grep | file_read | `path`, default `cwd` |
+| Write, Edit | file_write | `file_path` |
+| NotebookEdit | file_write | `notebook_path` |
+| Bash | shell_exec | the command (backend reduces it to a program name and denies chaining or substitution characters) |
+| WebFetch | network_connect | `host:port` (443 for https, 80 for http; userinfo, IPv6 and other schemes deny) |
+| `mcp__<server>__<tool>` | mcp_call | `server/tool` (split at the first `__`) |
+| TodoWrite, Agent, Task | none | exit 0 without asking (no side effects of their own) |
+| anything else, including WebSearch | none | deny |
+
+## Protocol
+
+One connection, one line each way, newline-delimited JSON, at most 64 KiB, unknown fields rejected.
+
+Request: `{"version":1,"sessionToken","toolName","actionKind","rawResource","cwd","toolUseId"}`.
+Response: `{"version":1,"effect":"allow"|"deny"|"require_approval","reason"}`.
+
+Allow exits 0 with no output; it never emits `permissionDecision: "allow"`, so it cannot widen Claude's own rules. Deny exits 2 with the reason on stderr. `require_approval` is treated as deny until `P3-D1-03`.
+
+## Fail closed
+
+Every row exits 2. Tests are in `tests/hook.rs` unless noted.
+
+| Failure | Test |
+|---------|------|
+| `SENTINEL_SOCKET` missing | `missing_socket_env_exits_2` |
+| `SENTINEL_SESSION_TOKEN` missing | `missing_token_env_exits_2` |
+| No listener on the socket | `no_listener_exits_2` |
+| Backend never answers | `silent_server_times_out_with_exit_2` |
+| Garbage response | `garbage_response_exits_2` |
+| Response without newline | `response_without_newline_exits_2` |
+| Response over 64 KiB | `oversized_response_exits_2` |
+| Version mismatch | `wrong_version_exits_2` |
+| Unknown effect or extra response field | `unknown_effect_exits_2`, `unknown_response_field_exits_2` |
+| Bad session token (backend denies) | `e2e_bad_token_denied` |
+| Malformed or incomplete stdin | `malformed_stdin_exits_2` |
+| Stdin over 1 MiB | `oversized_stdin_exits_2` |
+| Unmapped tool | `unmapped_tool_exits_2_even_if_backend_would_allow`, mapping unit tests |
+| `require_approval` | `backend_require_approval_exits_2` |
+| Panic | `catch_unwind` in `main` (not separately tested) |
+| Windows | always denies: named pipe not implemented |

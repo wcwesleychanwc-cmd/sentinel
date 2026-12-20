@@ -35,7 +35,7 @@ jobs:
     outputs:
       tauri: ${{ steps.detect.outputs.tauri }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - id: detect
         run: |
           if test -f apps/desktop/src-tauri/Cargo.toml; then
@@ -62,7 +62,7 @@ jobs:
           - os: windows-latest
             label: windows
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: Install Tauri Linux system dependencies
         if: matrix.os == 'ubuntu-latest'
         run: |
@@ -70,6 +70,6 @@ jobs:
           sudo apt-get install -y --no-install-recommends \
             libwebkit2gtk-4.1-dev libxdo-dev libssl-dev \
             libayatana-appindicator3-dev librsvg2-dev
-      - uses: actions-rust-lang/setup-rust-toolchain@v2
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2
       - name: Build Tauri shell
         run: cargo build --manifest-path apps/desktop/src-tauri/Cargo.toml
