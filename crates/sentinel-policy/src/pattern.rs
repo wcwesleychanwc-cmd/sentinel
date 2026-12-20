@@ -1,10 +1,22 @@
 //! Resource syntax and matching. Byte-exact and case-sensitive. A pattern or resource that fails
-//! `valid` is malformed, and the caller must fail closed.
+//! `valid_pattern` or `valid_resource` is malformed, and the caller must fail closed. The limits
+//! mirror the contracts validator (`sentinel-contracts`), which this crate does not depend on.
 
 use sentinel_types::ActionKind;
 
-fn plain(s: &str) -> bool {
-    !s.is_empty() && !s.contains('*') && !s.contains(char::is_whitespace)
+const MAX_RESOURCE_BYTES: usize = 4096;
+const MAX_HOST_BYTES: usize = 253;
+const MAX_LABEL_BYTES: usize = 63;
+const MAX_NAME_BYTES: usize = 255;
+const MAX_MCP_PART_BYTES: usize = 128;
+
+/// 1 to `max` ASCII letters, digits or `extra` bytes, and not `.` or `..`.
+fn token(s: &str, max: usize, extra: &[u8]) -> bool {
+    (1..=max).contains(&s.len())
+        && s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || extra.contains(&b))
+        && s != "."
+        && s != ".."
 }
 
 fn abs_path(s: &str) -> bool {
@@ -17,35 +29,48 @@ fn abs_path(s: &str) -> bool {
     }
 }
 
+/// Lowercase labels of 1 to 63 bytes: `a-z`, `0-9` and `-`, with no leading or trailing `-`.
 fn host(s: &str) -> bool {
     s.split('.').all(|l| {
-        !l.is_empty()
+        (1..=MAX_LABEL_BYTES).contains(&l.len())
+            && !l.starts_with('-')
+            && !l.ends_with('-')
             && l.bytes()
                 .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
     })
 }
 
 /// Splits `host[:port]`. `None` means malformed. Leading zeros in a port are rejected so that
-/// equal ports are always equal strings.
+/// equal ports are always equal strings. The host length is checked before any `*.` is removed.
 fn host_port(s: &str) -> Option<(&str, Option<u16>)> {
     let (h, port) = match s.split_once(':') {
         Some((h, p)) => {
-            let ok = !p.starts_with('0') && p.bytes().all(|b| b.is_ascii_digit());
-            (h, Some(p.parse::<u16>().ok().filter(|_| ok)?))
+            let canonical =
+                !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()) && !p.starts_with('0');
+            let port = match p.parse::<u16>() {
+                Ok(n) if canonical => Some(n),
+                _ => None,
+            };
+            (h, Some(port?))
         }
         None => (s, None),
     };
-    Some((h, port))
+    (h.len() <= MAX_HOST_BYTES).then_some((h, port))
 }
 
-/// Network host part of a pattern: `Some((wildcard, host))`.
+/// Network pattern as `(wildcard, host, port)`. A wildcard needs at least two labels and a last
+/// label that is not all digits, so wildcards over IP addresses are rejected.
 fn net_pattern(s: &str) -> Option<(bool, &str, Option<u16>)> {
     let (h, port) = host_port(s)?;
     let (wild, h) = match h.strip_prefix("*.") {
         Some(rest) => (true, rest),
         None => (false, h),
     };
-    let labels_ok = host(h) && (!wild || h.contains('.'));
+    let last_all_digits = h
+        .rsplit('.')
+        .next()
+        .is_some_and(|l| l.bytes().all(|b| b.is_ascii_digit()));
+    let labels_ok = host(h) && (!wild || (h.contains('.') && !last_all_digits));
     labels_ok.then_some((wild, h, port))
 }
 
@@ -53,43 +78,59 @@ fn net_pattern(s: &str) -> Option<(bool, &str, Option<u16>)> {
 fn mcp(s: &str, wild: bool) -> bool {
     match s.split_once('/') {
         Some((server, tool)) => {
-            plain(server)
-                && !server.contains('/')
-                && !tool.contains('/')
-                && (plain(tool) || (wild && tool == "*"))
+            token(server, MAX_MCP_PART_BYTES, b"_-")
+                && ((wild && tool == "*") || token(tool, MAX_MCP_PART_BYTES, b"_.-"))
         }
         None => false,
     }
 }
 
-/// Is `s` well formed as a request resource (`wildcard == false`) or as a rule pattern?
-pub fn valid(kind: ActionKind, s: &str, wildcard: bool) -> bool {
-    // NUL and other control characters are never legitimate here; reject before matching.
-    if s.chars().any(char::is_control) {
+/// Is `s` a well-formed rule pattern for `kind`?
+pub fn valid_pattern(kind: ActionKind, s: &str) -> bool {
+    valid(kind, s, true)
+}
+
+/// Is `s` a well-formed request resource for `kind`?
+pub fn valid_resource(kind: ActionKind, s: &str) -> bool {
+    valid(kind, s, false)
+}
+
+fn valid(kind: ActionKind, s: &str, wildcard: bool) -> bool {
+    // Checked for every kind. Control characters include NUL.
+    if s.len() > MAX_RESOURCE_BYTES
+        || s.chars().any(char::is_control)
+        || s.starts_with(char::is_whitespace)
+        || s.ends_with(char::is_whitespace)
+    {
         return false;
     }
     match kind {
         ActionKind::FileRead | ActionKind::FileWrite | ActionKind::FileDelete => {
-            // A trailing `/**` is only valid on a rule pattern, and never as `//**`.
             let base = match (wildcard, s.strip_suffix("/**")) {
+                // `//**` has an empty segment.
                 (true, Some("/")) => return false,
+                // `/**` covers the whole tree.
                 (true, Some("")) => "/",
+                // `/ws/**` covers a directory and its subtree.
                 (true, Some(b)) => b,
+                // A bare `/` is rejected as a pattern but is valid as a request resource.
+                (true, None) if s == "/" => return false,
+                // An exact path. A request resource ending in `/**` fails the wildcard check below.
                 _ => s,
             };
-            abs_path(base) && !base.contains('*')
+            abs_path(base) && !base.contains(['*', '?', '[', ']', '{', '}', '\\'])
         }
         ActionKind::NetworkConnect if wildcard => net_pattern(s).is_some(),
         ActionKind::NetworkConnect => host_port(s).is_some_and(|(h, _)| host(h)),
-        ActionKind::ShellExec => plain(s) && !s.contains('/'),
+        ActionKind::ShellExec => token(s, MAX_NAME_BYTES, b"._+-"),
         ActionKind::McpCall => mcp(s, wildcard),
-        ActionKind::SecretAccess => plain(s),
+        ActionKind::SecretAccess => token(s, MAX_NAME_BYTES, b"_.-"),
     }
 }
 
 /// Does a valid `pattern` match a valid `resource`? Malformed input never matches.
 pub fn matches(kind: ActionKind, pattern: &str, resource: &str) -> bool {
-    if !valid(kind, pattern, true) || !valid(kind, resource, false) {
+    if !valid_pattern(kind, pattern) || !valid_resource(kind, resource) {
         return false;
     }
     match kind {

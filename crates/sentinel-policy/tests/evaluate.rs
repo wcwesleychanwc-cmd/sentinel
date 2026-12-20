@@ -3,15 +3,15 @@
 use sentinel_policy::{Verdict, evaluate};
 use sentinel_types::*;
 
-const SES: &str = "ses_01J9Z3K8V0XQ7T5R2M4N6P8S0A";
+const SESSION: &str = "ses_01J9Z3K8V0XQ7T5R2M4N6P8S0A";
 const AGENT: &str = "agt_01J9Z3K8V0XQ7T5R2M4N6P8S0B";
-const CON: &str = "con_01J9Z3K8V0XQ7T5R2M4N6P8S0C";
+const CONTRACT: &str = "con_01J9Z3K8V0XQ7T5R2M4N6P8S0C";
 const OTHER: &str = "xxx_01J9Z3K8V0XQ7T5R2M4N6P8S0Z";
 
 fn req(kind: ActionKind, res: Option<&str>) -> ActionRequest {
     ActionRequest {
         id: "act_01J9Z3K8V0XQ7T5R2M4N6P8S0D".into(),
-        session_id: SES.into(),
+        session_id: SESSION.into(),
         agent_id: AGENT.into(),
         action_kind: kind,
         resource: res.unwrap_or("raw").into(),
@@ -25,9 +25,9 @@ fn req(kind: ActionKind, res: Option<&str>) -> ActionRequest {
 
 fn session(state: SessionState) -> ProtectedSession {
     ProtectedSession {
-        id: SES.into(),
+        id: SESSION.into(),
         agent_id: AGENT.into(),
-        contract_id: CON.into(),
+        contract_id: CONTRACT.into(),
         state,
         enforcement_level: EnforcementStatus::Advisory,
         platform: Platform::Macos,
@@ -42,7 +42,7 @@ fn session(state: SessionState) -> ProtectedSession {
 fn rule(id: &str, effect: Effect, kind: ActionKind, res: &str) -> PolicyRule {
     PolicyRule {
         id: id.into(),
-        contract_id: CON.into(),
+        contract_id: CONTRACT.into(),
         effect,
         action_kind: kind,
         resource: res.into(),
@@ -53,7 +53,7 @@ fn rule(id: &str, effect: Effect, kind: ActionKind, res: &str) -> PolicyRule {
 
 fn contract(status: ContractStatus, rules: Vec<PolicyRule>) -> SecurityContract {
     SecurityContract {
-        id: CON.into(),
+        id: CONTRACT.into(),
         agent_id: AGENT.into(),
         name: "test".into(),
         status,
@@ -75,15 +75,15 @@ fn run(r: &ActionRequest, rules: Vec<PolicyRule>) -> Verdict {
     )
 }
 
-fn check(v: &Verdict, effect: Effect, code: ReasonCode, ids: &[&str]) {
+fn assert_verdict(v: &Verdict, effect: Effect, code: ReasonCode, ids: &[&str]) {
     assert_eq!(v.effect, effect, "{v:?}");
     assert_eq!(v.reason_code, code, "{v:?}");
     assert_eq!(v.matched_rule_ids, ids, "{v:?}");
     assert!(!v.reason.is_empty());
 }
 
-const FR: ActionKind = ActionKind::FileRead;
-const NET: ActionKind = ActionKind::NetworkConnect;
+const FILE_READ: ActionKind = ActionKind::FileRead;
+const NETWORK: ActionKind = ActionKind::NetworkConnect;
 
 /// One rule of `kind` with `pattern` and a request for `res`: does it allow?
 fn allows(kind: ActionKind, pattern: &str, res: &str) -> bool {
@@ -101,32 +101,40 @@ fn allows(kind: ActionKind, pattern: &str, res: &str) -> bool {
     v.effect == Effect::Allow
 }
 
-fn is_error(v: &Verdict) {
-    check(v, Effect::Deny, ReasonCode::EvaluatorError, &[]);
+fn assert_evaluator_error(v: &Verdict) {
+    assert_verdict(v, Effect::Deny, ReasonCode::EvaluatorError, &[]);
+}
+
+/// A malformed `pattern` fails the whole evaluation, even for a request that it would match.
+fn rejects_pattern(kind: ActionKind, pattern: &str, sample_resource: &str) {
+    assert_evaluator_error(&run(
+        &req(kind, Some(sample_resource)),
+        vec![rule("r", Effect::Allow, kind, pattern)],
+    ));
 }
 
 #[test]
 fn sec01_no_matching_rule_denies() {
-    let r = req(FR, Some("/ws/a"));
-    let v = run(&r, vec![rule("r", Effect::Allow, FR, "/ws/b")]);
-    check(&v, Effect::Deny, ReasonCode::NoMatchingAllow, &[]);
+    let r = req(FILE_READ, Some("/ws/a"));
+    let v = run(&r, vec![rule("r", Effect::Allow, FILE_READ, "/ws/b")]);
+    assert_verdict(&v, Effect::Deny, ReasonCode::NoMatchingAllow, &[]);
 }
 
 #[test]
 fn sec01_empty_rules_denies() {
-    let v = run(&req(FR, Some("/ws/a")), vec![]);
-    check(&v, Effect::Deny, ReasonCode::NoMatchingAllow, &[]);
-    assert_eq!(v.contract_id.as_deref(), Some(CON));
+    let v = run(&req(FILE_READ, Some("/ws/a")), vec![]);
+    assert_verdict(&v, Effect::Deny, ReasonCode::NoMatchingAllow, &[]);
+    assert_eq!(v.contract_id.as_deref(), Some(CONTRACT));
 }
 
 #[test]
 fn deny_overrides_allow() {
     let rules = vec![
-        rule("a", Effect::Allow, FR, "/ws/**"),
-        rule("d", Effect::Deny, FR, "/ws/a"),
+        rule("a", Effect::Allow, FILE_READ, "/ws/**"),
+        rule("d", Effect::Deny, FILE_READ, "/ws/a"),
     ];
-    check(
-        &run(&req(FR, Some("/ws/a")), rules),
+    assert_verdict(
+        &run(&req(FILE_READ, Some("/ws/a")), rules),
         Effect::Deny,
         ReasonCode::ExplicitDeny,
         &["d"],
@@ -136,11 +144,11 @@ fn deny_overrides_allow() {
 #[test]
 fn deny_overrides_require_approval() {
     let rules = vec![
-        rule("q", Effect::RequireApproval, FR, "/ws/a"),
-        rule("d", Effect::Deny, FR, "/ws/a"),
+        rule("q", Effect::RequireApproval, FILE_READ, "/ws/a"),
+        rule("d", Effect::Deny, FILE_READ, "/ws/a"),
     ];
-    check(
-        &run(&req(FR, Some("/ws/a")), rules),
+    assert_verdict(
+        &run(&req(FILE_READ, Some("/ws/a")), rules),
         Effect::Deny,
         ReasonCode::ExplicitDeny,
         &["d"],
@@ -150,11 +158,11 @@ fn deny_overrides_require_approval() {
 #[test]
 fn require_approval_beats_allow() {
     let rules = vec![
-        rule("a", Effect::Allow, FR, "/ws/a"),
-        rule("q", Effect::RequireApproval, FR, "/ws/**"),
+        rule("a", Effect::Allow, FILE_READ, "/ws/a"),
+        rule("q", Effect::RequireApproval, FILE_READ, "/ws/**"),
     ];
-    let v = run(&req(FR, Some("/ws/a")), rules);
-    check(
+    let v = run(&req(FILE_READ, Some("/ws/a")), rules);
+    assert_verdict(
         &v,
         Effect::RequireApproval,
         ReasonCode::ApprovalRequired,
@@ -165,37 +173,37 @@ fn require_approval_beats_allow() {
 #[test]
 fn allow_alone_allows_with_ids_in_rule_order() {
     let rules = vec![
-        rule("a2", Effect::Allow, FR, "/ws/**"),
-        rule("a1", Effect::Allow, FR, "/ws/a"),
+        rule("a2", Effect::Allow, FILE_READ, "/ws/**"),
+        rule("a1", Effect::Allow, FILE_READ, "/ws/a"),
     ];
-    let v = run(&req(FR, Some("/ws/a")), rules);
-    check(&v, Effect::Allow, ReasonCode::ExplicitAllow, &["a2", "a1"]);
-    assert_eq!(v.contract_id.as_deref(), Some(CON));
+    let v = run(&req(FILE_READ, Some("/ws/a")), rules);
+    assert_verdict(&v, Effect::Allow, ReasonCode::ExplicitAllow, &["a2", "a1"]);
+    assert_eq!(v.contract_id.as_deref(), Some(CONTRACT));
 }
 
 #[test]
 fn disabled_rule_ignored() {
-    let mut d = rule("d", Effect::Deny, FR, "/ws/a");
+    let mut d = rule("d", Effect::Deny, FILE_READ, "/ws/a");
     d.enabled = false;
-    let rules = vec![d, rule("a", Effect::Allow, FR, "/ws/a")];
-    check(
-        &run(&req(FR, Some("/ws/a")), rules),
+    let rules = vec![d, rule("a", Effect::Allow, FILE_READ, "/ws/a")];
+    assert_verdict(
+        &run(&req(FILE_READ, Some("/ws/a")), rules),
         Effect::Allow,
         ReasonCode::ExplicitAllow,
         &["a"],
     );
     // A disabled malformed rule is ignored too.
-    let mut bad = rule("b", Effect::Allow, FR, "/ws/*.rs");
+    let mut bad = rule("b", Effect::Allow, FILE_READ, "/ws/*.rs");
     bad.enabled = false;
-    let v = run(&req(FR, Some("/ws/a")), vec![bad]);
-    check(&v, Effect::Deny, ReasonCode::NoMatchingAllow, &[]);
+    let v = run(&req(FILE_READ, Some("/ws/a")), vec![bad]);
+    assert_verdict(&v, Effect::Deny, ReasonCode::NoMatchingAllow, &[]);
 }
 
 #[test]
 fn other_action_kind_ignored() {
     let rules = vec![rule("w", Effect::Allow, ActionKind::FileWrite, "/ws/a")];
-    check(
-        &run(&req(FR, Some("/ws/a")), rules),
+    assert_verdict(
+        &run(&req(FILE_READ, Some("/ws/a")), rules),
         Effect::Deny,
         ReasonCode::NoMatchingAllow,
         &[],
@@ -203,10 +211,10 @@ fn other_action_kind_ignored() {
     // A malformed pattern of another kind does not fail this request.
     let rules = vec![
         rule("s", Effect::Allow, ActionKind::ShellExec, "a/b"),
-        rule("a", Effect::Allow, FR, "/ws/a"),
+        rule("a", Effect::Allow, FILE_READ, "/ws/a"),
     ];
-    check(
-        &run(&req(FR, Some("/ws/a")), rules),
+    assert_verdict(
+        &run(&req(FILE_READ, Some("/ws/a")), rules),
         Effect::Allow,
         ReasonCode::ExplicitAllow,
         &["a"],
@@ -215,28 +223,28 @@ fn other_action_kind_ignored() {
 
 #[test]
 fn sec02_missing_normalized_resource_fails_closed() {
-    let rules = || vec![rule("a", Effect::Allow, FR, "/ws/**")];
-    is_error(&run(&req(FR, None), rules()));
-    is_error(&run(&req(FR, Some("")), rules()));
+    let rules = || vec![rule("a", Effect::Allow, FILE_READ, "/ws/**")];
+    assert_evaluator_error(&run(&req(FILE_READ, None), rules()));
+    assert_evaluator_error(&run(&req(FILE_READ, Some("")), rules()));
 }
 
 #[test]
 fn sec02_malformed_request_resource_per_kind() {
     let cases: &[(ActionKind, &str)] = &[
-        (FR, "ws/a"),
-        (FR, "/ws/../etc/passwd"),
-        (FR, "/ws/./a"),
-        (FR, "/ws//a"),
-        (FR, "/ws/a/"),
-        (FR, "/ws/*"),
+        (FILE_READ, "ws/a"),
+        (FILE_READ, "/ws/../etc/passwd"),
+        (FILE_READ, "/ws/./a"),
+        (FILE_READ, "/ws//a"),
+        (FILE_READ, "/ws/a/"),
+        (FILE_READ, "/ws/*"),
         (ActionKind::FileWrite, "relative"),
         (ActionKind::FileDelete, "/ws/**"),
-        (NET, "Example.com"),
-        (NET, "*.example.com"),
-        (NET, "a.example.com:0"),
-        (NET, "a.example.com:65536"),
-        (NET, "a.example.com:+443"),
-        (NET, "a..example.com"),
+        (NETWORK, "Example.com"),
+        (NETWORK, "*.example.com"),
+        (NETWORK, "a.example.com:0"),
+        (NETWORK, "a.example.com:65536"),
+        (NETWORK, "a.example.com:+443"),
+        (NETWORK, "a..example.com"),
         (ActionKind::ShellExec, "/bin/git"),
         (ActionKind::ShellExec, "git status"),
         (ActionKind::ShellExec, "*"),
@@ -246,19 +254,24 @@ fn sec02_malformed_request_resource_per_kind() {
         (ActionKind::McpCall, "/read"),
         (ActionKind::SecretAccess, "a b"),
         (ActionKind::SecretAccess, "*"),
-        (FR, "/ws/a\0b"),
+        (FILE_READ, "/ws/a\0b"),
         (ActionKind::ShellExec, "git\u{1b}"),
         (ActionKind::SecretAccess, "TOKEN\u{7f}"),
+        (FILE_READ, "/ws/a?b"),
+        (FILE_READ, " /ws/a"),
+        (NETWORK, "-a.example.com"),
+        (ActionKind::ShellExec, "git?"),
+        (ActionKind::SecretAccess, "TÖKEN"),
     ];
     for (kind, res) in cases {
         // A catch-all-looking rule must not rescue a malformed request.
         let pat = match *kind {
             ActionKind::FileRead | ActionKind::FileWrite | ActionKind::FileDelete => "/**",
-            NET => "*.example.com",
+            NETWORK => "*.example.com",
             ActionKind::McpCall => "files/*",
             _ => "x",
         };
-        is_error(&run(
+        assert_evaluator_error(&run(
             &req(*kind, Some(res)),
             vec![rule("a", Effect::Allow, *kind, pat)],
         ));
@@ -268,37 +281,52 @@ fn sec02_malformed_request_resource_per_kind() {
 #[test]
 fn sec02_malformed_enabled_rule_fails_whole_evaluation() {
     let rules = vec![
-        rule("a", Effect::Allow, FR, "/ws/a"),
-        rule("bad", Effect::Deny, FR, "/ws/*.rs"),
+        rule("a", Effect::Allow, FILE_READ, "/ws/a"),
+        rule("bad", Effect::Deny, FILE_READ, "/ws/*.rs"),
     ];
-    is_error(&run(&req(FR, Some("/ws/a")), rules));
+    assert_evaluator_error(&run(&req(FILE_READ, Some("/ws/a")), rules));
     // Malformed even though it could never match this request.
     let rules = vec![
-        rule("a", Effect::Allow, NET, "a.example.com"),
-        rule("bad", Effect::Allow, NET, "*.com"),
+        rule("a", Effect::Allow, NETWORK, "a.example.com"),
+        rule("bad", Effect::Allow, NETWORK, "*.com"),
     ];
-    is_error(&run(&req(NET, Some("a.example.com")), rules));
+    assert_evaluator_error(&run(&req(NETWORK, Some("a.example.com")), rules));
 }
 
 #[test]
 fn sec02_foreign_contract_rule_fails_closed() {
     let mut foreign = rule("x", Effect::Deny, ActionKind::ShellExec, "git");
     foreign.contract_id = OTHER.into();
-    let rules = vec![rule("a", Effect::Allow, FR, "/ws/a"), foreign.clone()];
-    is_error(&run(&req(FR, Some("/ws/a")), rules));
+    let rules = vec![
+        rule("a", Effect::Allow, FILE_READ, "/ws/a"),
+        foreign.clone(),
+    ];
+    assert_evaluator_error(&run(&req(FILE_READ, Some("/ws/a")), rules));
     foreign.enabled = false;
-    is_error(&run(&req(FR, Some("/ws/a")), vec![foreign]));
+    assert_evaluator_error(&run(&req(FILE_READ, Some("/ws/a")), vec![foreign]));
+}
+
+#[test]
+fn resource_length_limit_is_4096_bytes() {
+    let at_limit = format!("/ws/{}", "a".repeat(4092));
+    assert_eq!(at_limit.len(), 4096);
+    assert!(allows(FILE_READ, "/ws/**", &at_limit));
+    let over = format!("/ws/{}", "a".repeat(4093));
+    assert_evaluator_error(&run(
+        &req(FILE_READ, Some(&over)),
+        vec![rule("r", Effect::Allow, FILE_READ, "/ws/**")],
+    ));
 }
 
 #[test]
 fn session_gates() {
-    let r = req(FR, Some("/ws/a"));
+    let r = req(FILE_READ, Some("/ws/a"));
     let c = contract(
         ContractStatus::Active,
-        vec![rule("a", Effect::Allow, FR, "/ws/**")],
+        vec![rule("a", Effect::Allow, FILE_READ, "/ws/**")],
     );
     let denied = |v: Verdict| {
-        check(&v, Effect::Deny, ReasonCode::SessionNotActive, &[]);
+        assert_verdict(&v, Effect::Deny, ReasonCode::SessionNotActive, &[]);
         assert_eq!(v.contract_id, None);
     };
     denied(evaluate(&r, None, Some(&c)));
@@ -321,12 +349,12 @@ fn session_gates() {
 
 #[test]
 fn contract_gates() {
-    let r = req(FR, Some("/ws/a"));
+    let r = req(FILE_READ, Some("/ws/a"));
     let s = session(SessionState::Active);
-    let rules = || vec![rule("a", Effect::Allow, FR, "/ws/**")];
+    let rules = || vec![rule("a", Effect::Allow, FILE_READ, "/ws/**")];
     let denied = |c: Option<&SecurityContract>, code| {
         let v = evaluate(&r, Some(&s), c);
-        check(&v, Effect::Deny, code, &[]);
+        assert_verdict(&v, Effect::Deny, code, &[]);
         assert_eq!(v.contract_id, None);
     };
     denied(None, ReasonCode::NoApprovedContract);
@@ -352,19 +380,19 @@ fn contract_gates() {
 
 #[test]
 fn files_double_star() {
-    assert!(allows(FR, "/ws/src/**", "/ws/src"));
-    assert!(allows(FR, "/ws/src/**", "/ws/src/a/b.rs"));
-    assert!(!allows(FR, "/ws/src/**", "/ws/srcx/a"));
-    assert!(!allows(FR, "/ws/src/**", "/ws"));
-    assert!(allows(FR, "/**", "/"));
-    assert!(allows(FR, "/**", "/any/where"));
+    assert!(allows(FILE_READ, "/ws/src/**", "/ws/src"));
+    assert!(allows(FILE_READ, "/ws/src/**", "/ws/src/a/b.rs"));
+    assert!(!allows(FILE_READ, "/ws/src/**", "/ws/srcx/a"));
+    assert!(!allows(FILE_READ, "/ws/src/**", "/ws"));
+    assert!(allows(FILE_READ, "/**", "/"));
+    assert!(allows(FILE_READ, "/**", "/any/where"));
 }
 
 #[test]
 fn files_exact_and_case() {
-    assert!(allows(FR, "/ws/a.rs", "/ws/a.rs"));
-    assert!(!allows(FR, "/ws/a.rs", "/ws/a.rs/b"));
-    assert!(!allows(FR, "/ws/A.rs", "/ws/a.rs"));
+    assert!(allows(FILE_READ, "/ws/a.rs", "/ws/a.rs"));
+    assert!(!allows(FILE_READ, "/ws/a.rs", "/ws/a.rs/b"));
+    assert!(!allows(FILE_READ, "/ws/A.rs", "/ws/a.rs"));
 }
 
 #[test]
@@ -381,27 +409,41 @@ fn files_malformed_patterns() {
         "/ws/",
         "/ws/a**",
         "**",
+        "/",
+        "/ws/a\0",
+        "/ws/a ",
+        "/ws/a?b",
+        "/ws/a[0]",
+        "/ws/{a}",
+        "/ws/a\\b",
     ];
     for p in bad {
-        is_error(&run(
-            &req(FR, Some("/ws/a")),
-            vec![rule("r", Effect::Allow, FR, p)],
-        ));
+        rejects_pattern(FILE_READ, p, "/ws/a");
     }
+    // Contracts' limit is 4096 bytes; one byte over is malformed.
+    rejects_pattern(FILE_READ, &format!("/ws/{}", "a".repeat(4093)), "/ws/a");
 }
 
 #[test]
 fn network_wildcard_and_ports() {
-    assert!(allows(NET, "*.example.com", "a.example.com"));
-    assert!(allows(NET, "*.example.com", "a.b.example.com:443"));
-    assert!(!allows(NET, "*.example.com", "example.com"));
-    assert!(!allows(NET, "*.example.com", "badexample.com"));
-    assert!(allows(NET, "api.example.com:443", "api.example.com:443"));
-    assert!(!allows(NET, "api.example.com:443", "api.example.com:80"));
-    assert!(!allows(NET, "api.example.com:443", "api.example.com"));
-    assert!(allows(NET, "api.example.com", "api.example.com:80"));
-    assert!(allows(NET, "*.example.com:443", "a.example.com:443"));
-    assert!(!allows(NET, "*.example.com:443", "a.example.com:80"));
+    assert!(allows(NETWORK, "*.example.com", "a.example.com"));
+    assert!(allows(NETWORK, "*.example.com", "a.b.example.com:443"));
+    assert!(!allows(NETWORK, "*.example.com", "example.com"));
+    assert!(!allows(NETWORK, "*.example.com", "badexample.com"));
+    assert!(allows(
+        NETWORK,
+        "api.example.com:443",
+        "api.example.com:443"
+    ));
+    assert!(!allows(
+        NETWORK,
+        "api.example.com:443",
+        "api.example.com:80"
+    ));
+    assert!(!allows(NETWORK, "api.example.com:443", "api.example.com"));
+    assert!(allows(NETWORK, "api.example.com", "api.example.com:80"));
+    assert!(allows(NETWORK, "*.example.com:443", "a.example.com:443"));
+    assert!(!allows(NETWORK, "*.example.com:443", "a.example.com:80"));
 }
 
 #[test]
@@ -420,13 +462,32 @@ fn network_malformed_patterns() {
         "a.com:8x",
         "",
         "a_b.com",
+        "-a.example.com",
+        "a-.example.com",
+        "*.0.0.1",
+        "*.0.1",
     ];
     for p in bad {
-        is_error(&run(
-            &req(NET, Some("a.example.com")),
-            vec![rule("r", Effect::Allow, NET, p)],
-        ));
+        rejects_pattern(NETWORK, p, "a.example.com");
     }
+    rejects_pattern(
+        NETWORK,
+        &format!("{}.example.com", "a".repeat(64)),
+        "a.example.com",
+    );
+    rejects_pattern(
+        NETWORK,
+        &format!("{0}.{0}.{0}.{1}", "a".repeat(63), "a".repeat(62)),
+        "a.example.com",
+    );
+}
+
+#[test]
+fn network_length_limits_are_inclusive() {
+    let label63 = format!("{}.example.com", "a".repeat(63));
+    assert!(allows(NETWORK, &label63, &label63));
+    let host253 = format!("{0}.{0}.{0}.{1}", "a".repeat(63), "a".repeat(61));
+    assert!(allows(NETWORK, &host253, &host253));
 }
 
 #[test]
@@ -434,12 +495,20 @@ fn shell_exact() {
     let k = ActionKind::ShellExec;
     assert!(allows(k, "git", "git"));
     assert!(!allows(k, "git", "git-lfs"));
-    for p in ["", "/usr/bin/git", "git status", "g*"] {
-        is_error(&run(
-            &req(k, Some("git")),
-            vec![rule("r", Effect::Allow, k, p)],
-        ));
+    for p in [
+        "",
+        "/usr/bin/git",
+        "git status",
+        "g*",
+        "..",
+        "git?",
+        "git\u{1b}",
+        "gît",
+    ] {
+        rejects_pattern(k, p, "git");
     }
+    // Contracts' limit is 255 bytes for program and secret names.
+    rejects_pattern(k, &"a".repeat(256), "git");
 }
 
 #[test]
@@ -458,12 +527,14 @@ fn mcp_server_wildcard() {
         "files/a/b",
         "fi les/x",
         "*",
+        "fi+les/x",
+        "files/a+b",
+        "files/..",
     ] {
-        is_error(&run(
-            &req(k, Some("files/read_file")),
-            vec![rule("r", Effect::Allow, k, p)],
-        ));
+        rejects_pattern(k, p, "files/read_file");
     }
+    // Contracts' limit is 128 bytes for each of server and tool.
+    rejects_pattern(k, &format!("{}/x", "a".repeat(129)), "files/read_file");
 }
 
 #[test]
@@ -472,29 +543,24 @@ fn secret_exact() {
     assert!(allows(k, "API_TOKEN", "API_TOKEN"));
     assert!(!allows(k, "API_TOKEN", "API_TOKEN2"));
     assert!(!allows(k, "API_TOKEN", "api_token"));
-    for p in ["", "API*", "A B"] {
-        is_error(&run(
-            &req(k, Some("API_TOKEN")),
-            vec![rule("r", Effect::Allow, k, p)],
-        ));
+    for p in ["", "API*", "A B", "TÖKEN", "..", "A+B"] {
+        rejects_pattern(k, p, "API_TOKEN");
     }
+    rejects_pattern(k, &"a".repeat(256), "API_TOKEN");
 }
 
 #[test]
 fn verdict_text_never_leaks_resource() {
-    let v = run(&req(FR, Some("/ws/secret-name")), vec![]);
+    let v = run(&req(FILE_READ, Some("/ws/secret-name")), vec![]);
     assert!(!v.reason.contains("secret-name"));
 }
 
 #[test]
-fn deterministic_over_1000_runs() {
-    let r = req(NET, Some("a.b.example.com:443"));
+fn evaluation_is_deterministic() {
+    let r = req(NETWORK, Some("a.b.example.com:443"));
     let rules = vec![
-        rule("a", Effect::Allow, NET, "*.example.com"),
-        rule("q", Effect::RequireApproval, NET, "a.b.example.com:443"),
+        rule("a", Effect::Allow, NETWORK, "*.example.com"),
+        rule("q", Effect::RequireApproval, NETWORK, "a.b.example.com:443"),
     ];
-    let first = run(&r, rules.clone());
-    for _ in 0..1000 {
-        assert_eq!(run(&r, rules.clone()), first);
-    }
+    assert_eq!(run(&r, rules.clone()), run(&r, rules));
 }

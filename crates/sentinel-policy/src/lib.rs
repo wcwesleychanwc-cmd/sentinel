@@ -4,8 +4,8 @@
 mod pattern;
 
 use sentinel_types::{
-    ActionRequest, ContractStatus, Effect, ProtectedSession, ReasonCode, SecurityContract,
-    SessionState,
+    ActionRequest, ContractStatus, Effect, PolicyRule, ProtectedSession, ReasonCode,
+    SecurityContract, SessionState,
 };
 
 /// Evaluator identity recorded in `PolicyDecision.evaluatorVersion`.
@@ -84,19 +84,19 @@ pub fn evaluate(
     let Some(resource) = request
         .normalized_resource
         .as_deref()
-        .filter(|r| pattern::valid(kind, r, false))
+        .filter(|r| pattern::valid_resource(kind, r))
     else {
         return deny(ReasonCode::EvaluatorError, cid);
     };
 
     // A bad rule is never skipped: it fails the whole evaluation.
-    let relevant = |r: &&sentinel_types::PolicyRule| r.enabled && r.action_kind == kind;
+    let relevant = |r: &&PolicyRule| r.enabled && r.action_kind == kind;
     if contract.rules.iter().any(|r| r.contract_id != contract.id)
         || contract
             .rules
             .iter()
             .filter(relevant)
-            .any(|r| !pattern::valid(kind, &r.resource, true))
+            .any(|r| !pattern::valid_pattern(kind, &r.resource))
     {
         return deny(ReasonCode::EvaluatorError, cid);
     }
