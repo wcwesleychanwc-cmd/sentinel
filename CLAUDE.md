@@ -16,7 +16,7 @@ Neither developer modifies the other's area without coordination.
 
 ## Required workflow
 
-1. Read [STATUS.md](STATUS.md) and [TASKS.md](TASKS.md) first.
+1. Read [STATUS.md](STATUS.md), [TASKS.md](TASKS.md) and [partn.md](partn.md) (requests between developers) first.
 2. Work on exactly one task ID (for example `P0-D1-02`). Do not start untracked work.
 3. Branch from `develop`: `feat/d1-<topic>`, `feat/d2-<topic>`, `fix/<topic>`, or `docs/<topic>`. Open PRs into `develop`.
 4. Update `STATUS.md` and `TASKS.md` in the same PR.

@@ -11,6 +11,9 @@ Last updated: 2026-12-20. Update this file in every PR that changes project stat
 - Foundation documentation in progress on branch `docs/foundation` (`P0-D1-02`).
 - Dependency spike passed (`P0-D1-03`): Cedar 4.16.0, rmcp 3.16.0, rusqlite 0.44.0, Tokio 1.54.2 and Serde build and run on Rust 1.99.1. Tauri 2.13.1 passes `cargo check` only. Versions and licences in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). No dependency added yet.
 - `develop` protected (`P0-D1-05`), 2026-12-20: required checks `rust-fmt`, `rust-clippy`, `rust-test`, `interfaces-md`, `frontend-typecheck`, `frontend-lint`, `frontend-test`. Force-push and deletion are disabled. Admins can still override. Verified: a force-push and a delete on a branch with identical rules were rejected, and a test PR with a failing `rust-fmt` was blocked from merging (PR #6, closed).
+- Cedar check (`P2-D1-01`): `crates/sentinel-policy` added with cedar-policy 4.16.0, and 8 tests pass. Deterministic over repeated runs. Finding: a forbid that errors is skipped by Cedar, so the evaluator must deny on any error (`P2-D1-03`). See ARCHITECTURE.md risks.
+- Deadline confirmed by Developer 2 from the Devpost rules (partn.md R6): submissions close December 27, 2026, 12:00 PM ET (9:00 AM PT). The video must be 3 minutes or less, and the repository needs a clear README.
+- INTERFACES.md v0.2.0 approved by both developers (PR #7, `P1-D1-01`). The shared types match it (`P1-D1-02`).
 - Toolchain pinned (`P0-D1-04`): Rust 1.99.1, Node 26.13.1, pnpm 12.30.1. Check commands are in [CONTRIBUTING.md](CONTRIBUTING.md) and pass on a clean clone (macOS).
 - Shared wire types built against the INTERFACES.md v0.1.0 draft (`P1-D1-02`, in progress): `crates/sentinel-types` (serde) generates TypeScript into `packages/shared-types` with ts-rs, plus a hand-written `Transport` interface. 17 wire tests pass (round trips, fail-closed rejection of unknown values and fields, exact enum strings). Value rules such as `redacted` must be true, the 200-item audit page limit and conditionally required fields are not checked at the wire layer; they belong to the backend in P2.
 
@@ -19,7 +22,6 @@ Last updated: 2026-12-20. Update this file in every PR that changes project stat
 | Blocker | Effect | Owner | Status |
 |---------|--------|-------|--------|
 | Developer 2 collaborator invitation not yet accepted | Developer 2 cannot push branches (`P0-D2-01`) | D2 | open |
-| Deadline taken from team spec (Dec 27, 2026, 9 AM Pacific), not from the rules page, which was not verified | Schedule in ROADMAP.md assumes it. Recheck https://forgehacks-december-2026.devpost.com/rules before submitting | D1 and D2 | open |
 
 ## Interface changes
 
@@ -47,5 +49,5 @@ Platform enforcement status is tracked in the matrix in [TESTING.md](TESTING.md)
 
 ## Next tasks
 
-- **Developer 1:** merge `P0-D1-02` and `P0-D1-03`, then P2: `P2-D1-01` (Cedar), `P2-D1-02` (contracts). Developer 2 can start `P1-D2-01` against `packages/shared-types` (draft).
+- **Developer 1:** `P2-D1-02` (contracts; needs the resource pattern syntax decision). Developer 2 can start `P1-D2-01` against `packages/shared-types`, and review INTERFACES.md v0.2.0 (PR #7).
 - **Developer 2:** `P0-D2-01` (accept invitation and confirm clone). Then `P0-D2-02` (review INTERFACES.md draft). Then `P0-D2-03` (frontend licence checks).

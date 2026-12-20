@@ -1,4 +1,4 @@
-// Re-exports every ts-rs generated wire type (INTERFACES.md v0.1.0).
+// Re-exports every ts-rs generated wire type (INTERFACES.md v0.2.0).
 // Generated files are written by `cargo test --workspace` from crates/sentinel-types.
 export * from "./generated/ActionKind";
 export * from "./generated/ActionRequest";
