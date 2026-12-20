@@ -5,10 +5,14 @@
 //! Strings it rejects: `/ws/../x` (dot segment), `example.com` (no port), `/ws/a*` (wildcard char).
 
 use sentinel_sandbox::*;
+#[cfg(unix)]
 use sentinel_types::ActionKind;
+#[cfg(unix)]
 use std::fs;
+#[cfg(unix)]
 use std::path::PathBuf;
 
+#[cfg(unix)]
 struct Fixture {
     base: PathBuf,
     ws: Workspace,
@@ -16,6 +20,7 @@ struct Fixture {
     outside: PathBuf,
 }
 
+#[cfg(unix)]
 impl Fixture {
     fn new(tag: &str) -> Self {
         let base = std::env::temp_dir().join(format!("sentinel-sbx-{tag}-{}", std::process::id()));
@@ -40,12 +45,14 @@ impl Fixture {
     }
 }
 
+#[cfg(unix)]
 impl Drop for Fixture {
     fn drop(&mut self) {
         let _ = fs::remove_dir_all(&self.base);
     }
 }
 
+#[cfg(unix)]
 fn evaluator_accepts(s: &str) -> bool {
     s.len() <= 4096
         && !s.contains(['\\', '?', '[', ']', '{', '}', '*'])
@@ -55,6 +62,7 @@ fn evaluator_accepts(s: &str) -> bool {
         })
 }
 
+#[cfg(unix)]
 #[test]
 fn inside_paths_ok_and_valid() {
     let t = Fixture::new("ok");
@@ -68,6 +76,7 @@ fn inside_paths_ok_and_valid() {
     assert!(evaluator_accepts(&new));
 }
 
+#[cfg(unix)]
 #[test]
 fn escapes_denied() {
     let t = Fixture::new("esc");
@@ -89,6 +98,7 @@ fn escapes_denied() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn dotdot_after_nonexistent_prefix_rejected() {
     let t = Fixture::new("dd");
@@ -99,6 +109,7 @@ fn dotdot_after_nonexistent_prefix_rejected() {
     );
 }
 
+#[cfg(unix)]
 #[test]
 fn malformed_text() {
     let t = Fixture::new("mal");
@@ -122,6 +133,7 @@ fn malformed_text() {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn error_text_does_not_echo_input() {
     let t = Fixture::new("echo");
@@ -229,6 +241,7 @@ fn shell() {
     }
 }
 
+#[cfg(unix)]
 #[test]
 fn dispatch() {
     let t = Fixture::new("disp");
@@ -252,5 +265,14 @@ fn dispatch() {
     assert_eq!(
         normalize(ActionKind::McpCall, "s/t", &ctx),
         Err(NormalizeError::Unsupported)
+    );
+}
+
+#[cfg(windows)]
+#[test]
+fn windows_refuses_workspace() {
+    assert_eq!(
+        Workspace::new(std::env::temp_dir()).unwrap_err(),
+        NormalizeError::UnsupportedPlatform
     );
 }
