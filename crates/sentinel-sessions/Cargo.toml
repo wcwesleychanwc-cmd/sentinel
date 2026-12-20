@@ -1,0 +1,9 @@
+[package]
+name = "sentinel-sessions"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+sentinel-types = { path = "../sentinel-types" }
