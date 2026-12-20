@@ -1,0 +1,5 @@
+[
+  { "id": "agt_01J9Z3K8V0XQ7T5R2M4NAGT001", "kind": "claude_code", "displayName": "Claude Code (unconfigured demo)", "status": "unconfigured", "provenance": "mock", "createdAt": "2026-12-20T08:00:00Z", "updatedAt": "2026-12-20T08:00:00Z" },
+  { "id": "agt_01J9Z3K8V0XQ7T5R2M4NAGT002", "kind": "claude_code", "displayName": "Claude Code (demo workspace)", "status": "configured", "provenance": "mock", "createdAt": "2026-12-20T08:05:00Z", "updatedAt": "2026-12-20T10:02:00Z" },
+  { "id": "agt_01J9Z3K8V0XQ7T5R2M4NAGT003", "kind": "claude_code", "displayName": "Claude Code (CI sandbox)", "status": "error", "provenance": "mock", "createdAt": "2026-12-20T08:10:00Z", "updatedAt": "2026-12-20T09:15:00Z" }
+]

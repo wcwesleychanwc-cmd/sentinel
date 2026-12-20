@@ -1,11 +1,11 @@
 //! Deterministic, deny-by-default policy evaluation for SENTINEL. Pure: no I/O, clock or randomness.
 //! Any gate that cannot be satisfied, and any malformed input, denies.
 
-mod pattern;
+pub mod pattern;
 
 use sentinel_types::{
-    ActionRequest, ContractStatus, Effect, PolicyRule, ProtectedSession, Provenance, ReasonCode,
-    SecurityContract, SessionState,
+    ActionKind, ActionRequest, ContractStatus, Effect, PolicyRule, ProtectedSession, Provenance,
+    ReasonCode, SecurityContract, SessionState,
 };
 
 /// Evaluator identity recorded in `PolicyDecision.evaluatorVersion`.
@@ -51,7 +51,7 @@ fn verdict(
     }
 }
 
-/// Evaluates one request. Order: session, contract, request resource, rules. The first failing gate denies.
+/// Evaluates one request. Order: session, contract, provenance, request resource, rules. The first failing gate denies.
 pub fn evaluate(
     request: &ActionRequest,
     session: Option<&ProtectedSession>,
@@ -95,6 +95,16 @@ pub fn evaluate(
         return deny(ReasonCode::EvaluatorError, cid);
     };
 
+    // shortcut: non-ASCII file paths are denied because to_lowercase is not filesystem case folding;
+    // upgrade to Unicode case folding with the P4-D1-01 normalizer
+    if matches!(
+        kind,
+        ActionKind::FileRead | ActionKind::FileWrite | ActionKind::FileDelete
+    ) && !resource.is_ascii()
+    {
+        return deny(ReasonCode::EvaluatorError, cid);
+    }
+
     // A bad rule is never skipped: it fails the whole evaluation.
     let relevant = |r: &&PolicyRule| r.enabled && r.action_kind == kind;
     if contract.rules.iter().any(|r| r.contract_id != contract.id)
@@ -118,6 +128,8 @@ pub fn evaluate(
                         pattern::matches(kind, &r.resource, resource)
                     } else {
                         pattern::matches_folded(kind, &r.resource, resource)
+                            || (kind == ActionKind::FileRead
+                                && pattern::covers_descendant(&r.resource, resource))
                     }
             })
             .map(|r| r.id.clone())
