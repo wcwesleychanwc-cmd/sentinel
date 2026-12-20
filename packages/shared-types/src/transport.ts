@@ -1,0 +1,59 @@
+import type { AppStatus } from "./generated/AppStatus";
+import type { Agent } from "./generated/Agent";
+import type { ApprovalRequest } from "./generated/ApprovalRequest";
+import type { ConfigureLocalModelRequest } from "./generated/ConfigureLocalModelRequest";
+import type { CalculatePermissionDiffRequest } from "./generated/CalculatePermissionDiffRequest";
+import type { CreateContractRequest } from "./generated/CreateContractRequest";
+import type { EventEnvelope } from "./generated/EventEnvelope";
+import type { EvidenceReport } from "./generated/EvidenceReport";
+import type { ExportEvidenceReportRequest } from "./generated/ExportEvidenceReportRequest";
+import type { GenerateProposedContractRequest } from "./generated/GenerateProposedContractRequest";
+import type { GetAppStatusRequest } from "./generated/GetAppStatusRequest";
+import type { GetAuditHistoryRequest } from "./generated/GetAuditHistoryRequest";
+import type { GetAuditHistoryResponse } from "./generated/GetAuditHistoryResponse";
+import type { GetLocalModelStatusRequest } from "./generated/GetLocalModelStatusRequest";
+import type { ListAgentsRequest } from "./generated/ListAgentsRequest";
+import type { ListApprovalsRequest } from "./generated/ListApprovalsRequest";
+import type { LocalModelStatus } from "./generated/LocalModelStatus";
+import type { PermissionGraph } from "./generated/PermissionGraph";
+import type { ProtectedSession } from "./generated/ProtectedSession";
+import type { RegisterAgentRequest } from "./generated/RegisterAgentRequest";
+import type { ResolveApprovalRequest } from "./generated/ResolveApprovalRequest";
+import type { RevokePermissionsRequest } from "./generated/RevokePermissionsRequest";
+import type { RevokePermissionsResponse } from "./generated/RevokePermissionsResponse";
+import type { SecurityContract } from "./generated/SecurityContract";
+import type { StartSessionRequest } from "./generated/StartSessionRequest";
+import type { StopSessionRequest } from "./generated/StopSessionRequest";
+import type { SubscribeEventsRequest } from "./generated/SubscribeEventsRequest";
+import type { ValidateContractRequest } from "./generated/ValidateContractRequest";
+import type { ValidateContractResponse } from "./generated/ValidateContractResponse";
+
+/**
+ * Frontend access to the Rust backend: one method per operation in INTERFACES.md.
+ *
+ * Errors reject with an ErrorEnvelope. The UI never decides authorization: it renders
+ * the backend's decisions and never recomputes exposure or enforcement verification.
+ */
+export interface Transport {
+  getAppStatus(req: GetAppStatusRequest): Promise<AppStatus>;
+  registerAgent(req: RegisterAgentRequest): Promise<Agent>;
+  listAgents(req: ListAgentsRequest): Promise<Agent[]>;
+  createContract(req: CreateContractRequest): Promise<SecurityContract>;
+  validateContract(req: ValidateContractRequest): Promise<ValidateContractResponse>;
+  generateProposedContract(req: GenerateProposedContractRequest): Promise<SecurityContract>;
+  calculatePermissionDiff(req: CalculatePermissionDiffRequest): Promise<PermissionGraph>;
+  startSession(req: StartSessionRequest): Promise<ProtectedSession>;
+  stopSession(req: StopSessionRequest): Promise<ProtectedSession>;
+  listApprovals(req: ListApprovalsRequest): Promise<ApprovalRequest[]>;
+  resolveApproval(req: ResolveApprovalRequest): Promise<ApprovalRequest>;
+  revokePermissions(req: RevokePermissionsRequest): Promise<RevokePermissionsResponse>;
+  getAuditHistory(req: GetAuditHistoryRequest): Promise<GetAuditHistoryResponse>;
+  exportEvidenceReport(req: ExportEvidenceReportRequest): Promise<EvidenceReport>;
+  configureLocalModel(req: ConfigureLocalModelRequest): Promise<LocalModelStatus>;
+  getLocalModelStatus(req: GetLocalModelStatusRequest): Promise<LocalModelStatus>;
+  /** Resolves to an unsubscribe function. Closing the stream is unsubscribing. */
+  subscribeEvents(
+    req: SubscribeEventsRequest,
+    onEvent: (event: EventEnvelope) => void,
+  ): Promise<() => void>;
+}
