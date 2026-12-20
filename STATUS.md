@@ -12,6 +12,7 @@ CI: generated TS drift check; detect gates removed; actions pinned by SHA; devel
 - Repository created on GitHub, with Apache-2.0 licence (`LICENSE`).
 - `main` and `develop` exist. `main` is protected against force-push and deletion (`P0-D1-01`, done).
 - Foundation documentation in progress on branch `docs/foundation` (`P0-D1-02`).
+- Session state machine (`P4-D1-03`, in progress): `crates/sentinel-sessions` follows the INTERFACES.md ProtectedSession transitions, with tests. Environment and secret scrubbing not started. Nothing enforced; no session runs yet.
 - Dependency spike passed (`P0-D1-03`): Cedar 4.16.0, rmcp 3.16.0, rusqlite 0.44.0, Tokio 1.54.2 and Serde build and run on Rust 1.99.1. Tauri 2.13.1 passes `cargo check` only. Versions and licences in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). No dependency added yet.
 - `develop` protected (`P0-D1-05`), 2026-12-20: required checks `rust-fmt`, `rust-clippy`, `rust-test`, `interfaces-md`, `frontend-typecheck`, `frontend-lint`, `frontend-test`. Force-push and deletion are disabled. Admins can still override. Verified: a force-push and a delete on a branch with identical rules were rejected, and a test PR with a failing `rust-fmt` was blocked from merging (PR #6, closed).
 - Audit log (`P6-D1-01`, in progress on `feat/d1-audit-log`): `crates/sentinel-audit` stores events append-only in SQLite (WAL) and pages `get_audit_history` newest first with a cursor. 11 tests pass. Not yet wired to the backend IPC.
