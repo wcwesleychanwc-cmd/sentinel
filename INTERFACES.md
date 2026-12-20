@@ -2,7 +2,7 @@
 
 Single source of truth for the frontend and backend contract. If code and this file disagree, fix the code or open a shared-interface PR.
 
-- **schemaVersion:** `0.1.0` (draft, not yet approved by both developers)
+- **schemaVersion:** `0.2.0` (proposed in `P1-D1-01`, needs approval from both developers)
 - **Versioning:** semantic versioning. Additive changes (new optional field, new enum value, new operation) are a minor bump. Breaking changes (removed or renamed field, changed meaning, changed required status) are a major bump and need both developers' sign-off. Consumers must treat unknown enum values as deny or unsupported (fail closed).
 - **Ownership:** changes need both developers' approval via PR. Developer 1 has final say on security semantics.
 
@@ -65,9 +65,19 @@ Error codes: `invalid_argument` (validation failed), `not_found` (ID does not ex
 | contractId | string (`ctr_`) | yes | |
 | effect | Effect | yes | When allow and deny both match, deny wins |
 | actionKind | ActionKind | yes | |
-| resource | string | yes | Pattern syntax TBD in P2. Stored in normalized form |
+| resource | string | yes | Pattern in the syntax below for its `actionKind`. Anything else is rejected with `contract_invalid` |
 | description | string | no | Plain-language label shown to the user |
 | enabled | boolean | yes | Disabled rules are ignored. They never count as allow |
+
+Resource pattern syntax, by `actionKind` (deliberately small; richer patterns would be a minor version bump):
+
+| actionKind | Pattern | Examples |
+|------------|---------|----------|
+| file_read, file_write, file_delete | An absolute path with `/` separators, or a directory followed by `/**` for its whole subtree. No `.` or `..` segments, no empty segments, no other wildcards. Requested paths are canonicalized (`..` and symlinks resolved) before matching | `/ws/README.md`, `/ws/src/**` |
+| network_connect | `host` or `host:port`. Lowercase. A leading `*.` matches subdomains only (not the bare domain) | `api.example.com:443`, `*.example.com` |
+| shell_exec | A program name only, never arguments. No `/`, spaces or wildcards. Arguments are controlled by the execution layer, not by string matching | `cargo`, `git` |
+| mcp_call | `server/tool`, or `server/*` for every tool on that server | `files/read_file`, `files/*` |
+| secret_access | An exact secret name. No wildcards | `GITHUB_TOKEN` |
 
 The compiled Cedar policy is internal to the backend and is not exposed to the UI.
 
@@ -137,7 +147,7 @@ State machine:
 | summary | string | yes | Plain-language description of what is being requested |
 | status | enum: pending, approved, denied, expired | yes | |
 | requestedAt | timestamp | yes | |
-| expiresAt | timestamp | yes | Always finite. Default window TBD in P3 |
+| expiresAt | timestamp | yes | Always finite. Default window 2 minutes after `requestedAt`, maximum 10 minutes |
 | resolvedAt | timestamp | no | |
 | provenance | Provenance | yes | |
 
@@ -242,14 +252,14 @@ Request and response are JSON objects. Optional fields are marked `?`.
 | stop_session | `{ sessionId }` | ProtectedSession in state `stopping` | not_found, session_state_invalid |
 | list_approvals | `{ status?, sessionId? }` | ApprovalRequest[] | invalid_argument |
 | resolve_approval | `{ approvalId, resolution }`. resolution is `approve` or `deny` | ApprovalRequest with final status | not_found, conflict, approval_expired |
-| revoke_permissions | `{ contractId, ruleIds? }`. Omit `ruleIds` to revoke the whole contract | `{ contract, revokedRuleIds }`. Applies to the next ActionRequest | not_found, conflict, invalid_argument |
+| revoke_permissions | `{ contractId, ruleIds? }`. Omit `ruleIds` to revoke the whole contract | `{ contract, revokedRuleIds }`. Applies to the next ActionRequest. Revoking the whole contract also stops every active session using it (each goes to `stopping`). Revoking only some rules leaves sessions running, and the revoked rules deny from the next ActionRequest | not_found, conflict, invalid_argument |
 | subscribe_events | `{ sessionId?, categories? }` | Stream of envelopes `{ type, payload }`. type is one of security_event, approval_changed, session_changed, local_model_changed. Unsubscribe by closing the stream | invalid_argument, transport_unavailable |
-| get_audit_history | `{ sessionId?, from?, to?, cursor?, limit? }` (limit has a maximum of 200) | `{ items: SecurityEvent[], nextCursor }`, where nextCursor is a string or null | invalid_argument |
+| get_audit_history | `{ sessionId?, from?, to?, cursor?, limit? }` (limit defaults to 50, maximum 200; a larger value returns `invalid_argument`) | `{ items: SecurityEvent[], nextCursor }`, where nextCursor is a string or null | invalid_argument |
 | export_evidence_report | `{ sessionIds?, from?, to?, format }` | EvidenceReport | not_found, invalid_argument, internal |
 | configure_local_model | `{ enabled, endpoint?, modelName? }` | LocalModelStatus | invalid_argument |
 | get_local_model_status | `{}` | LocalModelStatus | internal |
 
-`PolicyRuleInput` is a PolicyRule without `id`, `contractId` and provenance.
+`PolicyRuleInput` is a PolicyRule without `id` and `contractId`.
 
 No operation accepts a PolicyDecision, an EnforcementCapabilities change, or a `verified` flag from the UI.
 
@@ -261,15 +271,12 @@ No operation accepts a PolicyDecision, an EnforcementCapabilities change, or a `
 
 ## Open decisions (TBD)
 
-- Default approval window and maximum (P3).
-- Resource pattern syntax and normalization rules (P2).
-- Whether `revoke_permissions` also stops active sessions that use the revoked contract. Proposed: yes, to fail closed. Developer 1 to confirm.
-- Fallback when no local model is available for `generate_proposed_contract`. Proposed: deterministic templates. Developer 1 and 2 to confirm.
-- Default and maximum `limit` for `get_audit_history`.
-- Required `details` schema per SecurityEvent category.
+- Fallback when no local model is available for `generate_proposed_contract`. Proposed: deterministic templates. Developer 1 confirmed; Developer 2 to confirm.
+- Required `details` schema per SecurityEvent category. Deferred to `P6-D1-01`.
 
 ## Change log
 
 | Version | Date | Change | PR | Approval |
 |---------|------|--------|----|----------|
-| 0.1.0 | 2026-12-20 | Initial draft | pending | pending: both developers |
+| 0.1.0 | 2026-12-20 | Initial draft | #1 | merged |
+| 0.2.0 | 2026-12-20 | Approval window 2 min default, 10 min max. Revoking a whole contract stops its sessions. Audit page limit 50 default, 200 max. Fixed `PolicyRuleInput` wording (PolicyRule has no provenance field). Resource pattern syntax per `actionKind`. No wire shape changes | pending | pending: both developers |

@@ -19,7 +19,7 @@ Work one task ID per branch. Update this file in the same PR. Status values: `to
 
 | ID | Description | Owner | Depends on | Status | Acceptance criteria | PR |
 |----|-------------|-------|------------|--------|---------------------|----|
-| P1-D1-01 | Approve INTERFACES.md v0.2.0, resolving or explicitly deferring every open decision | D1 | P0-D2-02 | todo | Both developers approve via shared-interface PR. Change log updated | - |
+| P1-D1-01 | Approve INTERFACES.md v0.2.0, resolving or explicitly deferring every open decision | D1 | P0-D2-02 | in-progress | Both developers approve via shared-interface PR. Change log updated | - |
 | P1-D1-02 | Serde models and TypeScript types in `packages/shared-types` matching INTERFACES.md | D1 | P1-D1-01 | in-progress (built on v0.1.0 draft; recheck after P1-D1-01) | Types cover every model and enum. Serialization round-trip tests pass | - |
 | P1-D1-03 | Wire-shape contract tests for operations and the error envelope | D1 | P1-D1-02 | todo | Tests fail when a response shape drifts from INTERFACES.md | - |
 | P1-D2-01 | Transport interface and MockTransport in `apps/desktop/src` | D2 | P1-D1-02 | todo | Every operation callable through MockTransport. All output has `provenance: "mock"`. Not reachable in release builds | - |
