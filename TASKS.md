@@ -73,7 +73,7 @@ Work one task ID per branch. Update this file in the same PR. Status values: `to
 
 | ID | Description | Owner | Depends on | Status | Acceptance criteria | PR |
 |----|-------------|-------|------------|--------|---------------------|----|
-| P6-D1-01 | `sentinel-audit`: SQLite event log and paged `get_audit_history` | D1 | P3-D1-02 | todo | Pages are stable. Cursor errors return `invalid_argument`. Database is never committed | - |
+| P6-D1-01 | `sentinel-audit`: SQLite event log and paged `get_audit_history` | D1 | P3-D1-02 | in-progress | Pages are stable. Cursor errors return `invalid_argument`. Database is never committed | - |
 | P6-D1-02 | `export_evidence_report` with redaction and provenance labels | D1 | P6-D1-01 | todo | Export refused unless `redacted` is true. Limitations listed. No secret values in output | - |
 | P6-D1-03 | Ollama client, advisory only, loopback endpoint by default | D1 | P2-D1-04 | todo | Output never changes a decision. Works with local AI disabled. Cut first if schedule is tight | - |
 | P6-D2-01 | Evidence export and audit history UI | D2 | P1-D2-01 | todo | Export shows generated file path. Mock reports carry a visible label | - |
