@@ -19,7 +19,7 @@ const rule = (id: string, contractId: string, enabled: boolean, description?: st
   contractId,
   effect: "allow",
   actionKind: "file_read",
-  resource: `src/${id}/**`,
+  resource: `/ws/src/${id}/**`,
   description,
   enabled,
 });
@@ -43,7 +43,7 @@ const active: SecurityContract = {
   name: "Older contract",
   status: "active",
   defaultEffect: "deny",
-  rules: [rule("rule_one", "ctr_active", true, "Read the project"), rule("rule_two", "ctr_active", false)],
+  rules: [rule("rul_one", "ctr_active", true, "Read the project"), rule("rul_two", "ctr_active", false)],
   approvedAt: "2026-12-01T10:00:00Z",
   provenance: "mock",
   createdAt: "2026-12-01T09:00:00Z",
@@ -109,10 +109,10 @@ describe("Contracts list", () => {
     const activeCard = screen.getByRole("heading", { level: 2, name: "Older contract" }).closest("li") as HTMLElement;
     const items = within(activeCard).getAllByRole("listitem");
     expect(items).toHaveLength(2);
-    expect(items[0].textContent).toContain("Effect: allow, action: file_read, resource: src/rule_one/**, enabled");
+    expect(items[0].textContent).toContain("Effect: allow, action: file_read, resource: /ws/src/rul_one/**, enabled");
     expect(items[0].textContent).toContain("Read the project");
     expect(items[1].textContent).toContain("disabled");
-    expect(within(activeCard).queryAllByRole("button", { name: "Revoke rule…" })).toHaveLength(1);
+    expect(within(activeCard).queryAllByRole("button", { name: "Revoke rule /ws/src/rul_one/**" })).toHaveLength(1);
   });
 
   it("filters by status through listContracts", async () => {
@@ -147,8 +147,8 @@ describe("Contract revoke", () => {
     const transport = fakeTransport();
     await renderContracts(transport);
 
-    const trigger = screen.getByRole("button", { name: "Revoke contract…" });
-    const dialog = await openDialog("Revoke contract…");
+    const trigger = screen.getByRole("button", { name: "Revoke contract Older contract" });
+    const dialog = await openDialog("Revoke contract Older contract");
     expect(within(dialog).getByText(WHOLE_CONSEQUENCE)).toBeTruthy();
     await waitFor(() => expect(dialog.contains(document.activeElement)).toBe(true));
 
@@ -161,11 +161,11 @@ describe("Contract revoke", () => {
 
   it("revokes the whole contract once and shows the backend's result and status", async () => {
     const transport = fakeTransport({
-      revokePermissions: vi.fn(async () => revokedCopy(active, ["rule_one"])),
+      revokePermissions: vi.fn(async () => revokedCopy(active, ["rul_one"])),
     });
     await renderContracts(transport);
 
-    const dialog = await openDialog("Revoke contract…");
+    const dialog = await openDialog("Revoke contract Older contract");
     fireEvent.click(within(dialog).getByRole("button", { name: "Revoke" }));
 
     expect(await screen.findByText("Revoked 1 rule(s) of Older contract. Status: revoked.")).toBeTruthy();
@@ -173,24 +173,26 @@ describe("Contract revoke", () => {
     expect(transport.revokePermissions).toHaveBeenCalledWith({ contractId: "ctr_active" });
     const card = screen.getByRole("heading", { level: 2, name: "Older contract" }).closest("li") as HTMLElement;
     expect(within(card).getByText("Revoked")).toBeTruthy();
-    expect(within(card).queryByRole("button", { name: "Revoke contract…" })).toBeNull();
+    expect(within(card).queryByRole("button", { name: "Revoke contract Older contract" })).toBeNull();
+    // The trigger is gone, so focus lands on the result instead of <body>.
+    await waitFor(() => expect(document.activeElement?.getAttribute("role")).toBe("status"));
   });
 
   it("opens the rule dialog with the rule consequence and revokes only that rule", async () => {
     const transport = fakeTransport({
       revokePermissions: vi.fn(async () => ({
         contract: { ...active, rules: [{ ...active.rules[0], enabled: false }, active.rules[1]] },
-        revokedRuleIds: ["rule_one"],
+        revokedRuleIds: ["rul_one"],
       })),
     });
     await renderContracts(transport);
 
-    const dialog = await openDialog("Revoke rule…");
+    const dialog = await openDialog("Revoke rule /ws/src/rul_one/**");
     expect(within(dialog).getByText(RULE_CONSEQUENCE)).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Revoke" }));
 
     expect(await screen.findByText("Revoked 1 rule(s) of Older contract. Status: active.")).toBeTruthy();
-    expect(transport.revokePermissions).toHaveBeenCalledWith({ contractId: "ctr_active", ruleIds: ["rule_one"] });
+    expect(transport.revokePermissions).toHaveBeenCalledWith({ contractId: "ctr_active", ruleIds: ["rul_one"] });
   });
 
   it("shows a backend rejection in an alert and leaves the contract unchanged", async () => {
@@ -201,7 +203,7 @@ describe("Contract revoke", () => {
     });
     await renderContracts(transport);
 
-    const dialog = await openDialog("Revoke contract…");
+    const dialog = await openDialog("Revoke contract Older contract");
     fireEvent.click(within(dialog).getByRole("button", { name: "Revoke" }));
 
     const alert = await screen.findByRole("alert");
@@ -218,14 +220,14 @@ describe("Contract revoke", () => {
     });
     await renderContracts(transport);
 
-    const dialog = await openDialog("Revoke contract…");
+    const dialog = await openDialog("Revoke contract Older contract");
     fireEvent.click(within(dialog).getByRole("button", { name: "Revoke" }));
 
     expect(await within(dialog).findByRole("button", { name: "Revoking…" })).toHaveProperty("disabled", true);
     expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveProperty("disabled", true);
     expect(screen.getByRole("status", { hidden: true }).textContent).toBe("");
 
-    resolveRevoke(revokedCopy(active, ["rule_one"]));
+    resolveRevoke(revokedCopy(active, ["rul_one"]));
     expect(await screen.findByText("Revoked 1 rule(s) of Older contract. Status: revoked.")).toBeTruthy();
   });
 
@@ -233,7 +235,7 @@ describe("Contract revoke", () => {
     await renderContracts(fakeTransport());
     await expectNoAxeViolations(document.body);
 
-    await openDialog("Revoke contract…");
+    await openDialog("Revoke contract Older contract");
     await expectNoAxeViolations(document.body);
   });
 });

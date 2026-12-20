@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Button, Dialog, DialogTrigger, Heading, Modal } from "react-aria-components";
 import type {
   ContractStatus,
@@ -40,12 +40,15 @@ const errorLine = (err: unknown): string => {
 
 function RevokeControl({
   label,
+  name,
   title,
   consequence,
   busy,
   onRevoke,
 }: {
   label: string;
+  /** Accessible name; starts with the visible label so each button is distinct. */
+  name: string;
   title: string;
   consequence: string;
   busy: boolean;
@@ -54,7 +57,7 @@ function RevokeControl({
   const [open, setOpen] = useState(false);
   return (
     <DialogTrigger isOpen={open} onOpenChange={setOpen}>
-      <Button className="danger-button" isDisabled={busy}>
+      <Button className="danger-button" isDisabled={busy} aria-label={busy ? undefined : name}>
         {busy ? "Revoking…" : label}
       </Button>
       <Modal className="modal" isDismissable={!busy} isKeyboardDismissDisabled={busy}>
@@ -94,6 +97,12 @@ export function Contracts({ transport }: { transport: Transport }) {
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState("");
   const [alert, setAlert] = useState("");
+  const noticeRef = useRef<HTMLParagraphElement>(null);
+
+  // A successful revoke removes the button that had focus, so move focus to the result.
+  useEffect(() => {
+    if (notice !== "") noticeRef.current?.focus();
+  }, [notice]);
 
   useEffect(() => {
     let active = true;
@@ -166,6 +175,7 @@ export function Contracts({ transport }: { transport: Transport }) {
             {contract.status === "active" && (
               <RevokeControl
                 label="Revoke contract…"
+                name={`Revoke contract ${contract.name}`}
                 title={`Revoke contract ${contract.name}?`}
                 consequence={WHOLE_CONSEQUENCE}
                 busy={pending}
@@ -183,6 +193,7 @@ export function Contracts({ transport }: { transport: Transport }) {
                   {contract.status === "active" && rule.enabled && (
                     <RevokeControl
                       label="Revoke rule…"
+                      name={`Revoke rule ${rule.resource}`}
                       title={`Revoke rule ${rule.resource}?`}
                       consequence={RULE_CONSEQUENCE}
                       busy={pending}
@@ -215,7 +226,7 @@ export function Contracts({ transport }: { transport: Transport }) {
           ))}
         </select>
       </div>
-      <p role="status" className="notice">
+      <p role="status" className="notice" ref={noticeRef} tabIndex={-1}>
         {notice}
       </p>
       {alert !== "" && (
