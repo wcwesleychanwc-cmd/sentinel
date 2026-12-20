@@ -72,8 +72,8 @@ Ownership is listed in [CLAUDE.md](CLAUDE.md). Do not modify the other developer
 
 ## Review policy
 
-- **Security-sensitive changes** (`crates/`, `integrations/`, `policies/`, `apps/desktop/src-tauri/`, `tests/security/`): the other developer reviews before merge. Developer 1 has final say on security decisions.
-- **Shared interfaces** (`packages/shared-types/`, `INTERFACES.md`, API and event schemas, `README.md`, release requirements): both developers approve via PR.
+- **Security-sensitive changes** (`crates/`, `integrations/`, `policies/`, `apps/desktop/src-tauri/`, `tests/security/`): owned by Developer 1, who is responsible for their correctness. Each such PR includes the security tests and an independent review note (a second-model or tool review) in the PR description. Developer 2 does a **light review** only: read the PR's "For Developer 2" section, confirm checks are green, and flag anything that affects the UI. Developer 2 is not expected to review Rust line by line.
+- **Shared interfaces** (`packages/shared-types/`, `INTERFACES.md`, API and event schemas, `README.md`, release requirements): both developers approve via PR. The PR includes a short "What changes for the UI" summary, so Developer 2 can approve from that.
 - **Routine changes:** no required approval. Merge when checks pass and the other developer has been told.
 
 ## Shared interface changes

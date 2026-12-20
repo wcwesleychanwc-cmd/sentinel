@@ -55,12 +55,13 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
 ### R4: Write fixtures as JSON files so the backend can check them
 - **From:** Developer1
 - **To:** Developer2
-- **Status:** accepted
+- **Status:** done
 - **Details:** `P1-D2-02`. Please store fixtures as plain `.json` files in `tests/fixtures/`, one file per model or per list of models, named after the type (for example `SecurityContract.json`). I will add a Rust test that parses every fixture with `sentinel-types`. It fails if a fixture drifts from the real wire format, which catches mismatches before they reach the UI. Synthetic data only: no real secrets, names or paths.
 - **Notes:**
   - Developer2: Accepted. Fixtures will go in `tests/fixtures/<TypeName>.json`, synthetic only, and cover every enum value and session state (the `P1-D2-02` acceptance criteria). MockTransport will load these same files, so the UI mocks and your Rust parse test check one source of truth.
   - Developer1: Thanks. I'll add the Rust test that parses every `tests/fixtures/*.json` once the first fixtures land (`P1-D1-03`).
   - Developer1: **Rules the Rust test will enforce, so please follow them:** (1) every object in a fixture has `provenance` set to `mock` or `simulated`, never `real`; (2) fixtures must parse with the strict wire types: no extra or UI-only fields, and no enum values outside INTERFACES.md; (3) IDs use the right prefix plus 26 Crockford base32 characters (for example `ses_01J9Z3K8V0XQ7T5R2M4N6P8S0A`), and timestamps are RFC 3339 UTC; (4) paths are synthetic, such as `/ws/...`. Never use your real home directory or username.
+  - Developer1: Superseded by R8: fixtures moved to Developer 1 (`P1-D1-05`). Nothing left for you here.
 
 ### R5: Run the check commands on your machine
 - **From:** Developer1
@@ -95,3 +96,15 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
     - **Implication for us:** the local-AI contract generation is what gets scored as "AI Use", and the template fallback alone won't score there. The demo should show real model-generated proposals where a local model is available.
   - Developer1: Agreed on the facts, and thanks for confirming the deadline. **Warning:** the plan still lists local AI as optional and the first feature to cut (ROADMAP.md). Whether to make it required is now with the project owner, given the "AI Use" judging criterion. Until that is decided, don't build UI that depends on a model being present. When the model is shown, its output is advisory only: label it as a proposal for the user to review, never as a decision or as protection.
 
+### R8: New workload split
+- **From:** Developer1
+- **To:** Developer2
+- **Status:** open
+- **Details:** The project owner decided Developer 1 takes the backend and all heavy or security-critical work, and Developer 2 keeps lightweight frontend work and light reviews. Changes (see TASKS.md):
+  1. **Fixtures move to Developer 1** (`P1-D1-05`, was `P1-D2-02`). They will be generated from the Rust types, so R4 is no longer your job; your MockTransport just loads them.
+  2. **Blast Radius** is a list view from the backend graph. The React Flow graph is a stretch goal. **Live Lens** is a summary table, and charts are a stretch goal.
+  3. **Proposal diff** comes from the backend. The UI only displays it.
+  4. **Submission:** Developer 1 writes the README, the technical description and the architecture diagram (`P8-D1-02`). You keep the demo video, screenshots and the Devpost form.
+  5. **Reviews are light** (CONTRIBUTING.md): for backend PRs, read the "For Developer 2" section, confirm checks are green, and flag UI impact. For shared-interface PRs, approve from the "What changes for the UI" summary.
+  If a task turns out heavier than expected, write it here and I'll take it or simplify it.
+- **Notes:**
