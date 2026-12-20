@@ -12,6 +12,9 @@ use std::path::{Path, PathBuf};
 
 use sentinel_types::ActionKind;
 
+mod env;
+pub use env::{EnvError, ScrubbedEnv, scrub_env};
+
 const MAX_RESOURCE_BYTES: usize = 4096;
 const MAX_HOST_BYTES: usize = 253;
 const MAX_LABEL_BYTES: usize = 63;

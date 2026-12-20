@@ -17,6 +17,7 @@ Last updated: 2026-12-20. Update this file in every PR that changes project stat
 - Toolchain pinned (`P0-D1-04`): Rust 1.99.1, Node 26.13.1, pnpm 12.30.1. Check commands are in [CONTRIBUTING.md](CONTRIBUTING.md) and pass on a clean clone (macOS).
 - Shared wire types built against the INTERFACES.md v0.1.0 draft (`P1-D1-02`, in progress): `crates/sentinel-types` (serde) generates TypeScript into `packages/shared-types` with ts-rs, plus a hand-written `Transport` interface. 17 wire tests pass (round trips, fail-closed rejection of unknown values and fields, exact enum strings). Value rules such as `redacted` must be true, the 200-item audit page limit and conditionally required fields are not checked at the wire layer; they belong to the backend in P2.
 - `P4-D1-01` in progress on `feat/d1-workspace-boundary`: `sentinel-sandbox` path, network and shell normalization with symlink and traversal denial. Tests only. Nothing enforced: nothing calls it yet, and the check is TOCTOU-limited until `P4-D1-02`.
+- `P4-D1-03` (environment part) in progress on `feat/d1-env-scrub`: `sentinel-sandbox` env scrubbing library done (SEC-06 tests pass), not yet applied to a launched session. The session state machine is not started.
 
 ## Blockers
 
