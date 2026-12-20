@@ -1,9 +1,6 @@
 # Schema and interface CI for packages/shared-types, policies/schemas and INTERFACES.md.
 #
-# interfaces-md is not gated by detection: INTERFACES.md must exist whenever this
-# workflow runs. schema-validate skips (green) while no JSON files exist yet.
 # PR checks run on every PR (no path filter) so they can be required on develop (P0-D1-05).
-# Jobs that have nothing to check are skipped, and a skipped required job counts as passing.
 name: ci-schemas
 
 on:
@@ -28,22 +25,6 @@ defaults:
     shell: bash
 
 jobs:
-  detect-schemas:
-    name: detect-schemas
-    runs-on: ubuntu-latest
-    outputs:
-      json: ${{ steps.detect.outputs.json }}
-    steps:
-      - uses: actions/checkout@v4
-      - id: detect
-        run: |
-          if find packages/shared-types policies/schemas -name '*.json' -not -path '*/node_modules/*' 2>/dev/null | grep -q .; then
-            echo "json=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "json=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::No JSON files in packages/shared-types or policies/schemas yet; schema-validate skipped."
-          fi
-
   interfaces-md:
     name: interfaces-md
     runs-on: ubuntu-latest
@@ -58,8 +39,6 @@ jobs:
 
   schema-validate:
     name: schema-validate
-    needs: detect-schemas
-    if: needs.detect-schemas.outputs.json == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
