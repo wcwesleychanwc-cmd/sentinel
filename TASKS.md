@@ -26,7 +26,7 @@ Work one task ID per branch. Update this file in the same PR. Status values: `to
 | P1-D1-02 | Serde models and TypeScript types in `packages/shared-types` matching INTERFACES.md | D1 | P1-D1-01 | done | Types cover every model and enum. Serialization round-trip tests pass | - |
 | P1-D1-03 | Wire-shape contract tests for operations and the error envelope | D1 | P1-D1-02 | in-progress | Tests fail when a response shape drifts from INTERFACES.md | - |
 | P1-D1-04 | `sentinel-core`: `get_app_status` with platform detection and capability reporting (everything `unsupported` and unverified until tests prove otherwise) | D1 | P1-D1-02 | done | Every capability listed once, none enforced or verified. Round-trips through strict wire types. RFC 3339 timestamps checked against `date -u` | #17 |
-| P1-D2-01 | MockTransport in `apps/desktop/src`, returning the fixtures from tests/fixtures (P1-D2-02) (`Transport` interface already exists in `packages/shared-types`) | D2 | P1-D1-02, P1-D2-02 | todo | Every operation callable through MockTransport. All output has `provenance: "mock"`. Not reachable in release builds | - |
+| P1-D2-01 | Transport interface and MockTransport in `apps/desktop/src` | D2 | P1-D1-02 | done | Every operation callable through MockTransport. All output has `provenance: "mock"`. Not reachable in release builds | - |
 | P1-D2-02 | Synthetic fixtures in `tests/fixtures` for every model | D2 | P1-D1-02 | done | Fixtures cover every enum value and each session state. Contain no real secrets or user data | PR #18 |
 | P1-D1-05 | Generate/refresh tests/fixtures from Rust types (adopts PR #18 files) | D1 | P1-D1-02 | done | Fixtures cover every model, every enum value and each session state. No real secrets or user data. MockTransport loads them | Superseded: fixtures from PR #18, strict Rust parse tests in PR #29 |
 | P1-D2-03 | Navigation shell with provenance badge component | D2 | P0-D2-03, P1-D2-01 | todo | Non-real data shows a distinct label. Keyboard-only navigation works. Automated accessibility checks pass | - |
@@ -38,9 +38,9 @@ Work one task ID per branch. Update this file in the same PR. Status values: `to
 | P2-D1-01 | Cedar compatibility spike with the pinned toolchain and a deterministic evaluation test | D1 | P0-D1-03 | done | Cedar builds and evaluates a fixed request set with identical results on repeated runs. Result recorded in ARCHITECTURE.md risks | - |
 | P2-D1-02 | `sentinel-contracts`: contract model and validation, with `defaultEffect` fixed to deny | D1 | P1-D1-02 | in-progress | Invalid contracts return `contract_invalid` with paths. Non-deny `defaultEffect` rejected | #10 |
 | P2-D1-03 | `sentinel-policy`: evaluate ActionRequest to PolicyDecision | D1 | P2-D1-01, P2-D1-02 | done | Tests: no matching allow gives deny. Deny overrides allow. Evaluator error gives deny (SEC-01, SEC-02) | `crates/sentinel-policy/tests/evaluate.rs` |
-| P2-D1-04 | `generate_proposed_contract` using deterministic templates first | D1 | P2-D1-02 | todo | Output has status `proposed` and is never active. Creating an active contract requires `userConfirmed` | - |
-| P2-D2-01 | Contract editor against MockTransport | D2 | P1-D2-01 | todo | Editor creates and edits inputs matching INTERFACES.md. Shows validation errors from the error envelope | - |
-| P2-D2-02 | Proposal review flow with explicit confirm. The diff comes from the backend (`calculate_permission_diff`); the UI only displays it | D2 | P1-D2-01, P5-D1-01 | todo | Proposals cannot be applied without an explicit confirm action. Shows `proposalSource` (needs interface v0.3.0, PR #14). Verified with mock data | - |
+| P2-D1-04 | `generate_proposed_contract` using deterministic templates first | D1 | P2-D1-02 | in-progress | Output has status `proposed` and is never active. Creating an active contract requires `userConfirmed` | - |
+| P2-D2-01 | Contract editor against MockTransport | D1 | P1-D2-01 | todo | Editor creates and edits inputs matching INTERFACES.md. Shows validation errors from the error envelope | - |
+| P2-D2-02 | Proposal review flow with explicit confirm. The diff comes from the backend (`calculate_permission_diff`); the UI only displays it | D1 | P1-D2-01, P5-D1-01 | todo | Proposals cannot be applied without an explicit confirm action. Shows `proposalSource` (needs interface v0.3.0, PR #14). Verified with mock data | - |
 | P2-D2-03 | Contract list and revoke action | D2 | P1-D2-01 | todo | Revoke calls `revoke_permissions` and shows the returned state. Keyboard operable | - |
 
 ## P3: Claude Code integration and authorization hook
@@ -49,7 +49,7 @@ Work one task ID per branch. Update this file in the same PR. Status values: `to
 |----|-------------|-------|------------|--------|---------------------|----|
 | P3-D1-01 | Claude Code hook coverage spike: which tool calls can be intercepted | D1 | P2-D1-03 | in-progress | Coverage table written into `docs/architecture/claude-code-hooks.md`. Uncovered paths listed as limitations | - |
 | P3-D1-02 | Authorization hook: ActionRequest to decision, fail closed on error or timeout | D1 | P3-D1-01 | in-progress | Hook denies on backend error, timeout or missing decision. Tests cover each case | - |
-| P3-D1-03 | Approval gate: ApprovalRequest with finite expiry and default deny | D1 | P3-D1-02 | todo | Expired approval denies. Late resolution returns `approval_expired` (SEC-07) | - |
+| P3-D1-03 | Approval gate: ApprovalRequest with finite expiry and default deny | D1 | P3-D1-02 | in-progress | Expired approval denies. Late resolution returns `approval_expired` (SEC-07) | - |
 | P3-D1-04 | Bypass-attempt security tests for covered tool paths | D1 | P3-D1-02 | todo | Tests in `tests/security` pass (SEC-03). Failing bypass blocks the PR | - |
 | P3-D2-01 | Approval UI: pending card, expiry countdown, approve and deny by keyboard | D2 | P1-D2-01 | todo | Countdown is announced accessibly. Expired state shows as denied. Works with keyboard only | - |
 | P3-D2-02 | Live Lens event feed with provenance labels, using `subscribe_events` | D2 | P1-D2-01 | todo | Events render from mock stream with visible `mock` labels. Respects reduced motion | - |

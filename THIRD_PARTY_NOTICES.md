@@ -11,6 +11,8 @@ Every dependency is listed here before it is added. Licences are verified before
 | tinyvec (transitive) | 1.13.3 | Zlib OR Apache-2.0 OR MIT | crates.io | PR #23 |
 | typescript (npm, dev) | 7.1.2 | Apache-2.0 | npm | #3 |
 | rusqlite (feature `bundled`) | 0.44.0 | MIT | crates.io | PR #27 (P6-D1-01) |
+| vite (npm, dev) | 8.4.4 | MIT | npm | PR #21 (`P1-D2-01`) |
+| vitest (npm, dev) | 5.1.2 | MIT | npm | PR #21 (`P1-D2-01`) |
 
 ## Verified candidates (`P0-D1-03`, not yet added)
 

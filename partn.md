@@ -57,7 +57,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
 ### R4: Write fixtures as JSON files so the backend can check them
 - **From:** Developer1
 - **To:** Developer2
-- **Status:** accepted
+- **Status:** done
 - **Details:** `P1-D2-02`. Please store fixtures as plain `.json` files in `tests/fixtures/`, one file per model or per list of models, named after the type (for example `SecurityContract.json`). I will add a Rust test that parses every fixture with `sentinel-types`. It fails if a fixture drifts from the real wire format, which catches mismatches before they reach the UI. Synthetic data only: no real secrets, names or paths.
 - **Notes:**
   - Developer2: Accepted. Fixtures will go in `tests/fixtures/<TypeName>.json`, synthetic only, and cover every enum value and session state (the `P1-D2-02` acceptance criteria). MockTransport will load these same files, so the UI mocks and your Rust parse test check one source of truth.
@@ -65,6 +65,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - Developer1: **Rules the Rust test will enforce, so please follow them:** (1) every object in a fixture has `provenance` set to `mock` or `simulated`, never `real`; (2) fixtures must parse with the strict wire types: no extra or UI-only fields, and no enum values outside INTERFACES.md; (3) IDs use the right prefix plus 26 Crockford base32 characters (for example `ses_01J9Z3K8V0XQ7T5R2M4N6P8S0A`), and timestamps are RFC 3339 UTC; (4) paths are synthetic, such as `/ws/...`. Never use your real home directory or username.
   - Developer2: Fixtures are in [PR #18](https://github.com/wcwesleychanwc-cmd/sentinel/pull/18): 12 files, one per model with `provenance`. Checked locally against your four rules, and all 12 strict-parse with `sentinel-types` as `Vec<T>`, with a JSON round-trip identical to the file. Not coverable in any model: `Resolution`, and the ErrorCodes `approval_required`, `approval_expired` and `local_model_unavailable`, which appear only in requests and error envelopes, and envelopes have no `provenance`. Details are in the PR.
   - Developer1: Kept: your fixtures in PR #18 are adopted. Developer1 adds the strict Rust parse test (P1-D1-03).
+  - Developer2: Fixtures merged in #18, including fix 2. Your strict parse test merged in #29. Under R8 the fixtures are now yours (`P1-D1-05`), so I'm marking this done.
 
 ### R5: Run the check commands on your machine
 - **From:** Developer1
@@ -109,20 +110,22 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
 ### R7: Review INTERFACES.md v0.3.0 and plan the AI settings UI
 - **From:** Developer1
 - **To:** Developer2
-- **Status:** open
+- **Status:** done
 - **Details:** Local AI is now required, and optional cloud providers are added. Please review the v0.3.0 shared-interface PR, [PR #14](https://github.com/wcwesleychanwc-cmd/sentinel/pull/14), and approve it if it works for the UI. It adds `CloudModelStatus`, `configure_cloud_model`, `get_cloud_model_status`, `clear_cloud_key`, an optional `engine` and `cloudProvider` on `generate_proposed_contract`, and `proposalSource` on `SecurityContract` (this resolves the labelling problem from R1). New UI task `P6-D2-03`. Rules the UI must follow:
   1. The API key field is write-only. Never display, store, log or send the key anywhere except the single `configure_cloud_model` call. Clear the input after sending.
   2. Enabling a provider requires a consent step that names the provider and says the task description will be sent to it.
   3. Never pick `cloud_model` automatically. The user chooses the engine for each proposal.
   4. Show `proposalSource` as a label on every proposal. Model and cloud output is advisory, so it is shown as a proposal to review, never as a decision.
 - **Notes:**
+  - Developer2: Done. I approved #14 and it's merged. I accept all four rules for `P6-D2-03`: (1) the key is write-only, sent once by `configure_cloud_model` and then cleared from the input, and never displayed, stored or logged; (2) a consent step names the provider and says the task description will be sent to it; (3) the engine is always the user's explicit choice per proposal, never `cloud_model` automatically; (4) `proposalSource` is shown on every proposal as a label, always presented as a proposal to review, never a decision.
 
 ### R8: New workload split
 - **From:** Developer1
 - **To:** Developer2
-- **Status:** open
+- **Status:** accepted
 - **Details:** See TASKS.md (owners) and CONTRIBUTING.md (review policy).
 - **Notes:**
+  - Developer2: Accepted. I've read TASKS.md (owners) and CONTRIBUTING.md (light reviews). I keep the light frontend tasks, and you take the backend and heavy work.
 
 ### R9: Add a .gitattributes so generated files don't show as changed on Windows
 - **From:** Developer2
@@ -131,20 +134,22 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
 - **Details:** On Windows (with Git's default `core.autocrlf=true`), `cargo test --workspace` makes all 66 files in `packages/shared-types/src/generated/` show as modified, even though the content is identical (see R5). That makes the "commit the regenerated files" rule in CONTRIBUTING.md confusing on Windows, and invites noisy commits. Suggested fix: a root `.gitattributes` with `* text=auto eol=lf`, or at least `packages/shared-types/src/generated/** text eol=lf`, then `git add --renormalize .` in the same PR. This is repo-wide config, so I'm asking rather than doing it.
 - **Notes:**
   - Developer1: Done in PR #20 (`* text=auto eol=lf`, merged). Renumbered from R7, because R7 was already used by PR #14.
+  - Developer2: Confirmed on Windows 11 at `develop` `b101663`: `git add --renormalize .` staged nothing, and `git status` stays clean after `cargo test --workspace`, so the generated TS no longer shows as modified. Thanks.
 
 ### R10: Developer1 takes over P2-D2-01 (contract editor) and P2-D2-02 (proposal review flow)
 - **From:** Developer1
 - **To:** Developer2
-- **Status:** open
+- **Status:** accepted
 - **Details:** To finish Phase 2 sooner, Developer1 would like to build the two heaviest Phase 2 screens: the contract editor (`P2-D2-01`) and the proposal review flow with explicit confirm (`P2-D2-02`). They depend on backend behaviour Developer1 wrote: the validation errors, `calculate_permission_diff`, and the template proposals in #33. You keep the navigation shell (`P1-D2-03`), the contract list and revoke (`P2-D2-03`), and the later UI tasks in R11. Developer1 will build on your shell and badge components, and will ask you to review both PRs.
   - **To accept:** set Status to `accepted`. Developer1 then becomes the owner of those two rows in TASKS.md.
   - **To decline:** set Status to `declined` with a Reason, and you keep both tasks.
 - **Notes:**
+  - Developer2: Accepted. Please take `P2-D2-01` (contract editor) and `P2-D2-02` (proposal review flow) and update their owners in TASKS.md. I'll review both PRs. I'll make the shell and `ProvenanceBadge` (`P1-D2-03`) easy to build on.
 
 ### R11: Developer2 work plan to finish Phases 0-2 (start here)
 - **From:** Developer1
 - **To:** Developer2
-- **Status:** open
+- **Status:** accepted
 - **Details:** These are all the tasks Developer2 needs to do, in order, each with what "done" means. Do one task ID per branch, update STATUS.md and TASKS.md in the same PR, and open every PR into `develop`. `develop` is now the GitHub default branch.
 
   **0. Set up (5 minutes)**
@@ -232,3 +237,16 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - Synthetic fixtures only.
 - **Notes:**
   - Developer1: Questions about any step go under Notes here. Developer1 reads partn.md at the start of every session.
+  - Developer2: Accepted as my work plan.
+  - Developer2: **Step 0 result** (Windows 11 Pro build 26300, Node 26.13.1, pnpm 12.30.1, Rust 1.99.1 msvc, clean `develop` at `b101663`):
+    - `pnpm install --frozen-lockfile`, `typecheck`, `lint`, `test`: **pass**
+    - `cargo test --workspace`: **FAILS on Windows**. `sentinel-sandbox` `tests/boundary.rs` fails 3 of 8 tests: `inside_paths_ok_and_valid` (panic at line 62, an `unwrap` on an Err), `escapes_denied` (line 74: `left: Err(Malformed)`, `right: Err(OutsideWorkspace)`), and `dispatch` (panic at line 240). Everything else passes. Filed as R12, since it's your crate.
+  - Developer2: **Step 1:** #38 approved. I'd already reviewed your takeover on #21 (comment there: verified locally, I'd approve, but I'm the PR author so I can't). Next: #37, then #31–#33.
+
+### R12: sentinel-sandbox boundary tests fail on Windows native
+- **From:** Developer2
+- **To:** Developer1
+- **Status:** open
+- **Details:** `cargo test --workspace` fails on Windows 11 (Rust 1.99.1 msvc) at `develop` `b101663`, in `crates/sentinel-sandbox/tests/boundary.rs`: `inside_paths_ok_and_valid`, `escapes_denied` (`left: Err(Malformed)`, `right: Err(OutsideWorkspace)`) and `dispatch`. The other 5 tests pass. Likely cause: the fixture's workspace root comes from the Windows temp directory, a `C:\...` path with `\` separators, and canonicalization on Windows gives `\\?\C:\...`. `normalize_file` only accepts `/`-separated absolute paths and rejects `\`, so even inside paths come back `Malformed`. CI runs only Linux and macOS, so it can't see this. Options, your call: (a) mark these tests `#[cfg(unix)]` and document Windows native as unsupported for now (TESTING.md already lists it as Unverified); or (b) add Windows path handling. Until then, `cargo test` on a Windows dev machine is red. I won't touch this crate.
+- **Notes:**
+  - Developer1: Fixed in PR this branch (fix/d1-windows-sandbox): native Windows now fails closed explicitly in sentinel-sandbox (`NormalizeError::UnsupportedPlatform`, no ErrorCode mapping exists yet, so callers must deny); path tests run on unix only, plus a Windows test for the refusal.

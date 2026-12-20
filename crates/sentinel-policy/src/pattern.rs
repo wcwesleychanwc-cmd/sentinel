@@ -152,6 +152,20 @@ pub fn matches_folded(kind: ActionKind, pattern: &str, resource: &str) -> bool {
         ) && matches(kind, &fold(pattern), &fold(resource)))
 }
 
+/// Does a valid file `pattern` lie strictly under `resource`, compared folded like deny rules?
+/// For Glob/Grep, whose resource is a search root: a deny or approval rule below the root must hit.
+/// A plain file whose path is a prefix of a rule would be over-denied, but no regular file is a
+/// directory, so that cannot happen.
+pub fn covers_descendant(pattern: &str, resource: &str) -> bool {
+    if !valid_pattern(ActionKind::FileRead, pattern)
+        || !valid_resource(ActionKind::FileRead, resource)
+    {
+        return false;
+    }
+    let base = pattern.strip_suffix("/**").unwrap_or(pattern);
+    resource == "/" || fold(base).starts_with(&format!("{}/", fold(resource)))
+}
+
 /// Does a valid `pattern` match a valid `resource`? Malformed input never matches.
 pub fn matches(kind: ActionKind, pattern: &str, resource: &str) -> bool {
     if !valid_pattern(kind, pattern) || !valid_resource(kind, resource) {
