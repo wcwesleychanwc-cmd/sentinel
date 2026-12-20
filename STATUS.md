@@ -31,6 +31,7 @@ CI: generated TS drift check; detect gates removed; actions pinned by SHA; devel
 - Developer 2 can clone, check out `develop` and push `feat/d2-` branches (`P0-D2-01`, done).
 - Shared wire types built against the INTERFACES.md v0.1.0 draft (`P1-D1-02`, in progress): `crates/sentinel-types` (serde) generates TypeScript into `packages/shared-types` with ts-rs, plus a hand-written `Transport` interface. 17 wire tests pass (round trips, fail-closed rejection of unknown values and fields, exact enum strings). Value rules such as `redacted` must be true, the 200-item audit page limit and conditionally required fields are not checked at the wire layer; they belong to the backend in P2.
 - `P4-D1-01` in progress on `feat/d1-workspace-boundary`: `sentinel-sandbox` path, network and shell normalization with symlink and traversal denial. Tests only. Nothing enforced: nothing calls it yet, and the check is TOCTOU-limited until `P4-D1-02`.
+- `fix/d1-sandbox-shell` (hardens the `P4-D1-01` shell normalizer): `normalize_shell` rejects chained, substituted, path-qualified and non-space/tab-whitespace commands and returns the first token unchanged, so an allow-`git` rule no longer matches `git status && curl x` or `/tmp/evil/git`. 9 crate tests pass. Nothing enforced: nothing calls it yet.
 
 ## Blockers
 
