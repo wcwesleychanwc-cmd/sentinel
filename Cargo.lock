@@ -1038,6 +1038,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "sentinel-sessions"
+version = "0.1.0"
+dependencies = [
+ "sentinel-types",
+]
+
+[[package]]
 name = "sentinel-types"
 version = "0.1.0"
 dependencies = [
