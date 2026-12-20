@@ -38,9 +38,16 @@ fn normalize(kind: ActionKind, raw: &str) -> Option<String> {
             ]) {
                 return None;
             }
-            let first = raw.split_whitespace().next()?;
-            let name = first.rsplit('/').next()?;
-            (!name.is_empty() && !name.contains('=')).then(|| name.to_owned())
+            // The program must be a bare name: a path or quoted token could name a file the agent
+            // just created. Only space and tab separate tokens, so no other whitespace is tolerated.
+            if raw
+                .chars()
+                .any(|c| c.is_whitespace() && c != ' ' && c != '\t')
+            {
+                return None;
+            }
+            let first = raw.split([' ', '\t']).next()?;
+            (!first.is_empty() && !first.contains(['/', '\'', '"', '='])).then(|| first.to_owned())
         }
         ActionKind::NetworkConnect => Some(raw.to_lowercase()),
         ActionKind::McpCall => Some(raw.to_owned()),
@@ -106,5 +113,33 @@ pub fn serve_one<S: Read + Write>(mut stream: S, authorize: impl Fn(&HookRequest
     if let Ok(mut out) = serde_json::to_vec(&resp) {
         out.push(b'\n');
         let _ = stream.write_all(&out).and_then(|()| stream.flush());
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shell_program_must_be_a_bare_name() {
+        for raw in [
+            "/ws/tmp/ls x",
+            "./ls",
+            "'/tmp/d/ls p'/evil x",
+            "\"ls\" x",
+            "ls\u{00a0}x",
+            " ls",
+            "A=1 ls",
+        ] {
+            assert_eq!(normalize(ActionKind::ShellExec, raw), None, "{raw:?}");
+        }
+        assert_eq!(
+            normalize(ActionKind::ShellExec, "ls -la").as_deref(),
+            Some("ls")
+        );
+        assert_eq!(
+            normalize(ActionKind::ShellExec, "git status").as_deref(),
+            Some("git")
+        );
     }
 }
