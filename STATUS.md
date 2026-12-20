@@ -30,8 +30,8 @@ Last updated: 2026-12-20. Update this file in every PR that changes project stat
 
 ## Interface changes
 
-- None merged.
-- [INTERFACES.md](INTERFACES.md) is at v0.1.0, a draft not yet approved by both developers.
+- [INTERFACES.md](INTERFACES.md) v0.2.0 is approved and merged (PR #7).
+- INTERFACES.md v0.3.0 (local AI required, optional cloud providers): interface v0.3.0 drafted in PR #14, awaiting Developer 2 approval (partn.md R7).
 
 ## Capability status
 
@@ -47,7 +47,8 @@ Last updated: 2026-12-20. Update this file in every PR that changes project stat
 | Controlled execution and isolation, Windows WSL2 | No | No |
 | Blast Radius | No | No |
 | Audit and evidence | No | No |
-| Local AI (Ollama) | No | No |
+| Local AI (Ollama), required feature | No | No |
+| Optional cloud providers (Anthropic, OpenAI, Gemini) | No | No |
 | Application UI | No | No |
 
 Platform enforcement status is tracked in the matrix in [TESTING.md](TESTING.md). Every cell is Unverified.

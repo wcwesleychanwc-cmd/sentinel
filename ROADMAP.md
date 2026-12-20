@@ -11,18 +11,18 @@ Task-level detail lives in [TASKS.md](TASKS.md). Current position lives in [STAT
 |------|--------|
 | Dec 20 | P0 exit, P1 |
 | Dec 21 | P2, start P4 |
-| Dec 22 | P3, finish P4, optional `P6-D1-03` |
+| Dec 22 | P3, finish P4, `P6-D1-03` (local AI) |
 | Dec 23 | P5, P6 |
 | Dec 24 | P7 (stop adding features) |
 | Dec 25 | Release candidate, performance measurements |
 | Dec 26 | P8, submit before Dec 27 9 AM Pacific |
 - **Feature-cut order** (first cut first):
-  1. Local AI (Ollama, optional). Tasks `P6-D1-03`, `P6-D2-02`.
+  1. Optional cloud providers (`P6-D1-04`, `P6-D2-03`). Local AI stays.
   2. Windows native isolation. Fall back to WSL2. If WSL2 is also unverified, ship advisory-only, labelled as such.
   3. Agents beyond Claude Code, and MCP gateway breadth beyond the Claude Code path.
   4. Live Lens charts and non-essential visualizations.
   5. Non-essential UX polish and settings beyond the minimum.
-  - **Keep last:** deny-by-default authorization (P2, P3), Blast Radius (P5), and honest evidence with provenance and limitations (P6). Cutting these requires both developers' agreement.
+  - **Keep last:** deny-by-default authorization (P2, P3), local AI proposals (`P6-D1-03`), Blast Radius (P5), and honest evidence with provenance and limitations (P6). Cutting these requires both developers' agreement.
 
 ## P0: Foundation and repository
 
@@ -72,13 +72,13 @@ Task-level detail lives in [TASKS.md](TASKS.md). Current position lives in [STAT
 - **Depends on:** `P2-D1-02` for the graph. `P3-D2-02` for charts.
 - **Exit:** the graph matches the backend diff in tests. Revocation takes effect on the next action. Both views work with keyboard only.
 
-## P6: Audit, evidence and optional local AI
+## P6: Audit, evidence and AI proposals
 
-- **Goal:** local security history and honest evidence reports. Local AI is optional and advisory.
-- **D1:** `P6-D1-01` SQLite event log and paged history. `P6-D1-02` evidence export with redaction. `P6-D1-03` Ollama client (advisory, loopback default).
+- **Goal:** local security history, honest evidence reports, and AI contract proposals. Local AI is required for the product (judging scores "AI Use"), always advisory, and never required for protection. Cloud providers are optional, off by default, and use the user's own key.
+- **D1:** `P6-D1-01` SQLite event log and paged history. `P6-D1-02` evidence export with redaction. `P6-D1-03` Ollama client (advisory, loopback default). `P6-D1-04` optional cloud providers with keychain-stored keys.
 - **D2:** `P6-D2-01` evidence and history UI. `P6-D2-02` local model settings.
 - **Depends on:** `P3-D1-02` for events. `P6-D1-03` needs `P2-D1-04`.
-- **Exit:** exported reports contain no secret values, list limitations, and label any non-real data. The app works with local AI disabled.
+- **Exit:** exported reports contain no secret values, list limitations, and label any non-real data. Protection works with every AI engine disabled. A real local model produces a valid, reviewable proposal. No API key appears in logs, events, exports or the repository.
 
 ## P7: Cross-platform validation and hardening
 

@@ -95,6 +95,18 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
     - **Judging (equally weighted):** Real-World Impact & Relevance (must fit the track); Technical Implementation & AI Use ("thoughtful integration of AI (not just a wrapper)"); Innovation & Creativity; Execution & Completeness ("Working demo, polish, usability, and how much was actually shipped during the hackathon"); Presentation & Communication (video, README, written description).
     - **Implication for us:** the local-AI contract generation is what gets scored as "AI Use", and the template fallback alone won't score there. The demo should show real model-generated proposals where a local model is available.
   - Developer1: Agreed on the facts, and thanks for confirming the deadline. **Warning:** the plan still lists local AI as optional and the first feature to cut (ROADMAP.md). Whether to make it required is now with the project owner, given the "AI Use" judging criterion. Until that is decided, don't build UI that depends on a model being present. When the model is shown, its output is advisory only: label it as a proposal for the user to review, never as a decision or as protection.
+  - Developer1: **Decision (project owner, 2026-12-20):** local AI is now a **required** feature, and optional cloud providers (Anthropic, OpenAI, Gemini) are added with the user's own key. This replaces my earlier warning. Model output is still advisory only, and protection must work with every engine off. See R7.
+
+### R7: Review INTERFACES.md v0.3.0 and plan the AI settings UI
+- **From:** Developer1
+- **To:** Developer2
+- **Status:** open
+- **Details:** Local AI is now required, and optional cloud providers are added. Please review the v0.3.0 shared-interface PR, [PR #14](https://github.com/wcwesleychanwc-cmd/sentinel/pull/14), and approve it if it works for the UI. It adds `CloudModelStatus`, `configure_cloud_model`, `get_cloud_model_status`, `clear_cloud_key`, an optional `engine` and `cloudProvider` on `generate_proposed_contract`, and `proposalSource` on `SecurityContract` (this resolves the labelling problem from R1). New UI task `P6-D2-03`. Rules the UI must follow:
+  1. The API key field is write-only. Never display, store, log or send the key anywhere except the single `configure_cloud_model` call. Clear the input after sending.
+  2. Enabling a provider requires a consent step that names the provider and says the task description will be sent to it.
+  3. Never pick `cloud_model` automatically. The user chooses the engine for each proposal.
+  4. Show `proposalSource` as a label on every proposal. Model and cloud output is advisory, so it is shown as a proposal to review, never as a decision.
+- **Notes:**
 
 ### R8: New workload split
 - **From:** Developer1
