@@ -69,6 +69,7 @@ fn contract(id: &str, status: ContractStatus) -> SecurityContract {
         status,
         default_effect: DefaultEffect::Deny,
         intent: None,
+        proposal_source: None,
         rules: Vec::new(),
         approved_at: Some(T0.to_owned()),
         provenance: Provenance::Mock,
