@@ -2,17 +2,12 @@
 #
 # interfaces-md is not gated by detection: INTERFACES.md must exist whenever this
 # workflow runs. schema-validate skips (green) while no JSON files exist yet.
-# Required status checks are NOT configured yet: path-filtered workflows report no
-# check for unrelated PRs, so they cannot simply be marked required.
+# PR checks run on every PR (no path filter) so they can be required on develop (P0-D1-05).
+# Jobs that have nothing to check are skipped, and a skipped required job counts as passing.
 name: ci-schemas
 
 on:
   pull_request:
-    paths:
-      - "packages/shared-types/**"
-      - "policies/schemas/**"
-      - "INTERFACES.md"
-      - ".github/workflows/ci-schemas.yml"
   push:
     branches: [main, develop]
     paths:

@@ -1,21 +1,13 @@
 # Rust CI for crates/, integrations/ and apps/desktop/src-tauri/.
 #
 # Every job skips (and reports green) while Cargo.toml does not exist; detect-rust
-# writes a notice when that happens. Required status checks are NOT configured yet:
-# a path-filtered workflow reports no check for unrelated PRs, so it cannot simply
-# be marked required. Revisit when branch protection is set up.
+# writes a notice when that happens.
+# PR checks run on every PR (no path filter) so they can be required on develop (P0-D1-05).
+# Jobs that have nothing to check are skipped, and a skipped required job counts as passing.
 name: ci-rust
 
 on:
   pull_request:
-    paths:
-      - "crates/**"
-      - "integrations/**"
-      - "apps/desktop/src-tauri/**"
-      - "Cargo.toml"
-      - "Cargo.lock"
-      - "rust-toolchain*"
-      - ".github/workflows/ci-rust.yml"
   push:
     branches: [main, develop]
     paths:

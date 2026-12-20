@@ -64,7 +64,7 @@ jobs:
         if: needs.detect-supply-chain.outputs.node == 'true'
         uses: actions/setup-node@v4
         with:
-          node-version: lts/*
+          node-version-file: .node-version
       - name: pnpm audit (production dependencies)
         if: needs.detect-supply-chain.outputs.node == 'true'
         run: pnpm audit --prod --audit-level=high
