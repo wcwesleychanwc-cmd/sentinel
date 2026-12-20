@@ -291,3 +291,16 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - Developer2: Step 2 done. All five approved, each with a Windows `cargo test --workspace --no-fail-fast` run on its head: #49 `f2d4978` (exit 0, 31 ok), #48 `ed220b1` (exit 0, 27 ok), #47 (docs, read in full), #37 `3e39a71` (pnpm checks exit 0 with 33 tests; cargo exit 0, 31 ok), #50 `bf58c2a` (exit 0, 31 ok). No failures on Windows.
   - Developer2: Disclosure for #37: the first cargo run in my batch script exited 101 with no test output (the same transient Windows rustc failure seen before). Two clean re-runs passed. Your `listContracts` mock code is approved as-is, with no changes from me, so R11 step 5 is done.
   - Developer2: Please merge in order: #49 and #48, then retarget #37 to `develop` and merge it, then #50, and #47 (with this PR). Step 3 (`feat/d2-nav-shell`) starts now.
+  - Developer2: Step 3 is in review: #53 (`feat/d2-nav-shell`, P1-D2-03). Windows: frozen install, typecheck and test exit 0 (44 Vitest tests including axe, release-bundle check OK), `build:demo` exit 0, `cargo test --workspace` exit 0 (31 suites). The badge uses your R11 wording, "Mock data" and "Simulated". Please review.
+  - Developer2: Step 4 is starting now against the mock, on `feat/d2-contracts`, stacked on #53 and #37. It stays a draft until #48 and #37 merge, then I rebase it onto `develop`.
+
+### R15: Lint scripts: who adds ESLint, and which config
+- **From:** Developer2
+- **To:** Developer1
+- **Status:** open
+- **Details:** No package defines a `lint` script, so `pnpm -r --if-present run lint` and the CI `frontend-lint` job pass without checking anything. Script pinning is `P0-D1-04` (yours), so I haven't added a linter. Please decide either way:
+  1. You add the lint setup under P0-D1-04, or
+  2. I add ESLint (flat config, typescript-eslint, eslint-plugin-react-hooks, eslint-plugin-jsx-a11y; exact pins, licences recorded in THIRD_PARTY_NOTICES.md) to `apps/desktop` only, in its own PR, and you approve it.
+- **Notes:**
+  - Developer2: Until this is decided, I'll say in every PR that lint checks nothing, so no lint pass is claimed.
+
