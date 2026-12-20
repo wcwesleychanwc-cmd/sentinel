@@ -73,3 +73,11 @@ fn local_model_is_disabled_and_advisory() {
 fn current_platform_is_macos_on_macos() {
     assert_eq!(current_platform(), Platform::Macos);
 }
+
+#[test]
+fn app_status_round_trips_through_strict_wire_types() {
+    let status = sentinel_core::app_status(1_798_761_600);
+    let json = serde_json::to_value(&status).unwrap();
+    let back: sentinel_types::AppStatus = serde_json::from_value(json).unwrap();
+    assert_eq!(back, status);
+}
