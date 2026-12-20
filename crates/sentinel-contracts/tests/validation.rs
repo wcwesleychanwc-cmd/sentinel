@@ -759,3 +759,24 @@ fn format_character_range_edges_are_exact() {
         );
     }
 }
+
+#[test]
+fn format_characters_match_policy_evaluator_list() {
+    // Contracts must reject at least every format character the evaluator rejects (PR #23).
+    for c in [
+        '\u{0600}',
+        '\u{0605}',
+        '\u{06DD}',
+        '\u{070F}',
+        '\u{08E2}',
+        '\u{110BD}',
+        '\u{110CD}',
+    ] {
+        let path = format!("/ws/a{c}b");
+        assert!(
+            validate_resource(ActionKind::FileRead, &path).is_err(),
+            "U+{:04X}",
+            c as u32
+        );
+    }
+}
