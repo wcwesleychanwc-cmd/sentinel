@@ -286,7 +286,7 @@ fn sec02_malformed_request_resource_per_kind() {
 fn sec02_malformed_enabled_rule_fails_whole_evaluation() {
     let rules = vec![
         rule("a", Effect::Allow, FILE_READ, "/ws/a"),
-        rule("bad", Effect::Deny, FILE_READ, "/ws/*.rs"),
+        rule("bad", Effect::Allow, FILE_READ, "/ws/*.rs"),
     ];
     assert_evaluator_error(&run(&req(FILE_READ, Some("/ws/a")), rules));
     // Malformed even though it could never match this request.
@@ -687,5 +687,73 @@ fn unicode_format_characters_rejected() {
             &req(FILE_READ, Some(&res)),
             vec![rule("a", Effect::Allow, FILE_READ, "/**")],
         ));
+    }
+}
+
+const DENY: Effect = Effect::Deny;
+
+#[test]
+fn deny_glob_blocks_nested_secret_files_despite_allow() {
+    let rules = || {
+        vec![
+            rule("a", Effect::Allow, FILE_READ, "/ws/**"),
+            rule("d1", DENY, FILE_READ, "/ws/**/.env"),
+            rule("d2", DENY, FILE_READ, "/ws/**/*.pem"),
+        ]
+    };
+    for (res, id) in [
+        ("/ws/.env", "d1"),
+        ("/ws/a/b/.env", "d1"),
+        ("/ws/k.pem", "d2"),
+        ("/ws/a/.pem", "d2"),
+    ] {
+        let v = run(&req(FILE_READ, Some(res)), rules());
+        assert_verdict(&v, DENY, ReasonCode::ExplicitDeny, &[id]);
+    }
+    for res in ["/ws/.envx", "/ws/a/k.pemx", "/ws/a/b"] {
+        let v = run(&req(FILE_READ, Some(res)), rules());
+        assert_verdict(&v, Effect::Allow, ReasonCode::ExplicitAllow, &["a"]);
+    }
+}
+
+#[test]
+fn deny_glob_star_never_crosses_slash_and_is_folded() {
+    let rules = vec![
+        rule("a", Effect::Allow, FILE_READ, "/ws/**"),
+        rule("d", DENY, FILE_READ, "/ws/*.pem"),
+    ];
+    let v = run(&req(FILE_READ, Some("/ws/a/k.pem")), rules.clone());
+    assert_verdict(&v, Effect::Allow, ReasonCode::ExplicitAllow, &["a"]);
+    let v = run(&req(FILE_READ, Some("/WS/K.PEM")), rules);
+    assert_verdict(&v, DENY, ReasonCode::ExplicitDeny, &["d"]);
+}
+
+#[test]
+fn approval_glob_requires_approval() {
+    let rules = vec![
+        rule("a", Effect::Allow, FILE_READ, "/ws/**"),
+        rule("r", Effect::RequireApproval, FILE_READ, "/ws/**/id_*"),
+    ];
+    let v = run(&req(FILE_READ, Some("/ws/x/id_rsa")), rules);
+    assert_verdict(
+        &v,
+        Effect::RequireApproval,
+        ReasonCode::ApprovalRequired,
+        &["r"],
+    );
+}
+
+#[test]
+fn allow_glob_is_malformed_and_fails_closed() {
+    for pattern in ["/ws/**/.env", "/ws/*.rs", "/ws/a*"] {
+        rejects_pattern(FILE_READ, pattern, "/ws/.env");
+    }
+}
+
+#[test]
+fn glob_pattern_limits_fail_closed() {
+    for pattern in ["/**/**/**/**/**", "/ws/a*b*c*d*e*f", "/ws/?", "/ws/[a]"] {
+        let rules = vec![rule("d", DENY, FILE_READ, pattern)];
+        assert_evaluator_error(&run(&req(FILE_READ, Some("/ws/a")), rules));
     }
 }

@@ -2,7 +2,7 @@
 //! `valid_pattern` or `valid_resource` is malformed, and the caller must fail closed. The limits
 //! mirror the contracts validator (`sentinel-contracts`), which this crate does not depend on.
 
-use sentinel_types::ActionKind;
+use sentinel_types::{ActionKind, Effect};
 use unicode_normalization::UnicodeNormalization;
 
 const MAX_RESOURCE_BYTES: usize = 4096;
@@ -10,6 +10,8 @@ const MAX_HOST_BYTES: usize = 253;
 const MAX_LABEL_BYTES: usize = 63;
 const MAX_NAME_BYTES: usize = 255;
 const MAX_MCP_PART_BYTES: usize = 128;
+const MAX_GLOBSTARS: usize = 4;
+const MAX_STARS_PER_SEGMENT: usize = 4;
 
 /// Unicode format (Cf) characters are invisible and can disguise names (bidi overrides, zero-width).
 fn is_format_char(c: char) -> bool {
@@ -104,13 +106,51 @@ pub fn valid_resource(kind: ActionKind, s: &str) -> bool {
     valid(kind, s, false)
 }
 
+/// Is `s` a well-formed rule pattern for a rule with `effect`? Only deny and require_approval file
+/// rules may use the glob forms (`**` segments and `*` inside a segment); everything else is `valid_pattern`.
+pub fn valid_rule_pattern(kind: ActionKind, effect: Effect, s: &str) -> bool {
+    if effect != Effect::Allow && is_file(kind) {
+        common_ok(s) && glob_path(s)
+    } else {
+        valid_pattern(kind, s)
+    }
+}
+
+fn is_file(kind: ActionKind) -> bool {
+    matches!(
+        kind,
+        ActionKind::FileRead | ActionKind::FileWrite | ActionKind::FileDelete
+    )
+}
+
+/// Checked for every kind. Control characters include NUL.
+fn common_ok(s: &str) -> bool {
+    s.len() <= MAX_RESOURCE_BYTES
+        && !s.chars().any(|c| c.is_control() || is_format_char(c))
+        && !s.starts_with(char::is_whitespace)
+        && !s.ends_with(char::is_whitespace)
+}
+
+/// Glob path: absolute, no empty, `.` or `..` segments, at most 4 whole `**` segments, at most 4 `*`
+/// per other segment, and none of `? [ ] { } \`.
+fn glob_path(s: &str) -> bool {
+    let Some(rest) = s.strip_prefix('/') else {
+        return false;
+    };
+    let segs: Vec<&str> = rest.split('/').collect();
+    segs.iter().filter(|g| **g == "**").count() <= MAX_GLOBSTARS
+        && segs.iter().all(|g| {
+            !g.is_empty()
+                && *g != "."
+                && *g != ".."
+                && (*g == "**"
+                    || (g.matches('*').count() <= MAX_STARS_PER_SEGMENT
+                        && !g.contains(['?', '[', ']', '{', '}', '\\'])))
+        })
+}
+
 fn valid(kind: ActionKind, s: &str, wildcard: bool) -> bool {
-    // Checked for every kind. Control characters include NUL.
-    if s.len() > MAX_RESOURCE_BYTES
-        || s.chars().any(|c| c.is_control() || is_format_char(c))
-        || s.starts_with(char::is_whitespace)
-        || s.ends_with(char::is_whitespace)
-    {
+    if !common_ok(s) {
         return false;
     }
     match kind {
@@ -142,22 +182,31 @@ fn fold(s: &str) -> String {
     s.nfc().collect::<String>().to_lowercase().nfc().collect()
 }
 
-/// `matches`, or for files a match after NFC and lowercase folding of both sides (case-insensitive
-/// filesystems). Only for deny and approval rules: it is never narrower than `matches`.
+/// Deny and approval matching: the glob forms are allowed, and for files a match also counts after
+/// NFC and lowercase folding of both sides (case-insensitive filesystems). Never narrower than `matches`.
 pub fn matches_folded(kind: ActionKind, pattern: &str, resource: &str) -> bool {
-    matches(kind, pattern, resource)
-        || (matches!(
-            kind,
-            ActionKind::FileRead | ActionKind::FileWrite | ActionKind::FileDelete
-        ) && matches(kind, &fold(pattern), &fold(resource)))
+    matches_with(kind, pattern, resource, true)
+        || (is_file(kind) && matches_with(kind, &fold(pattern), &fold(resource), true))
 }
 
-/// Does a valid `pattern` match a valid `resource`? Malformed input never matches.
+/// Allow matching: no glob forms. A valid `pattern` against a valid `resource`. Malformed input never matches.
 pub fn matches(kind: ActionKind, pattern: &str, resource: &str) -> bool {
-    if !valid_pattern(kind, pattern) || !valid_resource(kind, resource) {
+    matches_with(kind, pattern, resource, false)
+}
+
+fn matches_with(kind: ActionKind, pattern: &str, resource: &str, glob: bool) -> bool {
+    let pattern_ok = if glob && is_file(kind) {
+        common_ok(pattern) && glob_path(pattern)
+    } else {
+        valid_pattern(kind, pattern)
+    };
+    if !pattern_ok || !valid_resource(kind, resource) {
         return false;
     }
     match kind {
+        ActionKind::FileRead | ActionKind::FileWrite | ActionKind::FileDelete if glob => {
+            glob_match(&pattern[1..], &resource[1..])
+        }
         ActionKind::FileRead | ActionKind::FileWrite | ActionKind::FileDelete => {
             match pattern.strip_suffix("/**") {
                 Some("") => true,
@@ -187,5 +236,198 @@ pub fn matches(kind: ActionKind, pattern: &str, resource: &str) -> bool {
             None => pattern == resource,
         },
         ActionKind::ShellExec | ActionKind::SecretAccess => pattern == resource,
+    }
+}
+
+/// Segment glob over `/`-separated segments (leading `/` already removed). `**` matches zero or more
+/// whole segments. Rolling-row DP, so no backtracking blowup. The resource `/` has the one segment "".
+fn glob_match(pattern: &str, resource: &str) -> bool {
+    let ps: Vec<&str> = pattern.split('/').collect();
+    let rs: Vec<&str> = if resource.is_empty() {
+        Vec::new()
+    } else {
+        resource.split('/').collect()
+    };
+    // next[j]: ps[i + 1..] matches rs[j..].
+    let mut next = vec![false; rs.len() + 1];
+    next[rs.len()] = true;
+    for p in ps.iter().rev() {
+        let mut cur = vec![false; rs.len() + 1];
+        for j in (0..=rs.len()).rev() {
+            cur[j] = if *p == "**" {
+                next[j] || (j < rs.len() && cur[j + 1])
+            } else {
+                j < rs.len() && next[j + 1] && segment_match(p.as_bytes(), rs[j].as_bytes())
+            };
+        }
+        next = cur;
+    }
+    next[0]
+}
+
+/// `*` matches any run of bytes (also empty). Greedy two-pointer, O(pattern x text) worst case. Byte
+/// comparison is exact for UTF-8 because a literal run always starts on a character boundary.
+fn segment_match(p: &[u8], t: &[u8]) -> bool {
+    let (mut i, mut j) = (0, 0);
+    let (mut star, mut mark) = (None, 0);
+    while j < t.len() {
+        if i < p.len() && p[i] == b'*' {
+            star = Some(i);
+            mark = j;
+            i += 1;
+        } else if i < p.len() && p[i] == t[j] {
+            i += 1;
+            j += 1;
+        } else if let Some(s) = star {
+            i = s + 1;
+            mark += 1;
+            j = mark;
+        } else {
+            return false;
+        }
+    }
+    p[i..].iter().all(|&b| b == b'*')
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::time::Instant;
+
+    const FR: ActionKind = ActionKind::FileRead;
+
+    /// Shared with `sentinel-contracts` (tests/validation.rs). Both tables must stay identical.
+    /// (pattern, valid for deny and require_approval, valid for allow)
+    const FILE_PATTERN_TABLE: &[(&str, bool, bool)] = &[
+        ("/ws/a/b", true, true),
+        ("/ws/**", true, true),
+        ("/**", true, true),
+        ("/ws/**/.env", true, false),
+        ("/ws/**/*.pem", true, false),
+        ("/ws/**/**/x", true, false),
+        ("/**/a/**/b/**/c/**", true, false),
+        ("/ws/*", true, false),
+        ("/ws/a*b*c", true, false),
+        ("/ws/.*", true, false),
+        ("/ws/**x/*", true, false),
+        ("/ws/****", true, false),
+        ("/ws/a*b*c*d*e", true, false),
+        ("/**/**/**/**/**", false, false),
+        ("/ws/a*b*c*d*e*f", false, false),
+        ("/ws/?", false, false),
+        ("/ws/[a]", false, false),
+        ("/ws/{a,b}", false, false),
+        ("/ws/a\\b", false, false),
+        ("ws/**", false, false),
+        ("/ws/../**", false, false),
+        ("/ws/./**", false, false),
+        ("/ws//a", false, false),
+        ("/ws/", false, false),
+        ("//**", false, false),
+        ("/", false, false),
+        ("", false, false),
+        (" /ws/**", false, false),
+        ("/ws/**/a\u{200b}", false, false),
+        ("/ws/**/a\u{0}", false, false),
+    ];
+
+    #[test]
+    fn pattern_table_by_effect() {
+        for (p, deny_ok, allow_ok) in FILE_PATTERN_TABLE {
+            for effect in [Effect::Deny, Effect::RequireApproval] {
+                assert_eq!(
+                    valid_rule_pattern(FR, effect, p),
+                    *deny_ok,
+                    "{effect:?} {p:?}"
+                );
+            }
+            assert_eq!(
+                valid_rule_pattern(FR, Effect::Allow, p),
+                *allow_ok,
+                "allow {p:?}"
+            );
+            assert_eq!(valid_pattern(FR, p), *allow_ok, "valid_pattern {p:?}");
+        }
+    }
+
+    #[test]
+    fn globs_are_only_for_file_kinds() {
+        assert!(!valid_rule_pattern(
+            ActionKind::SecretAccess,
+            Effect::Deny,
+            "A*"
+        ));
+        assert!(!valid_rule_pattern(
+            ActionKind::ShellExec,
+            Effect::Deny,
+            "c*"
+        ));
+        assert!(!valid_rule_pattern(
+            ActionKind::McpCall,
+            Effect::Deny,
+            "s/t*"
+        ));
+    }
+
+    fn glob(p: &str, r: &str) -> bool {
+        matches_with(FR, p, r, true)
+    }
+
+    #[test]
+    fn globstar_matches_zero_or_more_segments() {
+        assert!(glob("/ws/**/.env", "/ws/.env"));
+        assert!(glob("/ws/**/.env", "/ws/a/b/.env"));
+        assert!(!glob("/ws/**/.env", "/ws/.envx"));
+        assert!(!glob("/ws/**/.env", "/ws/a/.env/b"));
+        assert!(!glob("/ws/**/.env", "/other/.env"));
+        assert!(glob("/ws/**", "/ws"));
+        assert!(glob("/ws/**", "/ws/a/b"));
+        assert!(!glob("/ws/**", "/wsx/a"));
+        assert!(glob("/**", "/"));
+        assert!(glob("/**", "/a/b"));
+        assert!(glob("/**/a/**/b/**", "/a/b"));
+        assert!(glob("/**/a/**/b/**", "/x/a/y/z/b/w"));
+        assert!(!glob("/**/a/**/b/**", "/b/a"));
+    }
+
+    #[test]
+    fn star_stays_inside_one_segment() {
+        assert!(glob("/ws/**/*.pem", "/ws/k.pem"));
+        assert!(glob("/ws/**/*.pem", "/ws/a/.pem"));
+        assert!(glob("/ws/**/*.pem", "/ws/a/b/k.pem"));
+        assert!(!glob("/ws/**/*.pem", "/ws/k.pemx"));
+        assert!(!glob("/ws/*.pem", "/ws/a/k.pem"));
+        assert!(!glob("/ws/*", "/ws/a/b"));
+        assert!(!glob("/ws/a*b", "/ws/a/b"));
+        assert!(glob("/ws/*", "/ws/a"));
+        assert!(glob("/ws/*", "/ws/.hidden"));
+        assert!(glob("/ws/a*b*c", "/ws/abc"));
+        assert!(glob("/ws/a*b*c", "/ws/aXXbYYc"));
+        assert!(!glob("/ws/a*b*c", "/ws/aXXcYYb"));
+        assert!(glob("/ws/*é*", "/ws/caféx"));
+    }
+
+    #[test]
+    fn deny_matching_is_folded() {
+        assert!(matches_folded(FR, "/ws/**/.ENV", "/ws/a/.env"));
+        assert!(matches_folded(FR, "/ws/**/*.pem", "/WS/A/K.PEM"));
+        assert!(matches_folded(FR, "/ws/**/.env", "/ws/a/.env"));
+        assert!(matches_folded(FR, "/ws/**/café", "/ws/CAFE\u{301}"));
+        assert!(!matches_folded(FR, "/ws/*", "/ws/a/b"));
+        // Allow matching has no glob forms.
+        assert!(!matches(FR, "/ws/**/.env", "/ws/.env"));
+    }
+
+    #[test]
+    fn pathological_glob_terminates() {
+        let path = format!("/a{}", "/x".repeat(200));
+        let t = Instant::now();
+        assert!(!glob("/a/**/**/**/**/x*x*x*x*y", &path));
+        let deep = format!("/a{}/xxxxxxxxxxxxxxxxxxxx", "/x".repeat(198));
+        assert!(!glob("/**/x*x*x*x*y/**/**/**", &deep));
+        assert!(t.elapsed().as_secs() < 1, "{:?}", t.elapsed());
+        let long = format!("/a/{}", "x".repeat(4000));
+        assert!(!glob("/a/*x*x*x*y", &long));
+        assert!(t.elapsed().as_secs() < 1, "{:?}", t.elapsed());
     }
 }

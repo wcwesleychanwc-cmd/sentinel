@@ -1,7 +1,9 @@
 //! Validation tests for sentinel-contracts: table-driven, exhaustive edge cases.
 //! All values are synthetic.
 
-use sentinel_contracts::{check_create_contract, validate_contract, validate_resource};
+use sentinel_contracts::{
+    check_create_contract, validate_contract, validate_resource, validate_rule_resource,
+};
 use sentinel_types::{
     ActionKind, CreateContractRequest, Effect, ErrorCode, ErrorEnvelope, PolicyRuleInput,
     ValidateContractRequest, ValidationError,
@@ -779,4 +781,78 @@ fn format_characters_match_policy_evaluator_list() {
             c as u32
         );
     }
+}
+
+/// Shared with `sentinel-contracts` (tests/validation.rs). Both tables must stay identical.
+/// (pattern, valid for deny and require_approval, valid for allow)
+const FILE_PATTERN_TABLE: &[(&str, bool, bool)] = &[
+    ("/ws/a/b", true, true),
+    ("/ws/**", true, true),
+    ("/**", true, true),
+    ("/ws/**/.env", true, false),
+    ("/ws/**/*.pem", true, false),
+    ("/ws/**/**/x", true, false),
+    ("/**/a/**/b/**/c/**", true, false),
+    ("/ws/*", true, false),
+    ("/ws/a*b*c", true, false),
+    ("/ws/.*", true, false),
+    ("/ws/**x/*", true, false),
+    ("/ws/****", true, false),
+    ("/ws/a*b*c*d*e", true, false),
+    ("/**/**/**/**/**", false, false),
+    ("/ws/a*b*c*d*e*f", false, false),
+    ("/ws/?", false, false),
+    ("/ws/[a]", false, false),
+    ("/ws/{a,b}", false, false),
+    ("/ws/a\\b", false, false),
+    ("ws/**", false, false),
+    ("/ws/../**", false, false),
+    ("/ws/./**", false, false),
+    ("/ws//a", false, false),
+    ("/ws/", false, false),
+    ("//**", false, false),
+    ("/", false, false),
+    ("", false, false),
+    (" /ws/**", false, false),
+    ("/ws/**/a\u{200b}", false, false),
+    ("/ws/**/a\u{0}", false, false),
+];
+
+#[test]
+fn file_pattern_table_by_effect() {
+    for (p, deny_ok, allow_ok) in FILE_PATTERN_TABLE {
+        for effect in [Effect::Deny, Effect::RequireApproval] {
+            let got = validate_rule_resource(ActionKind::FileWrite, effect, p).is_ok();
+            assert_eq!(got, *deny_ok, "{effect:?} {p:?}");
+        }
+        let got = validate_rule_resource(ActionKind::FileWrite, Effect::Allow, p).is_ok();
+        assert_eq!(got, *allow_ok, "allow {p:?}");
+        assert_eq!(
+            validate_resource(ActionKind::FileWrite, p).is_ok(),
+            *allow_ok
+        );
+    }
+}
+
+#[test]
+fn globs_are_only_for_file_kinds() {
+    for (kind, p) in [
+        (ActionKind::SecretAccess, "A*"),
+        (ActionKind::ShellExec, "c*"),
+        (ActionKind::McpCall, "s/t*"),
+    ] {
+        assert!(
+            validate_rule_resource(kind, Effect::Deny, p).is_err(),
+            "{p}"
+        );
+    }
+}
+
+#[test]
+fn validate_contract_applies_glob_syntax_by_effect() {
+    let mut deny = rule(ActionKind::FileRead, "/ws/**/.env");
+    deny.effect = Effect::Deny;
+    let allow = rule(ActionKind::FileRead, "/ws/**/.env");
+    let paths = error_paths(&contract(vec![deny, allow]));
+    assert_eq!(paths, ["rules[1].resource"]);
 }

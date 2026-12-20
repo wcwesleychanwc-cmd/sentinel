@@ -102,7 +102,7 @@ pub fn evaluate(
             .rules
             .iter()
             .filter(relevant)
-            .any(|r| !pattern::valid_pattern(kind, &r.resource))
+            .any(|r| !pattern::valid_rule_pattern(kind, r.effect, &r.resource))
     {
         return deny(ReasonCode::EvaluatorError, cid);
     }

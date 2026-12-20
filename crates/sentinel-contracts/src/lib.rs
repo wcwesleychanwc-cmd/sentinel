@@ -4,7 +4,7 @@
 //! descriptions: raw names, resources and intent text are never echoed.
 
 use sentinel_types::{
-    ActionKind, CreateContractRequest, ErrorCode, ErrorEnvelope, PolicyRuleInput,
+    ActionKind, CreateContractRequest, Effect, ErrorCode, ErrorEnvelope, PolicyRuleInput,
     ValidateContractRequest, ValidateContractResponse, ValidationError,
 };
 
@@ -18,6 +18,8 @@ const MAX_LABEL_BYTES: usize = 63;
 const MAX_PROGRAM_BYTES: usize = 255;
 const MAX_SECRET_BYTES: usize = 255;
 const MAX_MCP_PART_BYTES: usize = 128;
+const MAX_GLOBSTARS: usize = 4;
+const MAX_STARS_PER_SEGMENT: usize = 4;
 const FORBIDDEN_SEGMENT_CHARS: [char; 7] = ['*', '?', '[', ']', '{', '}', '\\'];
 
 /// Collects every contract error. `valid` is true exactly when `errors` is empty.
@@ -77,7 +79,7 @@ fn contract_errors(agent_id: &str, name: &str, rules: &[PolicyRuleInput]) -> Vec
         record(
             &mut errors,
             format!("rules[{i}].resource"),
-            validate_resource(rule.action_kind, &rule.resource),
+            validate_rule_resource(rule.action_kind, rule.effect, &rule.resource),
         );
         if let Some(description) = &rule.description {
             record(
@@ -148,8 +150,18 @@ fn check_description(description: &str) -> Result<(), &'static str> {
     }
 }
 
-/// Checks a resource pattern for one action kind. The message never contains the pattern itself.
+/// Checks a resource pattern for one action kind, with allow-rule syntax. The message never contains the pattern itself.
 pub fn validate_resource(kind: ActionKind, resource: &str) -> Result<(), &'static str> {
+    validate_rule_resource(kind, Effect::Allow, resource)
+}
+
+/// Like `validate_resource`, for a rule with `effect`. Only deny and require_approval file rules may
+/// use glob forms (`**` segments and `*` inside a segment). Must stay identical to `sentinel-policy`.
+pub fn validate_rule_resource(
+    kind: ActionKind,
+    effect: Effect,
+    resource: &str,
+) -> Result<(), &'static str> {
     if resource.is_empty() {
         return Err("must not be empty");
     }
@@ -167,7 +179,7 @@ pub fn validate_resource(kind: ActionKind, resource: &str) -> Result<(), &'stati
     }
     match kind {
         ActionKind::FileRead | ActionKind::FileWrite | ActionKind::FileDelete => {
-            check_file_path(resource)
+            check_file_path(resource, effect != Effect::Allow)
         }
         ActionKind::NetworkConnect => check_network_target(resource),
         ActionKind::ShellExec => check_program(resource),
@@ -177,7 +189,7 @@ pub fn validate_resource(kind: ActionKind, resource: &str) -> Result<(), &'stati
 }
 
 // shortcut: Windows-native paths unsupported; add when windows_native enforcement lands (P4)
-fn check_file_path(path: &str) -> Result<(), &'static str> {
+fn check_file_path(path: &str, glob: bool) -> Result<(), &'static str> {
     let Some(rest) = path.strip_prefix('/') else {
         return Err("must be an absolute path starting with '/'");
     };
@@ -185,6 +197,7 @@ fn check_file_path(path: &str) -> Result<(), &'static str> {
         return Err("must name a path below '/'");
     }
     let mut segments = rest.split('/').peekable();
+    let mut globstars = 0;
     while let Some(segment) = segments.next() {
         let is_last = segments.peek().is_none();
         if segment.is_empty() {
@@ -193,12 +206,24 @@ fn check_file_path(path: &str) -> Result<(), &'static str> {
         if segment == "." || segment == ".." {
             return Err("must not contain '.' or '..' segments");
         }
-        let wildcard_allowed = is_last && segment == "**";
-        if !wildcard_allowed && segment.contains(FORBIDDEN_SEGMENT_CHARS) {
-            return Err(
-                "segments must not contain '*', '?', '[', ']', '{', '}' or '\\' (only a final '**' is allowed)",
-            );
+        if segment == "**" && (glob || is_last) {
+            globstars += 1;
+            continue;
         }
+        if !glob {
+            if segment.contains(FORBIDDEN_SEGMENT_CHARS) {
+                return Err(
+                    "segments must not contain '*', '?', '[', ']', '{', '}' or '\\' (only a final '**' is allowed)",
+                );
+            }
+        } else if segment.contains(['?', '[', ']', '{', '}', '\\']) {
+            return Err("segments must not contain '?', '[', ']', '{', '}' or '\\'");
+        } else if segment.matches('*').count() > MAX_STARS_PER_SEGMENT {
+            return Err("a segment must contain at most 4 '*'");
+        }
+    }
+    if globstars > MAX_GLOBSTARS {
+        return Err("must contain at most 4 '**' segments");
     }
     Ok(())
 }
