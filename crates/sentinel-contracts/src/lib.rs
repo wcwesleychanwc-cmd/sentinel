@@ -65,12 +65,6 @@ pub fn check_create_contract(req: &CreateContractRequest) -> Result<(), ErrorEnv
     })
 }
 
-/// Checks a resource pattern for one action kind. Used by the policy compiler too.
-/// The message never contains the pattern itself.
-pub fn validate_resource(kind: ActionKind, pattern: &str) -> Result<(), String> {
-    check_resource(kind, pattern).map_err(str::to_owned)
-}
-
 fn contract_errors(agent_id: &str, name: &str, rules: &[PolicyRuleInput]) -> Vec<ValidationError> {
     let mut errors = Vec::new();
     record(&mut errors, "agentId", check_agent_id(agent_id));
@@ -82,7 +76,7 @@ fn contract_errors(agent_id: &str, name: &str, rules: &[PolicyRuleInput]) -> Vec
         record(
             &mut errors,
             format!("rules[{i}].resource"),
-            check_resource(rule.action_kind, &rule.resource),
+            validate_resource(rule.action_kind, &rule.resource),
         );
         if let Some(description) = &rule.description {
             record(
@@ -149,27 +143,28 @@ fn check_description(description: &str) -> Result<(), &'static str> {
     }
 }
 
-fn check_resource(kind: ActionKind, pattern: &str) -> Result<(), &'static str> {
-    if pattern.is_empty() {
+/// Checks a resource pattern for one action kind. The message never contains the pattern itself.
+pub fn validate_resource(kind: ActionKind, resource: &str) -> Result<(), &'static str> {
+    if resource.is_empty() {
         return Err("must not be empty");
     }
-    if pattern.len() > MAX_RESOURCE_BYTES {
+    if resource.len() > MAX_RESOURCE_BYTES {
         return Err("must be at most 4096 bytes");
     }
-    if pattern.chars().any(char::is_control) {
+    if resource.chars().any(char::is_control) {
         return Err("must not contain control characters");
     }
-    if pattern.starts_with(char::is_whitespace) || pattern.ends_with(char::is_whitespace) {
+    if resource.starts_with(char::is_whitespace) || resource.ends_with(char::is_whitespace) {
         return Err("must not have leading or trailing whitespace");
     }
     match kind {
         ActionKind::FileRead | ActionKind::FileWrite | ActionKind::FileDelete => {
-            check_file_path(pattern)
+            check_file_path(resource)
         }
-        ActionKind::NetworkConnect => check_network_target(pattern),
-        ActionKind::ShellExec => check_program(pattern),
-        ActionKind::McpCall => check_mcp_target(pattern),
-        ActionKind::SecretAccess => check_secret_name(pattern),
+        ActionKind::NetworkConnect => check_network_target(resource),
+        ActionKind::ShellExec => check_program(resource),
+        ActionKind::McpCall => check_mcp_target(resource),
+        ActionKind::SecretAccess => check_secret_name(resource),
     }
 }
 
@@ -295,4 +290,78 @@ fn is_token(value: &str, max_len: usize, extra: &[u8]) -> bool {
 
 fn is_dot_name(value: &str) -> bool {
     value == "." || value == ".."
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use sentinel_types::Effect;
+
+    #[test]
+    fn limit_messages_state_their_constants() {
+        let cases = [
+            (check_name(&"a".repeat(MAX_NAME_CHARS + 1)), MAX_NAME_CHARS),
+            (
+                check_description(&"a".repeat(MAX_DESCRIPTION_CHARS + 1)),
+                MAX_DESCRIPTION_CHARS,
+            ),
+            (check_host(&"a".repeat(MAX_HOST_BYTES + 1)), MAX_HOST_BYTES),
+            (
+                check_host(&format!("{}.com", "a".repeat(MAX_LABEL_BYTES + 1))),
+                MAX_LABEL_BYTES,
+            ),
+            (
+                validate_resource(
+                    ActionKind::FileRead,
+                    &format!("/{}", "a".repeat(MAX_RESOURCE_BYTES)),
+                ),
+                MAX_RESOURCE_BYTES,
+            ),
+            (
+                check_program(&"a".repeat(MAX_PROGRAM_BYTES + 1)),
+                MAX_PROGRAM_BYTES,
+            ),
+            (
+                check_secret_name(&"a".repeat(MAX_SECRET_BYTES + 1)),
+                MAX_SECRET_BYTES,
+            ),
+            (
+                check_mcp_target(&"a".repeat(MAX_MCP_PART_BYTES + 1)),
+                MAX_MCP_PART_BYTES,
+            ),
+        ];
+        for (result, limit) in cases {
+            let msg = result.expect_err("over-limit input must be rejected");
+            assert!(
+                msg.contains(&limit.to_string()),
+                "{msg:?} does not state {limit}"
+            );
+        }
+
+        let rule = PolicyRuleInput {
+            effect: Effect::Allow,
+            action_kind: ActionKind::FileRead,
+            resource: "/ws/a".to_owned(),
+            description: None,
+            enabled: true,
+        };
+        let rules = vec![rule; MAX_RULES + 1];
+        let errors = contract_errors("", "", &rules);
+        let rules_error = errors
+            .iter()
+            .find(|e| e.path == "rules")
+            .expect("rule count must be rejected");
+        assert!(rules_error.message.contains(&MAX_RULES.to_string()));
+
+        let req = CreateContractRequest {
+            agent_id: "agt_01J9Z3K8V0XQ7T5R2M4N6P8S0A".to_owned(),
+            name: "Synthetic contract".to_owned(),
+            rules: Vec::new(),
+            intent: Some("a".repeat(MAX_INTENT_CHARS + 1)),
+            user_confirmed: true,
+        };
+        let err = check_create_contract(&req).expect_err("over-limit intent must be rejected");
+        let json = serde_json::to_string(&err).expect("error must serialize");
+        assert!(json.contains(&format!("must be at most {MAX_INTENT_CHARS} characters")));
+    }
 }
