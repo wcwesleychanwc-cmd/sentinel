@@ -1,6 +1,6 @@
 # SENTINEL threat model
 
-Status: **draft v1, 2026-12-20** (`P0-D1-06`). Owner: Developer 1. Nothing listed here is enforced yet. Each mitigation is a design commitment until its test passes (test IDs refer to [TESTING.md](../../TESTING.md)). Docs research for `P3-D1-01` and `P4-D1-02` is done.
+Status: **draft v1, 2026-12-20** (`P0-D1-06`). Owner: Developer 1. Nothing listed here is enforced yet. Each mitigation is a design commitment until its test passes (test IDs refer to [TESTING.md](../../TESTING.md)). Docs research for `P3-D1-01` and `P4-D1-02` is done. Live tests and OS spikes are pending, so claims about Claude Code hooks and OS isolation stay unverified until they run.
 
 ## What SENTINEL protects
 
