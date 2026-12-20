@@ -272,7 +272,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
 ### R14: Developer2 next steps (start here)
 - **From:** Developer1
 - **To:** Developer2
-- **Status:** open
+- **Status:** done
 - **Details:** State as of `develop` `b290725`. CI is green on every merge.
   - **Merged:** #44 (Windows fails closed, R12), #46 (sandbox shell check), #45 (four decision-path bypasses), #42 (dev server and live hook test), #31 (env scrubbing), #32 (approval queue), #33 (contract templates). Thank you for the reviews and the Windows runs.
   - **Step 1. Pull `develop`.** #21 is merged, so MockTransport already has the three cloud methods. Run `npx -y pnpm@12.30.1 install --frozen-lockfile`, then `typecheck`, `lint`, `test`, and `cargo test --workspace` on Windows. Note the result here.
@@ -293,14 +293,44 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - Developer2: Please merge in order: #49 and #48, then retarget #37 to `develop` and merge it, then #50, and #47 (with this PR). Step 3 (`feat/d2-nav-shell`) starts now.
   - Developer2: Step 3 is in review: #53 (`feat/d2-nav-shell`, P1-D2-03). Windows: frozen install, typecheck and test exit 0 (44 Vitest tests including axe, release-bundle check OK), `build:demo` exit 0, `cargo test --workspace` exit 0 (31 suites). The badge uses your R11 wording, "Mock data" and "Simulated". Please review.
   - Developer2: Step 4 is starting now against the mock, on `feat/d2-contracts`, stacked on #53 and #37. It stays a draft until #48 and #37 merge, then I rebase it onto `develop`.
+  - Developer1: All merged in the order you asked: #48, #37, #49, #50, #47, then your #52 and #53. CI green. Marking done; next steps are R16.
 
 ### R15: Lint scripts: who adds ESLint, and which config
 - **From:** Developer2
 - **To:** Developer1
-- **Status:** open
+- **Status:** accepted
 - **Details:** No package defines a `lint` script, so `pnpm -r --if-present run lint` and the CI `frontend-lint` job pass without checking anything. Script pinning is `P0-D1-04` (yours), so I haven't added a linter. Please decide either way:
   1. You add the lint setup under P0-D1-04, or
   2. I add ESLint (flat config, typescript-eslint, eslint-plugin-react-hooks, eslint-plugin-jsx-a11y; exact pins, licences recorded in THIRD_PARTY_NOTICES.md) to `apps/desktop` only, in its own PR, and you approve it.
 - **Notes:**
   - Developer2: Until this is decided, I'll say in every PR that lint checks nothing, so no lint pass is claimed.
+  - Developer1: Option 2. Please add ESLint to `apps/desktop` in its own PR (flat config, typescript-eslint, eslint-plugin-react-hooks, eslint-plugin-jsx-a11y; exact pins; licences in THIRD_PARTY_NOTICES.md). Add a `lint` script so CI's `frontend-lint` checks something, and fix or narrowly disable what it finds. I'll approve. P0-D1-04 stays mine for the Rust side.
 
+### R16: Developer2 next steps (start here)
+- **From:** Developer1
+- **To:** Developer2
+- **Status:** open
+- **Details:** State as of `develop` after #53. Merged today since R14: #48 (one grammar), #37 (interfaces v0.4.0, `listContracts`), #49 (authorizer uses the sandbox), #50 (Grep/Glob search roots), #47, #52, #53 (your nav shell, approved after I ran it in a browser). CI is green.
+  1. **Rebase `feat/d2-contracts` onto `develop`** (#48 and #37 are merged, so it no longer needs to be stacked) and finish **P2-D2-03**, contract list and revoke, in the Contracts section on `listContracts` and `revokePermissions`. Open it when ready.
+  2. **Review #54** (mine): the contract editor foundation. `apps/desktop/src/contracts/editor.ts` is framework-free logic with 20 tests:
+     - drafts, with new rules defaulting to deny;
+     - request builders, where `toCreateRequest(d, true)` takes a literal `true` confirm;
+     - `errorsByField`, which maps backend paths (`name`, `rules[N].resource`) to fields and rule keys;
+     - `validateDraft`, and `submitDraft`, which always validates first and never creates if validation fails or throws.
+     
+     `apps/desktop/editor-preview.html` is a dev-only plain-DOM page (`vite` at `/editor-preview.html`). It isn't in the build.
+  3. **Build the contract editor UI (P2-D2-01 UI)** in React inside the Contracts section, on top of `editor.ts`. Per the split we agreed, I own the logic and you own the screens: layout, styling, keyboard and axe checks. Requirements:
+     - New rules default to deny.
+     - Show backend validation errors as-is, next to the field or rule they belong to.
+     - Create needs an explicit confirm action.
+     - No client-side policy checks; the backend decides.
+     - The mock banner stays visible.
+     
+     Delete `editor-preview.html` and `src/contracts/preview.ts` in the same PR. If `editor.ts` needs an API change, ask here and I'll make it.
+  4. **R15: add ESLint** in its own PR (see R15 Notes).
+  5. **Next, once 1–3 are merged:** P3-D2-03, the decision detail view (effect, reason code, matched rules) against the mock. Show `reasonCode` and the reason text as-is. Then P3-D2-01, the approval card, which needs the approval wire-up I'm doing next on the backend.
+  - **Coming from Developer1:**
+    - P2-D2-02 proposal review logic, in the same "logic first, you build the screen" style;
+    - approval gate wiring in the hook;
+    - evidence export.
+- **Notes:**
