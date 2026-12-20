@@ -73,13 +73,22 @@ fn rule(
     }
 }
 
+// shortcut: only the root .env is denied. Globbed secret forms (.env.*, **/.env, *.pem, *.key, id_rsa*, id_ed25519*) are not valid resource syntax, so nested secrets stay readable, upgrade when the pattern syntax allows them.
 fn read_only_rules(ws: &str) -> Vec<PolicyRuleInput> {
-    vec![rule(
-        Effect::Allow,
-        ActionKind::FileRead,
-        format!("{ws}/**"),
-        "Read files in the workspace",
-    )]
+    vec![
+        rule(
+            Effect::Allow,
+            ActionKind::FileRead,
+            format!("{ws}/**"),
+            "Read files in the workspace",
+        ),
+        rule(
+            Effect::Deny,
+            ActionKind::FileRead,
+            format!("{ws}/.env"),
+            "Never read the workspace .env file",
+        ),
+    ]
 }
 
 fn edit_workspace_rules(ws: &str) -> Vec<PolicyRuleInput> {
@@ -90,6 +99,12 @@ fn edit_workspace_rules(ws: &str) -> Vec<PolicyRuleInput> {
             ActionKind::FileWrite,
             format!("{ws}/**"),
             "Create and edit files in the workspace",
+        ),
+        rule(
+            Effect::Deny,
+            ActionKind::FileWrite,
+            format!("{ws}/.env"),
+            "Never write the workspace .env file",
         ),
         rule(
             Effect::Allow,
@@ -117,8 +132,18 @@ fn run_tests_rules(ws: &str) -> Vec<PolicyRuleInput> {
     let mut rules = edit_workspace_rules(ws);
     rules.extend([
         rule(Effect::Allow, ActionKind::ShellExec, "cargo", "Run cargo"),
-        rule(Effect::Allow, ActionKind::ShellExec, "npm", "Run npm"),
-        rule(Effect::Allow, ActionKind::ShellExec, "pnpm", "Run pnpm"),
+        rule(
+            Effect::RequireApproval,
+            ActionKind::ShellExec,
+            "npm",
+            "Run npm after approval",
+        ),
+        rule(
+            Effect::RequireApproval,
+            ActionKind::ShellExec,
+            "pnpm",
+            "Run pnpm after approval",
+        ),
         rule(
             Effect::RequireApproval,
             ActionKind::ShellExec,

@@ -1,6 +1,6 @@
 //! Template proposal tests for sentinel-contracts (P2-D1-04). All values are synthetic.
 
-use sentinel_contracts::{TEMPLATES, propose_from_template, validate_contract};
+use sentinel_contracts::{TEMPLATES, propose_from_template, validate_contract, validate_resource};
 use sentinel_types::{
     ActionKind, ContractStatus, DefaultEffect, Effect, ErrorCode, ErrorEnvelope,
     GenerateProposedContractRequest, PolicyRuleInput, Provenance, SecurityContract,
@@ -115,11 +115,18 @@ fn selection_follows_the_keyword_table() {
 #[test]
 fn fallback_is_read_only_least_privilege() {
     let contract = propose("summarize the design notes");
-    assert_eq!(contract.rules.len(), 1);
-    let rule = &contract.rules[0];
-    assert_eq!(rule.effect, Effect::Allow);
-    assert_eq!(rule.action_kind, ActionKind::FileRead);
-    assert_eq!(rule.resource, "/synthetic/ws/**");
+    let rules: Vec<(Effect, ActionKind, &str)> = contract
+        .rules
+        .iter()
+        .map(|r| (r.effect, r.action_kind, r.resource.as_str()))
+        .collect();
+    assert_eq!(
+        rules,
+        [
+            (Effect::Allow, ActionKind::FileRead, "/synthetic/ws/**"),
+            (Effect::Deny, ActionKind::FileRead, "/synthetic/ws/.env"),
+        ]
+    );
 }
 
 #[test]
@@ -242,4 +249,73 @@ fn edit_template_keeps_git_metadata_denied() {
         ActionKind::FileDelete,
         "/synthetic/ws/.git/**"
     ));
+}
+
+#[test]
+fn every_template_denies_root_env_for_reads_and_for_writes_where_allowed() {
+    for (intent, _) in SELECTION {
+        let contract = propose(intent);
+        let denied = |kind: ActionKind| {
+            contract.rules.iter().any(|r| {
+                r.effect == Effect::Deny
+                    && r.action_kind == kind
+                    && r.resource == "/synthetic/ws/.env"
+            })
+        };
+        assert!(
+            denied(ActionKind::FileRead),
+            "{}: .env readable",
+            contract.name
+        );
+        let allows_write = contract
+            .rules
+            .iter()
+            .any(|r| r.effect == Effect::Allow && r.action_kind == ActionKind::FileWrite);
+        if allows_write {
+            assert!(
+                denied(ActionKind::FileWrite),
+                "{}: .env writable",
+                contract.name
+            );
+        }
+    }
+}
+
+#[test]
+fn dropped_secret_globs_are_not_valid_resource_syntax() {
+    // Why the templates deny only the root .env: these forms fail validate_resource.
+    for pattern in [
+        "/synthetic/ws/.env.*",
+        "/synthetic/ws/**/.env",
+        "/synthetic/ws/**/.env.*",
+        "/synthetic/ws/**/*.pem",
+        "/synthetic/ws/**/*.key",
+        "/synthetic/ws/**/id_rsa*",
+        "/synthetic/ws/**/id_ed25519*",
+    ] {
+        assert!(
+            validate_resource(ActionKind::FileRead, pattern).is_err(),
+            "{pattern} was accepted"
+        );
+    }
+}
+
+#[test]
+fn run_tests_shell_scope_allows_only_cargo() {
+    let contract = propose("run the tests");
+    let shell: Vec<(Effect, &str)> = contract
+        .rules
+        .iter()
+        .filter(|r| r.action_kind == ActionKind::ShellExec)
+        .map(|r| (r.effect, r.resource.as_str()))
+        .collect();
+    assert_eq!(
+        shell,
+        [
+            (Effect::Allow, "cargo"),
+            (Effect::RequireApproval, "npm"),
+            (Effect::RequireApproval, "pnpm"),
+            (Effect::RequireApproval, "git"),
+        ]
+    );
 }
