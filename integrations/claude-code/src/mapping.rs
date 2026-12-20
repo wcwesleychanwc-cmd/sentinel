@@ -45,10 +45,12 @@ pub fn url_host_port(url: &str) -> Option<String> {
     (!host.is_empty()).then(|| format!("{}:{port}", host.to_ascii_lowercase()))
 }
 
-/// `mcp__<server>__<tool>`: split at the first `__` after the prefix, so the tool may contain `__`.
+/// `mcp__<server>__<tool>`: split at the first `__` after the prefix; names where that split is ambiguous deny.
 pub fn mcp_resource(tool_name: &str) -> Option<String> {
     let (server, tool) = tool_name.strip_prefix("mcp__")?.split_once("__")?;
-    (!server.is_empty() && !tool.is_empty()).then(|| format!("{server}/{tool}"))
+    // `files___x` and `files__evil__x` are ambiguous: server `files_` or `files`. Deny both.
+    let ambiguous = server.ends_with('_') || tool.starts_with('_') || tool.contains("__");
+    (!server.is_empty() && !tool.is_empty() && !ambiguous).then(|| format!("{server}/{tool}"))
 }
 
 pub fn map_tool(tool_name: &str, input: &Value, cwd: &str) -> Mapped {
@@ -60,6 +62,13 @@ pub fn map_tool(tool_name: &str, input: &Value, cwd: &str) -> Mapped {
         "Read" => action(ActionKind::FileRead, str_field(input, "file_path")),
         "Write" | "Edit" => action(ActionKind::FileWrite, str_field(input, "file_path")),
         "NotebookEdit" => action(ActionKind::FileWrite, str_field(input, "notebook_path")),
+        // An absolute or `..` glob pattern escapes the search root, which is all that is checked.
+        "Glob"
+            if str_field(input, "pattern")
+                .is_some_and(|p| p.starts_with('/') || p.split('/').any(|s| s == "..")) =>
+        {
+            Mapped::Deny("glob pattern escapes the search root")
+        }
         "Glob" | "Grep" => match input.get("path") {
             None | Some(Value::Null) => action(ActionKind::FileRead, Some(cwd)),
             Some(Value::String(p)) if !p.is_empty() => action(ActionKind::FileRead, Some(p)),
@@ -169,16 +178,40 @@ mod tests {
     }
 
     #[test]
+    fn glob_pattern_cannot_escape_root() {
+        for p in ["../../etc/*", "/etc/*", "a/../b", ".."] {
+            let v = m("Glob", json!({"pattern":p,"path":"/ws"}));
+            assert!(matches!(v, Mapped::Deny(_)), "{p}");
+        }
+        assert_eq!(
+            m("Glob", json!({"pattern":"src/**/*.rs","path":"/ws"})),
+            act(ActionKind::FileRead, "/ws")
+        );
+        assert_eq!(
+            m("Grep", json!({"pattern":"/etc/x","path":"/ws"})),
+            act(ActionKind::FileRead, "/ws")
+        );
+    }
+
+    #[test]
     fn mcp_names() {
         assert_eq!(
             m("mcp__files__read_file", json!({})),
             act(ActionKind::McpCall, "files/read_file")
         );
         assert_eq!(
-            m("mcp__files__a__b", json!({})),
-            act(ActionKind::McpCall, "files/a__b")
+            m("mcp__files__read", json!({})),
+            act(ActionKind::McpCall, "files/read")
         );
-        for t in ["mcp__", "mcp__files", "mcp____x", "mcp__files__"] {
+        for t in [
+            "mcp__",
+            "mcp__files",
+            "mcp____x",
+            "mcp__files__",
+            "mcp__files___x",
+            "mcp__files__evil__x",
+            "mcp__files__a__b",
+        ] {
             assert!(matches!(m(t, json!({})), Mapped::Deny(_)), "{t}");
         }
     }

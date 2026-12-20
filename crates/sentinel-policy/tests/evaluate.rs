@@ -591,6 +591,43 @@ fn m1_case_difference_denied_on_files() {
 }
 
 #[test]
+fn non_ascii_file_path_denied_not_allowed_by_long_s() {
+    let v = run(
+        &req(FILE_READ, Some("/Users/u/.\u{17f}sh/id_rsa")),
+        deny_ssh_rules(Effect::Deny),
+    );
+    assert_evaluator_error(&v);
+    let v = run(
+        &req(FILE_READ, Some("/Users/u/ok/file")),
+        deny_ssh_rules(Effect::Deny),
+    );
+    assert_eq!(v.effect, Effect::Allow);
+}
+
+#[test]
+fn search_root_hits_deny_and_approval_rules_below_it() {
+    for (effect, code) in [
+        (Effect::Deny, ReasonCode::ExplicitDeny),
+        (Effect::RequireApproval, ReasonCode::ApprovalRequired),
+    ] {
+        for root in ["/ws", "/"] {
+            let rules = vec![
+                rule("a", Effect::Allow, FILE_READ, "/**"),
+                rule("d", effect, FILE_READ, "/ws/secrets/**"),
+            ];
+            let v = run(&req(FILE_READ, Some(root)), rules);
+            assert_verdict(&v, effect, code, &["d"]);
+        }
+    }
+    let rules = vec![
+        rule("a", Effect::Allow, FILE_READ, "/ws/**"),
+        rule("d", Effect::Deny, FILE_READ, "/ws/secrets/**"),
+    ];
+    let v = run(&req(FILE_READ, Some("/ws/src")), rules);
+    assert_verdict(&v, Effect::Allow, ReasonCode::ExplicitAllow, &["a"]);
+}
+
+#[test]
 fn m1_nfd_vs_nfc_denied_on_files() {
     let nfd = "/ws/cafe\u{301}/x";
     let rules = vec![
@@ -598,7 +635,8 @@ fn m1_nfd_vs_nfc_denied_on_files() {
         rule("d", Effect::Deny, FILE_READ, "/ws/caf\u{e9}/**"),
     ];
     let v = run(&req(FILE_READ, Some(nfd)), rules);
-    assert_verdict(&v, Effect::Deny, ReasonCode::ExplicitDeny, &["d"]);
+    // Non-ASCII file paths are denied outright until the P4-D1-01 normalizer.
+    assert_evaluator_error(&v);
 }
 
 #[test]

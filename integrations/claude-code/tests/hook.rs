@@ -381,13 +381,17 @@ fn e2e_bad_token_denied() {
 #[test]
 fn e2e_shell_and_network() {
     assert_eq!(
+        e2e("/tmp/ws", "Bash", r#"{"command":"git status"}"#, TOKEN),
+        0
+    );
+    assert_eq!(
         e2e(
             "/tmp/ws",
             "Bash",
             r#"{"command":"/usr/bin/git status"}"#,
             TOKEN
         ),
-        0
+        2
     );
     assert_eq!(
         e2e(
