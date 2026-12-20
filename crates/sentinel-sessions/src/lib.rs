@@ -7,6 +7,10 @@ use sentinel_types::{
     ContractStatus, ErrorCode, ErrorEnvelope, ProtectedSession, SecurityContract, SessionState,
 };
 
+mod approvals;
+
+pub use approvals::{ApprovalError, ApprovalQueue};
+
 /// The allowed transitions, exactly as INTERFACES.md lists them. Anything else is rejected.
 /// Both matches are exhaustive, so adding a state breaks the build until its rules are written.
 fn allowed(from: SessionState, to: SessionState) -> bool {

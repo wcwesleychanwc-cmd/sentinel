@@ -172,6 +172,7 @@ dependencies = [
 name = "sentinel-ipc"
 version = "0.1.0"
 dependencies = [
+ "sentinel-contracts",
  "sentinel-policy",
  "sentinel-types",
  "serde",
