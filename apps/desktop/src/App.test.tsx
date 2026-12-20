@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import type { AppStatus } from "@sentinel/shared-types";
-import { afterEach, describe, expect, it } from "vitest";
+import type { AppStatus, SecurityContract, Transport } from "@sentinel/shared-types";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import appStatusFixtures from "../../../tests/fixtures/AppStatus.json";
 import { App, SECTIONS } from "./App";
 import { expectNoAxeViolations } from "./test/axe";
@@ -9,13 +9,16 @@ import { expectNoAxeViolations } from "./test/axe";
 afterEach(cleanup);
 
 const mockStatus = (appStatusFixtures as AppStatus[])[0];
-const loadMock = async (): Promise<AppStatus> => mockStatus;
-const loadReal = async (): Promise<AppStatus> => ({ ...mockStatus, provenance: "real" });
-const loadFails = async (): Promise<AppStatus> => Promise.reject({ code: "transport_unavailable", message: "down" });
+// Only getAppStatus is needed for the shell; the Contracts test below adds listContracts.
+const transportWith = (getAppStatus: () => Promise<AppStatus>, extra: Partial<Transport> = {}): Transport =>
+  ({ getAppStatus, ...extra }) as unknown as Transport;
+const mockTransport = transportWith(async () => mockStatus);
+const realTransport = transportWith(async () => ({ ...mockStatus, provenance: "real" }));
+const failingTransport = transportWith(() => Promise.reject({ code: "transport_unavailable", message: "down" }));
 
 describe("App shell", () => {
   it("puts the skip link first and points it at #main", async () => {
-    render(<App loadStatus={loadMock} />);
+    render(<App transport={mockTransport} />);
     await screen.findByRole("img", { name: "Data provenance: mock" });
 
     const skip = screen.getByRole("link", { name: "Skip to main content" });
@@ -28,7 +31,7 @@ describe("App shell", () => {
   });
 
   it("has header, navigation and main landmarks", async () => {
-    render(<App loadStatus={loadMock} />);
+    render(<App transport={mockTransport} />);
     await screen.findByRole("img", { name: "Data provenance: mock" });
     expect(screen.getByRole("banner")).toBeTruthy();
     expect(screen.getByRole("navigation", { name: "Sections" })).toBeTruthy();
@@ -36,7 +39,7 @@ describe("App shell", () => {
   });
 
   it("lists all seven sections in order", async () => {
-    render(<App loadStatus={loadMock} />);
+    render(<App transport={mockTransport} />);
     await screen.findByRole("img", { name: "Data provenance: mock" });
     const nav = screen.getByRole("navigation", { name: "Sections" });
     expect(within(nav).getAllByRole("button").map((b) => b.textContent)).toEqual([
@@ -52,7 +55,7 @@ describe("App shell", () => {
   });
 
   it("switches section on activation, marks it current and moves focus to its heading", async () => {
-    render(<App loadStatus={loadMock} />);
+    render(<App transport={mockTransport} />);
     await screen.findByRole("img", { name: "Data provenance: mock" });
 
     const approvals = screen.getByRole("button", { name: "Approvals" });
@@ -66,27 +69,36 @@ describe("App shell", () => {
   });
 
   it("shows the mock banner and the demo title for mock provenance", async () => {
-    render(<App loadStatus={loadMock} />);
+    render(<App transport={mockTransport} />);
     await screen.findByRole("img", { name: "Data provenance: mock" });
     expect(screen.getByRole("status").textContent).toBe("Demo mode: mock data. This is not real protection.");
     expect(document.title).toBe("SENTINEL (DEMO: mock data)");
   });
 
   it("shows real data with a neutral badge", async () => {
-    render(<App loadStatus={loadReal} />);
+    render(<App transport={realTransport} />);
     await screen.findByRole("img", { name: "Data provenance: real" });
     expect(screen.getByText("Real data").className).toBe("badge badge-real");
   });
 
   it("shows the error code in an alert when the backend is unavailable", async () => {
-    render(<App loadStatus={loadFails} />);
+    render(<App transport={failingTransport} />);
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toBe("Error: transport_unavailable");
   });
 
   it("passes an axe check on the shell", async () => {
-    const { container } = render(<App loadStatus={loadMock} />);
+    const { container } = render(<App transport={mockTransport} />);
     await screen.findByRole("img", { name: "Data provenance: mock" });
     await expectNoAxeViolations(container);
+  });
+
+  it("gives the injected transport to the Contracts section", async () => {
+    const listContracts = vi.fn(async () => [] as SecurityContract[]);
+    render(<App transport={transportWith(async () => mockStatus, { listContracts })} />);
+    await screen.findByRole("img", { name: "Data provenance: mock" });
+    fireEvent.click(screen.getByRole("button", { name: "Contracts" }));
+    expect(await screen.findByText("No contracts yet.")).toBeTruthy();
+    expect(listContracts).toHaveBeenCalledWith({});
   });
 });
