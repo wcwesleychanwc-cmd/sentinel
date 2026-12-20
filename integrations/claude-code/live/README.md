@@ -12,10 +12,11 @@ The server is `crates/sentinel-ipc/examples/dev_server.rs`. It is an example, so
    sed 's|/WORKSPACE|/absolute/path/to/workspace|g' integrations/claude-code/live/contract.example.json > /tmp/sentinel-dev-contract.json
    ```
 
-2. Start the server from the repository root:
+2. Start the server from inside the workspace. It uses its working directory as the workspace, and the sandbox denies any path outside it, including through symlinks:
 
    ```sh
-   cargo run -p sentinel-ipc --example dev_server -- \
+   cd /absolute/path/to/workspace
+   cargo run --manifest-path /path/to/sentinel/Cargo.toml -p sentinel-ipc --example dev_server -- \
      --contract /tmp/sentinel-dev-contract.json \
      --socket /tmp/sentinel-dev.sock
    ```

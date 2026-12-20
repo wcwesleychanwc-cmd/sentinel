@@ -13,3 +13,4 @@ serde_json.workspace = true
 
 [dev-dependencies]
 sentinel-policy = { path = "../../crates/sentinel-policy" }
+sentinel-sandbox = { path = "../../crates/sentinel-sandbox" }

@@ -89,7 +89,10 @@ mod imp {
         fs::set_permissions(&socket, fs::Permissions::from_mode(0o600))
             .map_err(|e| format!("cannot set socket mode: {e}"))?;
 
-        let authorizer = Authorizer::new(session, contract, token);
+        // The workspace is the directory the server was started in, the same as `workspace_root`.
+        let workspace = sentinel_sandbox::Workspace::new(Path::new(&session.workspace_root))
+            .map_err(|e| format!("cannot open workspace: {e:?}"))?;
+        let authorizer = Authorizer::new(session, contract, token, workspace);
         eprintln!(
             "dev_server: listening on {} (token file {}); simulated, not protection",
             socket.display(),
