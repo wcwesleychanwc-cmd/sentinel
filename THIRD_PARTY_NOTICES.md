@@ -7,6 +7,26 @@ No dependencies have been added yet.
 | Name | Version | Licence | Source | Added in PR |
 |------|---------|---------|--------|-------------|
 
+## Verified candidates (`P0-D1-03`, not yet added)
+
+Checked on 2026-12-20 with a throwaway spike outside the repository: rustc and cargo 1.99.1, Node 26.13.1, npm 11.20.0, macOS (aarch64). The spike ran Cedar (empty policy set denies, a permit allows, a forbid overrides a permit), a bundled-SQLite round trip and an rmcp `ServerHandler` under Tokio. `cargo run` and `cargo clippy -- -D warnings` passed. A minimal Tauri 2 app passed `cargo check` only; it was not run. A candidate moves to the table above only in the PR that adds it.
+
+| Name | Version checked | Licence | MSRV | Notes |
+|------|-----------------|---------|------|-------|
+| cedar-policy | 4.16.0 | Apache-2.0 | 1.89 | |
+| rmcp (official MCP Rust SDK) | 3.16.0 | Apache-2.0 | 1.88 | stdio needs features `server` and `transport-io` |
+| rusqlite (feature `bundled`) | 0.44.0 | MIT | 1.89.0 | Bundles SQLite 3.55.0 via libsqlite3-sys 0.41.0 (MIT) |
+| tokio | 1.54.2 | MIT | 1.85 | |
+| serde | 1.0.230 | MIT OR Apache-2.0 | 1.71 | |
+| serde_json | 1.0.157 | MIT OR Apache-2.0 | 1.71 | |
+| tauri | 2.13.1 | Apache-2.0 OR MIT | 1.92 | `cargo check` needs `tauri.conf.json`, the `frontendDist` directory and an RGBA icon |
+| tauri-build | 2.8.1 | Apache-2.0 OR MIT | 1.92 | |
+| @tauri-apps/api (npm) | 2.13.0 | Apache-2.0 OR MIT | - | Checked with `npm view` only |
+| @tauri-apps/cli (npm) | 2.13.1 | Apache-2.0 OR MIT | - | Checked with `npm view` only |
+| @modelcontextprotocol/sdk (npm) | 1.32.3 | MIT | - | Checked with `npm view` only. Node >= 18 |
+
+Transitive licence review (from `cargo metadata`, checked by script and by hand): no GPL or AGPL packages. Outside the plain permissive set: `ar_archive_writer` 0.5.5 and `target-lexicon` 0.13.5 (Apache-2.0 WITH LLVM-exception), MPL-2.0 in the Tauri tree (`cssparser`, `cssparser-macros`, `dtoa-short`, `option-ext`, `selectors`), and `r-efi` (LGPL-2.1-or-later only as one option in an OR expression that also offers MIT and Apache-2.0).
+
 ## Disclosure
 
 **Pre-existing work: none.** The repository started 2026-12-20, after the building period began.
