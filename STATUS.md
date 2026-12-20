@@ -39,6 +39,7 @@ CI: generated TS drift check; detect gates removed; actions pinned by SHA; devel
 - `fix/d1-sandbox-shell` (hardens the `P4-D1-01` shell normalizer): `normalize_shell` rejects chained, substituted, path-qualified and non-space/tab-whitespace commands and returns the first token unchanged, so an allow-`git` rule no longer matches `git status && curl x` or `/tmp/evil/git`. 9 crate tests pass. Nothing enforced: nothing calls it yet.
 - `P4-D1-03` (environment part) in progress on `feat/d1-env-scrub`: `sentinel-sandbox` env scrubbing library done (SEC-06 tests pass), not yet applied to a launched session. The session state machine is not started.
 - `feat/d1-wire-sandbox` (stacked on the two fixes above): `Authorizer` now takes a `sentinel_sandbox::Workspace` and normalizes hook resources with the sandbox (symlink and `..` escapes denied). MCP names pass through to the evaluator; delete and secret kinds stay denied. Tests only; still nothing enforced.
+- `fix/d1-search-root-globs` (stacked on #37 and #49): Grep and Glob search roots now also hit a deny or approval glob rule whose literal prefix is above the root (`/ws/**/.env` vs Grep `/ws/src`), via `sentinel_policy::search_root_verdict` in the authorizer. `evaluate` stays tool-agnostic. Tests only; still nothing enforced.
 
 ## Blockers
 
