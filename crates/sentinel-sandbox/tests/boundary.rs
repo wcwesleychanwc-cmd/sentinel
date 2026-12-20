@@ -206,9 +206,10 @@ fn network() {
 
 #[test]
 fn shell() {
-    assert_eq!(normalize_shell("/usr/bin/git status").unwrap(), "git");
     assert_eq!(normalize_shell("git").unwrap(), "git");
-    assert_eq!(normalize_shell("  ./run.sh arg").unwrap(), "run.sh");
+    assert_eq!(normalize_shell("git status").unwrap(), "git");
+    assert_eq!(normalize_shell("ls -la").unwrap(), "ls");
+    assert_eq!(normalize_shell("cargo\ttest").unwrap(), "cargo");
     for bad in [
         "",
         "   ",
@@ -220,6 +221,20 @@ fn shell() {
         "/bin/.",
         "a\0b",
         "gi\u{200B}t",
+        "/usr/bin/git status",
+        "/bin/cat",
+        "  ./run.sh arg",
+        "git status && curl x",
+        "git status; rm -rf /",
+        "git $(curl x)",
+        "git\nrm",
+        "ls | sh",
+        "/tmp/evil/git status",
+        "./git",
+        "'/tmp/d/ls p'/evil x",
+        "FOO=1 cat",
+        "ls\u{00a0}x",
+        "ls\u{0b}x",
     ] {
         assert_eq!(
             normalize_shell(bad),
@@ -246,8 +261,12 @@ fn dispatch() {
     );
     assert!(normalize(ActionKind::NetworkConnect, "a.com", &ctx).is_err());
     assert_eq!(
-        normalize(ActionKind::ShellExec, "/bin/ls -l", &ctx).unwrap(),
+        normalize(ActionKind::ShellExec, "ls -l", &ctx).unwrap(),
         "ls"
+    );
+    assert_eq!(
+        normalize(ActionKind::ShellExec, "/bin/ls -l", &ctx),
+        Err(NormalizeError::Malformed)
     );
     assert_eq!(
         normalize(ActionKind::McpCall, "s/t", &ctx),
