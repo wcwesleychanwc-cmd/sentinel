@@ -7,9 +7,10 @@ Every dependency is listed here before it is added. Licences are verified before
 | serde | 1.0.230 | MIT OR Apache-2.0 | crates.io | #3 |
 | serde_json | 1.0.157 | MIT OR Apache-2.0 | crates.io | #3 |
 | ts-rs | 12.0.1 | MIT | crates.io | #3 |
+| unicode-normalization | 0.1.26 | MIT OR Apache-2.0 | crates.io | PR #23 |
+| tinyvec (transitive) | 1.13.3 | Zlib OR Apache-2.0 OR MIT | crates.io | PR #23 |
 | typescript (npm, dev) | 7.1.2 | Apache-2.0 | npm | #3 |
-| cedar-policy | 4.16.0 | Apache-2.0 | crates.io | this PR (`P2-D1-01`) |
-| rusqlite (feature `bundled`) | 0.44.0 | MIT | crates.io | PR: this branch (P6-D1-01) |
+| rusqlite (feature `bundled`) | 0.44.0 | MIT | crates.io | PR #27 (P6-D1-01) |
 
 ## Verified candidates (`P0-D1-03`, not yet added)
 
@@ -17,7 +18,6 @@ Checked on 2026-12-20 with a throwaway spike outside the repository: rustc and c
 
 | Name | Version checked | Licence | MSRV | Notes |
 |------|-----------------|---------|------|-------|
-| cedar-policy | 4.16.0 | Apache-2.0 | 1.89 | |
 | rmcp (official MCP Rust SDK) | 3.16.0 | Apache-2.0 | 1.88 | stdio needs features `server` and `transport-io` |
 | tokio | 1.54.2 | MIT | 1.85 | |
 | serde | 1.0.230 | MIT OR Apache-2.0 | 1.71 | |

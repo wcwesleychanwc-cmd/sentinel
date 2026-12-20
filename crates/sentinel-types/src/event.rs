@@ -54,7 +54,12 @@ pub struct SecurityEvent {
 
 /// Stream envelope for `subscribe_events`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(tag = "type", content = "payload", rename_all = "snake_case")]
+#[serde(
+    tag = "type",
+    content = "payload",
+    rename_all = "snake_case",
+    deny_unknown_fields
+)]
 #[ts(export)]
 pub enum EventEnvelope {
     SecurityEvent(SecurityEvent),

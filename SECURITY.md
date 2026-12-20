@@ -21,6 +21,8 @@ Out of scope for SENTINEL:
 - Malware already running with the user's privileges.
 - Compromise of the user's account, or of the machine while SENTINEL is not running.
 
+Threats, attackers and mitigations are analysed in the [threat model](docs/threat-model/THREAT_MODEL.md).
+
 ## Known limitations
 
 - Nothing is enforced yet. Every platform is Unverified.
