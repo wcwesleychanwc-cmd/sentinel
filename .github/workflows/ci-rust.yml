@@ -1,9 +1,6 @@
-# Rust CI for crates/, integrations/ and apps/desktop/src-tauri/.
+# Rust CI for the Cargo workspace (crates/*).
 #
-# Every job skips (and reports green) while Cargo.toml does not exist; detect-rust
-# writes a notice when that happens.
 # PR checks run on every PR (no path filter) so they can be required on develop (P0-D1-05).
-# Jobs that have nothing to check are skipped, and a skipped required job counts as passing.
 name: ci-rust
 
 on:
@@ -31,65 +28,36 @@ defaults:
     shell: bash
 
 jobs:
-  detect-rust:
-    name: detect-rust
-    runs-on: ubuntu-latest
-    outputs:
-      rust: ${{ steps.detect.outputs.rust }}
-    steps:
-      - uses: actions/checkout@v4
-      - id: detect
-        run: |
-          if test -f Cargo.toml; then
-            echo "rust=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "rust=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::No Cargo.toml yet; Rust jobs skipped."
-          fi
-
   rust-fmt:
     name: rust-fmt
-    needs: detect-rust
-    if: needs.detect-rust.outputs.rust == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions-rust-lang/setup-rust-toolchain@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2
         with:
           components: rustfmt
       - run: cargo fmt --all -- --check
 
   rust-clippy:
     name: rust-clippy
-    needs: detect-rust
-    if: needs.detect-rust.outputs.rust == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - name: Install Tauri Linux system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libwebkit2gtk-4.1-dev libxdo-dev libssl-dev \
-            libayatana-appindicator3-dev librsvg2-dev
-      - uses: actions-rust-lang/setup-rust-toolchain@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2
         with:
           components: clippy
       - run: cargo clippy --workspace --all-targets -- -D warnings
 
   rust-test:
     name: rust-test
-    needs: detect-rust
-    if: needs.detect-rust.outputs.rust == 'true'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - name: Install Tauri Linux system dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            libwebkit2gtk-4.1-dev libxdo-dev libssl-dev \
-            libayatana-appindicator3-dev librsvg2-dev
-      - uses: actions-rust-lang/setup-rust-toolchain@v2
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2
       - name: Unit and integration tests
         run: cargo test --workspace
+      - name: Generated TS types match the commit and index.ts
+        shell: bash
+        run: |
+          if [ -n "$(git status --porcelain -- packages/shared-types/src/generated)" ]; then git status --porcelain -- packages/shared-types/src/generated; echo "::error::Generated TS types are stale. Run cargo test and commit packages/shared-types/src/generated"; exit 1; fi
+          diff <(ls packages/shared-types/src/generated | sed 's/\.ts$//' | sort) <(grep -o 'generated/[A-Za-z0-9]*' packages/shared-types/src/index.ts | cut -d/ -f2 | sort) || { echo "::error::index.ts exports and generated files differ"; exit 1; }
