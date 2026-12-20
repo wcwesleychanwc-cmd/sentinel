@@ -1,0 +1,28 @@
+[
+  {
+    "schemaVersion": "0.2.0",
+    "backendVersion": "0.1.0-mock",
+    "platform": "windows_wsl2",
+    "enforcement": {
+      "platform": "windows_wsl2",
+      "capabilities": [
+        { "name": "action_authorization", "status": "enforced", "verified": true, "evidenceRef": "mock://evidence/action-authorization", "notes": "Mock fixture: no passing test is behind this reference" },
+        { "name": "file_access_control", "status": "advisory", "verified": false, "notes": "Advisory only; not verified" },
+        { "name": "network_egress_control", "status": "unsupported", "verified": false },
+        { "name": "process_isolation", "status": "unsupported", "verified": false },
+        { "name": "env_secret_scrubbing", "status": "advisory", "verified": false },
+        { "name": "approval_gate", "status": "advisory", "verified": false }
+      ],
+      "provenance": "mock"
+    },
+    "localModel": {
+      "provider": "ollama",
+      "state": "disabled",
+      "endpoint": "http://127.0.0.1:11434",
+      "authority": "advisory",
+      "lastCheckedAt": "2026-12-20T10:00:00Z",
+      "provenance": "mock"
+    },
+    "provenance": "mock"
+  }
+]
