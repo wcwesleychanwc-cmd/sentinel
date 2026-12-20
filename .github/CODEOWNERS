@@ -23,3 +23,16 @@
 /README.md                      @wcwesleychanwc-cmd @ZechenFeng
 /*.md                           @wcwesleychanwc-cmd @ZechenFeng
 /.github/                       @wcwesleychanwc-cmd @ZechenFeng
+
+# Build, dependency and toolchain pins: Developer 1 owns these.
+/Cargo.toml                     @wcwesleychanwc-cmd
+/Cargo.lock                     @wcwesleychanwc-cmd
+/deny.toml                      @wcwesleychanwc-cmd
+/rust-toolchain.toml            @wcwesleychanwc-cmd
+/.cargo/                        @wcwesleychanwc-cmd
+
+# Node and pnpm pins: both developers review.
+/package.json                   @wcwesleychanwc-cmd @ZechenFeng
+/pnpm-lock.yaml                 @wcwesleychanwc-cmd @ZechenFeng
+/pnpm-workspace.yaml            @wcwesleychanwc-cmd @ZechenFeng
+/.node-version                  @wcwesleychanwc-cmd @ZechenFeng
