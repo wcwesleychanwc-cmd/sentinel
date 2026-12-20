@@ -69,15 +69,17 @@ Work one task ID per branch. Update this file in the same PR. Status values: `to
 | P5-D2-01 | Blast Radius view using React Flow, with a keyboard-accessible list alternative | D2 | P1-D2-01 | todo | Graph and list show the same nodes. Keyboard-only navigation works | - |
 | P5-D2-02 | Live Lens charts using Recharts, with a table alternative | D2 | P3-D2-02 | todo | Each chart has an equivalent table. Colour is not the only signal | - |
 
-## P6: Audit, evidence and optional local AI
+## P6: Audit, evidence and AI proposals
 
 | ID | Description | Owner | Depends on | Status | Acceptance criteria | PR |
 |----|-------------|-------|------------|--------|---------------------|----|
 | P6-D1-01 | `sentinel-audit`: SQLite event log and paged `get_audit_history` | D1 | P3-D1-02 | todo | Pages are stable. Cursor errors return `invalid_argument`. Database is never committed | - |
 | P6-D1-02 | `export_evidence_report` with redaction and provenance labels | D1 | P6-D1-01 | todo | Export refused unless `redacted` is true. Limitations listed. No secret values in output | - |
-| P6-D1-03 | Ollama client, advisory only, loopback endpoint by default | D1 | P2-D1-04 | todo | Output never changes a decision. Works with local AI disabled. Cut first if schedule is tight | - |
+| P6-D1-03 | Ollama client for contract proposals, advisory only, loopback endpoint by default. **Required** | D1 | P2-D1-04 | todo | A real local model produces a valid proposal that passes `validate_contract` and has `proposalSource: local_model`. Output never changes a decision. Protection works with the model off. Malformed output is rejected | - |
+| P6-D1-04 | Optional cloud providers (Anthropic, OpenAI, Gemini) for proposals, keys in the OS keychain | D1 | P6-D1-03 | todo | Off by default. Enabling needs consent. Key never returned, logged, exported or stored outside the keychain (tests grep events, logs and exports). Never used without `engine: cloud_model`. Licence of any keychain or HTTP crate recorded first | - |
 | P6-D2-01 | Evidence export and audit history UI | D2 | P1-D2-01 | todo | Export shows generated file path. Mock reports carry a visible label | - |
-| P6-D2-02 | Local model settings UI using `configure_local_model` | D2 | P1-D2-01 | todo | Settings show `advisory` authority and current state. Cut first if schedule is tight | - |
+| P6-D2-02 | Local model settings UI using `configure_local_model` | D2 | P1-D2-01 | todo | Settings show `advisory` authority and current state. Required | - |
+| P6-D2-03 | Cloud provider settings UI: key entry, consent, clear key, and the proposal engine picker | D2 | P1-D2-01 | todo | The key field is write-only and never shown again. Consent text names the provider and says intent text is sent. Proposals show their `proposalSource` label | - |
 
 ## P7: Cross-platform validation and hardening
 

@@ -2,7 +2,7 @@
 
 Single source of truth for the frontend and backend contract. If code and this file disagree, fix the code or open a shared-interface PR.
 
-- **schemaVersion:** `0.2.0` (approved by both developers, PR #7)
+- **schemaVersion:** `0.3.0` (proposed, needs approval from both developers). v0.2.0 was approved in PR #7
 - **Versioning:** semantic versioning. Additive changes (new optional field, new enum value, new operation) are a minor bump. Breaking changes (removed or renamed field, changed meaning, changed required status) are a major bump and need both developers' sign-off. Consumers must treat unknown enum values as deny or unsupported (fail closed).
 - **Ownership:** changes need both developers' approval via PR. Developer 1 has final say on security semantics.
 
@@ -51,6 +51,7 @@ Error codes: `invalid_argument` (validation failed), `not_found` (ID does not ex
 | status | enum: proposed, active, superseded, revoked | yes | Only `active` can back a session. `proposed` never can |
 | defaultEffect | constant `"deny"` | yes | Invariant. Any other value is rejected |
 | intent | string | no | Source natural-language text. Never logged |
+| proposalSource | enum: template, local_model, cloud_model | no | Which engine produced a proposal. Set by the backend only. The UI shows it as a label and never infers it |
 | rules | PolicyRule[] | yes | May be empty. An empty contract denies everything |
 | approvedAt | timestamp | no | Set when the user confirms. Required when status is `active` |
 | provenance | Provenance | yes | |
@@ -229,7 +230,29 @@ The UI shows `enforced` as protection only when `verified` is true. Otherwise it
 | lastCheckedAt | timestamp | yes | |
 | provenance | Provenance | yes | |
 
-This model has no ID. The optional local model is never required for protection.
+This model has no ID. A local model is a required product feature for contract proposals, but it is never required for protection: enforcement works with no model, and templates are the fallback.
+
+### CloudModelStatus
+
+Optional cloud providers for contract proposals, using the user's own API key. One entry per provider.
+
+| Field | Type | Required | Notes |
+|-------|------|----------|-------|
+| provider | enum: anthropic, openai, gemini | yes | |
+| state | enum: disabled, key_missing, ready, unreachable, error | yes | |
+| keyConfigured | boolean | yes | Whether a key is stored. The key itself is never returned |
+| modelName | string | no | |
+| consentedAt | timestamp | no | When the user agreed that intent text is sent to this provider. Required for `ready` |
+| authority | constant `"advisory"` | yes | Cloud output never decides |
+| lastCheckedAt | timestamp | yes | |
+| provenance | Provenance | yes | |
+
+Rules for cloud providers:
+
+- **Off by default.** A provider is used only after the user enters a key, enables it and consents to sending intent text to it.
+- **The API key is write-only.** It is sent once through `configure_cloud_model`, stored in the operating system keychain, and never returned, logged, exported or put in events or evidence reports. It is never stored in SQLite, config files or the repository.
+- **No silent cloud use.** The backend never falls back from the local model to a cloud provider. Cloud is used only when a request names `engine: cloud_model`.
+- **Only the intent text and the contract schema are sent.** Workspace contents, file paths outside the intent, events and secrets are never sent.
 
 ### AppStatus
 
@@ -246,7 +269,7 @@ Request and response are JSON objects. Optional fields are marked `?`.
 | list_agents | `{}` | Agent[] | internal |
 | create_contract | `{ agentId, name, rules: PolicyRuleInput[], intent?, userConfirmed }` | SecurityContract with status `active` | contract_invalid, approval_required (when `userConfirmed` is not true), not_found, invalid_argument |
 | validate_contract | `{ agentId, name, rules: PolicyRuleInput[] }`. Does not persist | `{ valid, errors: [{ path, code, message }] }` | invalid_argument |
-| generate_proposed_contract | `{ agentId, intent }` | SecurityContract with status `proposed`. A proposal only: it is never active and never applied without `create_contract` plus explicit user confirmation | not_found, invalid_argument, contract_invalid |
+| generate_proposed_contract | `{ agentId, intent, engine?, cloudProvider? }`. engine is template, local_model or cloud_model. If omitted: local_model when ready, otherwise template. cloud_model requires `cloudProvider` and is never chosen automatically | SecurityContract with status `proposed`. A proposal only: it is never active and never applied without `create_contract` plus explicit user confirmation | not_found, invalid_argument, contract_invalid |
 | calculate_permission_diff | `{ baseContractId?, targetContractId }` | PermissionGraph with change flags | not_found, invalid_argument |
 | start_session | `{ agentId, contractId, workspaceRoot }` | ProtectedSession in state `starting`, or `failed` with error | not_found, contract_invalid, enforcement_unavailable, unsupported_platform, invalid_argument |
 | stop_session | `{ sessionId }` | ProtectedSession in state `stopping` | not_found, session_state_invalid |
@@ -258,6 +281,9 @@ Request and response are JSON objects. Optional fields are marked `?`.
 | export_evidence_report | `{ sessionIds?, from?, to?, format }` | EvidenceReport | not_found, invalid_argument, internal |
 | configure_local_model | `{ enabled, endpoint?, modelName? }` | LocalModelStatus | invalid_argument |
 | get_local_model_status | `{}` | LocalModelStatus | internal |
+| configure_cloud_model | `{ provider, enabled, apiKey?, modelName?, consentToSendIntent }` | CloudModelStatus. Never contains the key | invalid_argument, approval_required (enabling without `consentToSendIntent: true`) |
+| get_cloud_model_status | `{}` | CloudModelStatus[] | internal |
+| clear_cloud_key | `{ provider }`. Deletes the stored key and disables the provider | CloudModelStatus | invalid_argument |
 
 `PolicyRuleInput` is a PolicyRule without `id` and `contractId`.
 
@@ -271,7 +297,6 @@ No operation accepts a PolicyDecision, an EnforcementCapabilities change, or a `
 
 ## Open decisions (TBD)
 
-- Fallback when no local model is available for `generate_proposed_contract`. Proposed: deterministic templates. Developer 1 confirmed; Developer 2 to confirm.
 - Required `details` schema per SecurityEvent category. Deferred to `P6-D1-01`.
 
 ## Change log
@@ -280,3 +305,4 @@ No operation accepts a PolicyDecision, an EnforcementCapabilities change, or a `
 |---------|------|--------|----|----------|
 | 0.1.0 | 2026-12-20 | Initial draft | #1 | merged |
 | 0.2.0 | 2026-12-20 | Approval window 2 min default, 10 min max. Revoking a whole contract stops its sessions. Audit page limit 50 default, 200 max. Fixed `PolicyRuleInput` wording (PolicyRule has no provenance field). Resource pattern syntax per `actionKind`. No wire shape changes | #7 | approved: both developers |
+| 0.3.0 | 2026-12-20 | Local AI is a required feature (still never required for protection). Optional cloud providers (Anthropic, OpenAI, Gemini) with write-only API keys in the OS keychain: CloudModelStatus, configure_cloud_model, get_cloud_model_status, clear_cloud_key. `generate_proposed_contract` gains optional `engine` and `cloudProvider`. SecurityContract gains optional `proposalSource`. Additive only | pending | pending: both developers |

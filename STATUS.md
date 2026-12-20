@@ -42,7 +42,8 @@ Last updated: 2026-12-20. Update this file in every PR that changes project stat
 | Controlled execution and isolation, Windows WSL2 | No | No |
 | Blast Radius | No | No |
 | Audit and evidence | No | No |
-| Local AI (Ollama) | No | No |
+| Local AI (Ollama), required feature | No | No |
+| Optional cloud providers (Anthropic, OpenAI, Gemini) | No | No |
 | Application UI | No | No |
 
 Platform enforcement status is tracked in the matrix in [TESTING.md](TESTING.md). Every cell is Unverified.

@@ -17,7 +17,8 @@ SENTINEL is a modular monorepo, not microservices. A single Rust backend, runnin
 | `sentinel-ipc` | Tauri command and event handlers, mapping to [INTERFACES.md](INTERFACES.md) | D1 |
 | `integrations/claude-code` | Authorization hook. Forwards ActionRequests to the backend and enforces the answer | D1 |
 | `integrations/mcp-gateway` | MCP proxy built on the official MCP SDK, forwarding tool calls for authorization | D1 |
-| `integrations/ollama` | Optional local model client. Produces advisory proposals only | D1 |
+| `integrations/ollama` | Local model client (required feature). Produces advisory proposals only | D1 |
+| `integrations/cloud-models` | Optional cloud providers (Anthropic, OpenAI, Gemini) with the user's own key from the OS keychain. Advisory proposals only, used only when the user picks them | D1 |
 | `apps/desktop/src` | React UI: navigation, contract editor, approvals, Live Lens, Blast Radius, settings | D2 |
 | `apps/desktop/src-tauri` | Tauri shell and wiring to `sentinel-ipc` | D1 |
 | `packages/shared-types` | TypeScript types for the interface contract | Both |
@@ -44,7 +45,7 @@ user intent (natural language)
 flowchart LR
   subgraph Untrusted["Untrusted or advisory"]
     AG["Claude Code and its tool calls"]
-    LM["Local model (Ollama), proposals only"]
+    LM["Local or cloud model, proposals only"]
     UI["React UI in WebView, no decisions"]
   end
   subgraph Core["Trusted core: Rust backend"]
@@ -95,7 +96,8 @@ Anything on the untrusted side may send requests. None of it can set a PolicyDec
 | Sandbox escapes | Confinement may be bypassed through allowed resources, child processes or kernel bugs | Security tests in `tests/security/`. State residual risk in [SECURITY.md](SECURITY.md) | D1 |
 | MCP SDK compatibility | Official SDK version, licence and transport compatibility unverified | Verify in `P0-D1-03` | D1 |
 | Tauri 2 compatibility | Pinned toolchain and plugin versions unverified | Verify in `P0-D1-03` and `P0-D1-04` | D1 |
-| Local model latency and quality | Could slow contract proposals. Output is untrusted | Keep optional. Output is always advisory | D1 |
+| Model latency and quality | Could slow contract proposals. Output is untrusted | Output is always advisory and validated by `validate_contract`. Templates are the fallback | D1 |
+| Cloud key exposure and data egress | An API key could leak through logs or exports. Intent text leaves the machine | Keychain storage, write-only key, redacted Debug, consent per provider, no automatic cloud fallback (`P6-D1-04`) | D1 |
 
 ## Logical target layout
 
