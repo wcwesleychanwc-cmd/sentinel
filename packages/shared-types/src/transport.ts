@@ -18,6 +18,7 @@ import type { GetCloudModelStatusRequest } from "./generated/GetCloudModelStatus
 import type { GetLocalModelStatusRequest } from "./generated/GetLocalModelStatusRequest";
 import type { ListAgentsRequest } from "./generated/ListAgentsRequest";
 import type { ListApprovalsRequest } from "./generated/ListApprovalsRequest";
+import type { ListContractsRequest } from "./generated/ListContractsRequest";
 import type { LocalModelStatus } from "./generated/LocalModelStatus";
 import type { PermissionGraph } from "./generated/PermissionGraph";
 import type { ProtectedSession } from "./generated/ProtectedSession";
@@ -44,6 +45,7 @@ export interface Transport {
   listAgents(req: ListAgentsRequest): Promise<Agent[]>;
   createContract(req: CreateContractRequest): Promise<SecurityContract>;
   validateContract(req: ValidateContractRequest): Promise<ValidateContractResponse>;
+  listContracts(req: ListContractsRequest): Promise<SecurityContract[]>;
   generateProposedContract(req: GenerateProposedContractRequest): Promise<SecurityContract>;
   calculatePermissionDiff(req: CalculatePermissionDiffRequest): Promise<PermissionGraph>;
   startSession(req: StartSessionRequest): Promise<ProtectedSession>;

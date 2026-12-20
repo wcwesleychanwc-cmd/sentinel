@@ -15,7 +15,7 @@ No platform is considered protected until its enforcement is tested.
 ## What it does
 
 1. **Intent to policy:** turns a natural-language request into a proposed contract. You review and approve it. Nothing is applied automatically.
-2. **Deterministic contracts:** evaluates approved contracts with a policy engine (Cedar, compatibility pending verification). Deny by default.
+2. **Deterministic contracts:** evaluates approved contracts with a plain-Rust policy evaluator. Deny by default.
 3. **Real-time authorization:** checks supported Claude Code actions before they run.
 4. **Controlled execution:** runs protected sessions with resource isolation, where the platform supports it.
 5. **Blast Radius:** shows, interactively, what an agent can reach under its permissions.

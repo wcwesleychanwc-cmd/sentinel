@@ -9,6 +9,7 @@ const METHODS: Record<keyof Transport, true> = {
   listAgents: true,
   createContract: true,
   validateContract: true,
+  listContracts: true,
   generateProposedContract: true,
   calculatePermissionDiff: true,
   startSession: true,
@@ -115,6 +116,21 @@ describe("MockTransport", () => {
     const canned = await transport.validateContract({ agentId: AGENT, name: INVALID_CONTRACT_NAME, rules: [] });
     expect(canned.valid).toBe(false);
     expect(canned.errors).toHaveLength(1);
+  });
+
+  it("listContracts filters by agent and status and returns the newest updatedAt first", async () => {
+    const transport = new MockTransport();
+    const all = await transport.listContracts({});
+    expect(all.length).toBeGreaterThan(1);
+    expect(all.every((c) => c.provenance === "mock")).toBe(true);
+    const times = all.map((c) => c.updatedAt);
+    expect(times).toEqual([...times].sort().reverse());
+    const mine = await transport.listContracts({ agentId: AGENT });
+    expect(mine.length).toBeGreaterThan(0);
+    expect(mine.every((c) => c.agentId === AGENT)).toBe(true);
+    const active = await transport.listContracts({ status: "active" });
+    expect(active.every((c) => c.status === "active")).toBe(true);
+    expect(await transport.listContracts({ agentId: "agt_missing" })).toEqual([]);
   });
 
   it("generateProposedContract returns a proposal that is never active", async () => {

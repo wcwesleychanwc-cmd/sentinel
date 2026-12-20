@@ -2,7 +2,7 @@
 
 Single source of truth for the frontend and backend contract. If code and this file disagree, fix the code or open a shared-interface PR.
 
-- **schemaVersion:** `0.3.0` (proposed, needs approval from both developers). v0.2.0 was approved in PR #7
+- **schemaVersion:** `0.4.0` (proposed, needs approval from both developers). v0.2.0 was approved in PR #7
 - **Versioning:** semantic versioning. Additive changes (new optional field, new enum value, new operation) are a minor bump. Breaking changes (removed or renamed field, changed meaning, changed required status) are a major bump and need both developers' sign-off. Consumers must treat unknown enum values as deny or unsupported (fail closed).
 - **Ownership:** changes need both developers' approval via PR. Developer 1 has final say on security semantics.
 
@@ -74,13 +74,32 @@ Resource pattern syntax, by `actionKind` (deliberately small; richer patterns wo
 
 | actionKind | Pattern | Examples |
 |------------|---------|----------|
-| file_read, file_write, file_delete | An absolute path with `/` separators, or a directory followed by `/**` for its whole subtree. No `.` or `..` segments, no empty segments, no other wildcards. Requested paths are canonicalized (`..` and symlinks resolved) before matching | `/ws/README.md`, `/ws/src/**` |
-| network_connect | `host` or `host:port`. Lowercase. A leading `*.` matches subdomains only (not the bare domain) | `api.example.com:443`, `*.example.com` |
+| file_read, file_write, file_delete | An absolute path with `/` separators, or a directory followed by `/**` for its whole subtree. No `.` or `..` segments, no empty segments. Deny and `require_approval` rules may also use the glob forms below. Requested paths are canonicalized (`..` and symlinks resolved) before matching | `/ws/README.md`, `/ws/src/**`; deny: `/ws/**/.env`, `/ws/**/*.pem` |
+| network_connect | `host` or `host:port`. Lowercase. A leading `*.` matches subdomains only (not the bare domain). See "Network rules" below | `api.example.com:443`, `*.example.com` |
 | shell_exec | A program name only, never arguments. No `/`, spaces or wildcards. Arguments are controlled by the execution layer, not by string matching | `cargo`, `git` |
 | mcp_call | `server/tool`, or `server/*` for every tool on that server | `files/read_file`, `files/*` |
 | secret_access | An exact secret name. No wildcards | `GITHUB_TOKEN` |
 
-The compiled Cedar policy is internal to the backend and is not exposed to the UI.
+**File glob forms** (deny and `require_approval` rules only). A rule with effect `allow` keeps the plain syntax above: an exact path or a trailing `/**`. An allow rule that uses a glob form is invalid (`contract_invalid` when the contract is validated, and `evaluator_error` if one reaches the evaluator). The glob forms are:
+
+- `**` as a whole segment, anywhere in the path. It matches zero or more whole segments. At most 4 per pattern. `/ws/**/.env` matches `/ws/.env` and `/ws/a/b/.env`, and does not match `/ws/.envx`.
+- `*` inside a segment. It matches any run of characters except `/`, including an empty run and leading dots. At most 4 `*` per segment. `*` never crosses a `/`: `/ws/*.pem` matches `/ws/k.pem` and `/ws/.pem`, not `/ws/a/k.pem`. A segment such as `**x` is not a `**` segment: it is `*` twice followed by `x`.
+- No `?`, `[`, `]`, `{`, `}` or `\` in any segment. There are no character classes, alternation or escapes.
+- All other rules are unchanged: absolute path, at most 4096 bytes, no empty, `.` or `..` segments, no control or Unicode format characters, no leading or trailing whitespace.
+- Deny and `require_approval` file rules also match after NFC and lowercase folding of both the pattern and the request path (case-insensitive filesystems). This applies to the glob forms too.
+- Matching is segment based, with no regular expressions. Its cost is bounded by the pattern length times the path length, so a hostile pattern cannot cause backtracking blowup.
+
+The evaluator is plain Rust (`sentinel-policy`). Cedar was evaluated in P2-D1-01 and not adopted.
+
+#### Network rules
+
+Behavior of the evaluator for `network_connect`:
+
+- A request resource must be `host:port`. A request without a port is malformed, and the evaluation denies with `evaluator_error`.
+- A rule pattern may omit the port, which matches any port. A rule with a port matches that port only. Ports are decimal 1 to 65535 with no leading zeros.
+- `*.example.com` matches one or more labels in front of `example.com` (`a.example.com` and `a.b.example.com`), never the bare `example.com`.
+- A wildcard needs at least two labels after `*.`, so `*.com` is invalid. The last label must not be all digits, so a wildcard over an IP address (`*.0.0.1`) is invalid. An exact IPv4 address is allowed. IPv6 literals are not supported.
+- Hosts are lowercase labels of 1 to 63 bytes (`a-z`, `0-9`, `-`, no leading or trailing `-`), at most 253 bytes in total.
 
 ### ActionRequest
 
@@ -182,6 +201,17 @@ Rules: on expiry, status becomes `expired` and the action is denied. There is no
 
 The backend computes all graph and exposure values. The UI renders the returned graph and must not recompute exposure.
 
+How `calculate_permission_diff` builds the graph (the UI may rely on this):
+
+- Only enabled rules take part. A rule is identified by `(actionKind, resource, effect)`. Changing a rule's effect is a removal of the old edge plus an addition of the new one. The target contract is validated with the create gate's rules first, and an invalid target gives `contract_invalid` and no graph.
+- The graph has `action` and `resource` nodes only. `agent`, `contract` and `rule` nodes are not produced.
+- Node ids come from content, so equal inputs give equal JSON: an action node is `action:<actionKind>` (for example `action:file_read`, label `file_read`), and a resource node is `resource:<pattern>` (for example `resource:/ws/**/.env`, label is the pattern). A pattern is used verbatim and is shared by every action kind that uses it.
+- Each edge goes `from` the action node `to` the resource node, with the rule's `effect`. One edge per `(actionKind, resource, effect)`.
+- An edge's `change` is `added` (only in the target), `removed` (only in the base) or `unchanged` (in both). With no base contract, every edge is `added`.
+- A node's `change` is the shared change of its edges. If its edges disagree (some added, some removed), the node is `unchanged`, because it exists on both sides.
+- Order is deterministic: nodes sort by id, edges by `(actionKind, resource, effect)`.
+- `provenance` is `real`.
+
 ### EnforcementCapabilities
 
 | Field | Type | Required | Notes |
@@ -269,6 +299,7 @@ Request and response are JSON objects. Optional fields are marked `?`.
 | list_agents | `{}` | Agent[] | internal |
 | create_contract | `{ agentId, name, rules: PolicyRuleInput[], intent?, userConfirmed }` | SecurityContract with status `active` | contract_invalid, approval_required (when `userConfirmed` is not true), not_found, invalid_argument |
 | validate_contract | `{ agentId, name, rules: PolicyRuleInput[] }`. Does not persist | `{ valid, errors: [{ path, code, message }] }` | invalid_argument |
+| list_contracts | `{ agentId?, status? }` | SecurityContract[], newest `updatedAt` first | invalid_argument |
 | generate_proposed_contract | `{ agentId, intent, engine?, cloudProvider? }`. engine is the ProposalSource enum: template, local_model or cloud_model. If omitted: local_model when ready, otherwise template. cloud_model requires `cloudProvider` and is never chosen automatically. `cloudProvider` set without `engine: cloud_model`, or `engine: cloud_model` without `cloudProvider` → `invalid_argument` (fail closed). An explicitly chosen engine never falls back to another engine: `engine: local_model` while the model is not ready → `local_model_unavailable`; `engine: cloud_model` for a provider that is not ready → `invalid_argument`; `engine: cloud_model` without consent for that provider → `approval_required` | SecurityContract with status `proposed`. A proposal only: it is never active and never applied without `create_contract` plus explicit user confirmation | not_found, invalid_argument, contract_invalid, local_model_unavailable, approval_required |
 | calculate_permission_diff | `{ baseContractId?, targetContractId }` | PermissionGraph with change flags | not_found, invalid_argument |
 | start_session | `{ agentId, contractId, workspaceRoot }` | ProtectedSession in state `starting`, or `failed` with error | not_found, contract_invalid, enforcement_unavailable, unsupported_platform, invalid_argument |
@@ -306,7 +337,13 @@ No operation accepts a PolicyDecision, an EnforcementCapabilities change, or a `
 | 0.1.0 | 2026-12-20 | Initial draft | #1 | merged |
 | 0.2.0 | 2026-12-20 | Approval window 2 min default, 10 min max. Revoking a whole contract stops its sessions. Audit page limit 50 default, 200 max. Fixed `PolicyRuleInput` wording (PolicyRule has no provenance field). Resource pattern syntax per `actionKind`. No wire shape changes | #7 | approved: both developers |
 | 0.3.0 | 2026-12-20 | Local AI is a required feature (still never required for protection). Optional cloud providers (Anthropic, OpenAI, Gemini) with write-only API keys in the OS keychain: CloudModelStatus, configure_cloud_model, get_cloud_model_status, clear_cloud_key. `generate_proposed_contract` gains optional `engine` and `cloudProvider`. SecurityContract gains optional `proposalSource`. Additive only. ProposalEngine merged into ProposalSource; engine/cloudProvider consistency rule added (mismatch is `invalid_argument`). Explicit `engine` never falls back; a not-ready local model gives `local_model_unavailable`, missing cloud consent gives `approval_required`. `consentToSendIntent: false` revokes consent immediately; the API key is write-only and never returned | pending | pending: both developers |
+| 0.4.0 | 2026-12-20 | File glob forms for deny and `require_approval` rules (`**` segments, `*` inside a segment). Allow rules unchanged. Documented the network rule behavior, PermissionGraph node ids, edge direction and change marking. Removed Cedar mentions (the evaluator is plain Rust). Added `list_contracts` (new `ListContractsRequest`; `Transport` gains `listContracts`) | - | proposed |
 
 ## 0.3.0 notes
 
 - Fixture files that pin `schemaVersion` must be updated to `0.3.0` when this version merges. The Developer 2 fixtures in PR #18 use `0.2.0`.
+
+## 0.4.0 notes
+
+- Fixture files that pin `schemaVersion` must be updated to `0.4.0` when this version merges.
+- Contracts that were valid before stay valid. Deny and `require_approval` rules that used to be rejected for containing `*` may now be accepted.

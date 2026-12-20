@@ -9,7 +9,7 @@ pub use diff::calculate_permission_diff;
 
 use sentinel_policy::pattern::{self, PatternError, is_format_char};
 use sentinel_types::{
-    ActionKind, CreateContractRequest, ErrorCode, ErrorEnvelope, PolicyRuleInput,
+    ActionKind, CreateContractRequest, Effect, ErrorCode, ErrorEnvelope, PolicyRuleInput,
     ValidateContractRequest, ValidateContractResponse, ValidationError,
 };
 
@@ -84,7 +84,7 @@ fn contract_errors(agent_id: &str, name: &str, rules: &[PolicyRuleInput]) -> Vec
         record(
             &mut errors,
             format!("rules[{i}].resource"),
-            validate_resource(rule.action_kind, &rule.resource),
+            validate_rule_resource(rule.action_kind, rule.effect, &rule.resource),
         );
         if let Some(description) = &rule.description {
             record(
@@ -155,9 +155,19 @@ fn check_description(description: &str) -> Result<(), &'static str> {
     }
 }
 
-/// Checks a resource pattern for one action kind. The message never contains the pattern itself.
+/// Checks a resource pattern for one action kind, with allow-rule syntax. The message never contains the pattern itself.
 pub fn validate_resource(kind: ActionKind, resource: &str) -> Result<(), &'static str> {
-    pattern::check_pattern(kind, resource).map_err(message)
+    validate_rule_resource(kind, Effect::Allow, resource)
+}
+
+/// Like `validate_resource`, for a rule with `effect`. Only deny and require_approval file rules may
+/// use glob forms (`**` segments and `*` inside a segment). The grammar is `sentinel_policy::pattern`.
+pub fn validate_rule_resource(
+    kind: ActionKind,
+    effect: Effect,
+    resource: &str,
+) -> Result<(), &'static str> {
+    pattern::check_rule_pattern(kind, effect, resource).map_err(message)
 }
 
 fn message(e: PatternError) -> &'static str {
@@ -174,6 +184,9 @@ fn message(e: PatternError) -> &'static str {
         PatternError::SegmentChars => {
             "segments must not contain '*', '?', '[', ']', '{', '}' or '\\' (only a final '**' is allowed)"
         }
+        PatternError::GlobChars => "segments must not contain '?', '[', ']', '{', '}' or '\\'",
+        PatternError::TooManyStars => "a segment must contain at most 4 '*'",
+        PatternError::TooManyGlobstars => "must contain at most 4 '**' segments",
         PatternError::Ipv6 => "IPv6 literals are not supported",
         PatternError::HostTooLong => "host must be at most 253 bytes",
         PatternError::WildcardLabels => "wildcard must be '*.' followed by at least two labels",
