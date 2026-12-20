@@ -162,6 +162,7 @@ version = "0.1.0"
 dependencies = [
  "sentinel-ipc",
  "sentinel-policy",
+ "sentinel-sandbox",
  "sentinel-types",
  "serde",
  "serde_json",
@@ -172,6 +173,7 @@ name = "sentinel-ipc"
 version = "0.1.0"
 dependencies = [
  "sentinel-policy",
+ "sentinel-sandbox",
  "sentinel-types",
  "serde",
  "serde_json",

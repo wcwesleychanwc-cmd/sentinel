@@ -2,6 +2,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use sentinel_policy::evaluate;
+use sentinel_sandbox::{Context, Workspace, normalize};
 use sentinel_types::{ActionKind, ActionRequest, ActionSource, ProtectedSession, SecurityContract};
 
 use crate::{HookRequest, HookResponse, MAX_MESSAGE_BYTES, PROTOCOL_VERSION};
@@ -11,6 +12,7 @@ pub struct Authorizer {
     session: ProtectedSession,
     contract: SecurityContract,
     token: String,
+    workspace: Workspace,
     counter: AtomicU64,
 }
 
@@ -23,45 +25,18 @@ fn ct_eq(a: &[u8], b: &[u8]) -> bool {
     diff == 0
 }
 
-/// shortcut: replaced by the sentinel-sandbox normalizer (P4-D1-01, parallel branch). No
-/// canonicalization or symlink resolution; the evaluator still rejects `.`/`..` segments.
-fn normalize(kind: ActionKind, raw: &str) -> Option<String> {
-    match kind {
-        ActionKind::FileRead | ActionKind::FileWrite => {
-            raw.starts_with('/').then(|| raw.to_owned())
-        }
-        ActionKind::ShellExec => {
-            // Program name only is matched, so anything that can chain or substitute another
-            // program is denied. shortcut: also denies harmless quoted metacharacters.
-            if raw.contains([
-                ';', '&', '|', '`', '$', '(', ')', '<', '>', '\n', '\r', '\\',
-            ]) {
-                return None;
-            }
-            // The program must be a bare name: a path or quoted token could name a file the agent
-            // just created. Only space and tab separate tokens, so no other whitespace is tolerated.
-            if raw
-                .chars()
-                .any(|c| c.is_whitespace() && c != ' ' && c != '\t')
-            {
-                return None;
-            }
-            let first = raw.split([' ', '\t']).next()?;
-            (!first.is_empty() && !first.contains(['/', '\'', '"', '='])).then(|| first.to_owned())
-        }
-        ActionKind::NetworkConnect => Some(raw.to_lowercase()),
-        ActionKind::McpCall => Some(raw.to_owned()),
-        // The hook never sends these; deny rather than guess.
-        ActionKind::FileDelete | ActionKind::SecretAccess => None,
-    }
-}
-
 impl Authorizer {
-    pub fn new(session: ProtectedSession, contract: SecurityContract, token: String) -> Self {
+    pub fn new(
+        session: ProtectedSession,
+        contract: SecurityContract,
+        token: String,
+        workspace: Workspace,
+    ) -> Self {
         Self {
             session,
             contract,
             token,
+            workspace,
             counter: AtomicU64::new(0),
         }
     }
@@ -74,7 +49,20 @@ impl Authorizer {
         if self.token.is_empty() || !ct_eq(self.token.as_bytes(), req.session_token.as_bytes()) {
             return HookResponse::deny("invalid session token");
         }
-        let Some(normalized) = normalize(req.action_kind, &req.raw_resource) else {
+        let normalized = match req.action_kind {
+            // The sandbox has no MCP normalizer; the evaluator validates the name itself.
+            ActionKind::McpCall => Ok(req.raw_resource.clone()),
+            // The hook never sends these; deny rather than guess.
+            ActionKind::SecretAccess | ActionKind::FileDelete => Err(()),
+            kind => {
+                let ctx = Context {
+                    workspace: self.workspace.clone(),
+                    cwd: req.cwd.clone(),
+                };
+                normalize(kind, &req.raw_resource, &ctx).map_err(|_| ())
+            }
+        };
+        let Ok(normalized) = normalized else {
             return HookResponse::deny("resource could not be normalized");
         };
         let n = self.counter.fetch_add(1, Ordering::Relaxed);
@@ -119,9 +107,136 @@ pub fn serve_one<S: Read + Write>(mut stream: S, authorize: impl Fn(&HookRequest
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sentinel_types::{
+        ContractStatus, DefaultEffect, Effect, EnforcementStatus, Platform, PolicyRule, Provenance,
+        SessionState,
+    };
+    use std::path::PathBuf;
+
+    const TOKEN: &str = "tok";
+
+    /// Canonical temp dir `<tmp>/sentinel-authz-<name>-<pid>/{ws,outside}`.
+    fn dirs(name: &str) -> (PathBuf, PathBuf) {
+        let base =
+            std::env::temp_dir().join(format!("sentinel-authz-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join("ws")).unwrap();
+        std::fs::create_dir_all(base.join("outside")).unwrap();
+        let base = base.canonicalize().unwrap();
+        (base.join("ws"), base.join("outside"))
+    }
+
+    fn authorizer(ws: &std::path::Path, token: &str) -> Authorizer {
+        let ws_s = ws.to_str().unwrap();
+        let rule = |id: &str, kind, res: String| PolicyRule {
+            id: id.into(),
+            contract_id: "ctr_1".into(),
+            effect: Effect::Allow,
+            action_kind: kind,
+            resource: res,
+            description: None,
+            enabled: true,
+        };
+        let session = ProtectedSession {
+            id: "ses_1".into(),
+            agent_id: "agt_1".into(),
+            contract_id: "ctr_1".into(),
+            state: SessionState::Active,
+            enforcement_level: EnforcementStatus::Advisory,
+            platform: Platform::Macos,
+            workspace_root: ws_s.into(),
+            started_at: None,
+            stopped_at: None,
+            error: None,
+            provenance: Provenance::Simulated,
+        };
+        let contract = SecurityContract {
+            id: "ctr_1".into(),
+            agent_id: "agt_1".into(),
+            name: "t".into(),
+            status: ContractStatus::Active,
+            default_effect: DefaultEffect::Deny,
+            intent: None,
+            proposal_source: None,
+            rules: vec![
+                rule("rul_1", ActionKind::FileRead, format!("{ws_s}/**")),
+                rule("rul_2", ActionKind::ShellExec, "git".into()),
+                rule("rul_3", ActionKind::McpCall, "files/*".into()),
+            ],
+            approved_at: None,
+            provenance: Provenance::Simulated,
+            created_at: "2026-12-20T00:00:00Z".into(),
+            updated_at: "2026-12-20T00:00:00Z".into(),
+        };
+        Authorizer::new(session, contract, token.into(), Workspace::new(ws).unwrap())
+    }
+
+    fn req(kind: ActionKind, raw: &str) -> HookRequest {
+        HookRequest {
+            version: PROTOCOL_VERSION,
+            session_token: TOKEN.into(),
+            tool_name: "t".into(),
+            action_kind: kind,
+            raw_resource: raw.into(),
+            cwd: "/".into(),
+            tool_use_id: "tu".into(),
+        }
+    }
+
+    fn effect(a: &Authorizer, kind: ActionKind, raw: &str) -> Effect {
+        a.authorize(&req(kind, raw)).effect
+    }
+
+    #[test]
+    fn version_and_token_gates() {
+        let (ws, _) = dirs("gates");
+        let f = format!("{}/a.txt", ws.display());
+        let a = authorizer(&ws, TOKEN);
+        assert_eq!(effect(&a, ActionKind::FileRead, &f), Effect::Allow);
+        let bad_version = HookRequest {
+            version: 9,
+            ..req(ActionKind::FileRead, &f)
+        };
+        assert_eq!(a.authorize(&bad_version).effect, Effect::Deny);
+        let wrong = HookRequest {
+            session_token: "nope".into(),
+            ..req(ActionKind::FileRead, &f)
+        };
+        assert_eq!(a.authorize(&wrong).effect, Effect::Deny);
+        let empty = authorizer(&ws, "");
+        let blank = HookRequest {
+            session_token: String::new(),
+            ..req(ActionKind::FileRead, &f)
+        };
+        assert_eq!(empty.authorize(&blank).effect, Effect::Deny);
+    }
+
+    #[test]
+    fn dotdot_escape_denied() {
+        let (ws, _) = dirs("dotdot");
+        let a = authorizer(&ws, TOKEN);
+        let p = format!("{}/../outside/x", ws.display());
+        assert_eq!(effect(&a, ActionKind::FileRead, &p), Effect::Deny);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn symlink_escape_denied() {
+        let (ws, outside) = dirs("symlink");
+        std::fs::write(outside.join("secret"), "s").unwrap();
+        std::os::unix::fs::symlink(&outside, ws.join("link")).unwrap();
+        std::os::unix::fs::symlink(outside.join("secret"), ws.join("flink")).unwrap();
+        let a = authorizer(&ws, TOKEN);
+        for p in ["link/secret", "flink", "link/new"] {
+            let p = format!("{}/{p}", ws.display());
+            assert_eq!(effect(&a, ActionKind::FileRead, &p), Effect::Deny, "{p}");
+        }
+    }
 
     #[test]
     fn shell_program_must_be_a_bare_name() {
+        let (ws, _) = dirs("shell");
+        let a = authorizer(&ws, TOKEN);
         for raw in [
             "/ws/tmp/ls x",
             "./ls",
@@ -130,16 +245,28 @@ mod tests {
             "ls\u{00a0}x",
             " ls",
             "A=1 ls",
+            "git status && curl x",
         ] {
-            assert_eq!(normalize(ActionKind::ShellExec, raw), None, "{raw:?}");
+            assert_eq!(
+                effect(&a, ActionKind::ShellExec, raw),
+                Effect::Deny,
+                "{raw:?}"
+            );
         }
         assert_eq!(
-            normalize(ActionKind::ShellExec, "ls -la").as_deref(),
-            Some("ls")
+            effect(&a, ActionKind::ShellExec, "git status"),
+            Effect::Allow
         );
-        assert_eq!(
-            normalize(ActionKind::ShellExec, "git status").as_deref(),
-            Some("git")
-        );
+    }
+
+    #[test]
+    fn mcp_call_matches_rule_and_secret_delete_denied() {
+        let (ws, _) = dirs("mcp");
+        let a = authorizer(&ws, TOKEN);
+        assert_eq!(effect(&a, ActionKind::McpCall, "files/read"), Effect::Allow);
+        assert_eq!(effect(&a, ActionKind::McpCall, "other/read"), Effect::Deny);
+        assert_eq!(effect(&a, ActionKind::SecretAccess, "x"), Effect::Deny);
+        let f = format!("{}/a", ws.display());
+        assert_eq!(effect(&a, ActionKind::FileDelete, &f), Effect::Deny);
     }
 }
