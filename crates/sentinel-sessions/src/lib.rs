@@ -163,7 +163,7 @@ impl SessionRegistry {
 
     /// Revoking a whole contract stops its active sessions and fails its starting sessions
     /// (INTERFACES.md). Returns the ids of every session it changed.
-    /// Created sessions are left in place, and `begin` refuses them because it checks the contract.
+    /// Created sessions are left in place. `begin` refuses to start them while their contract is not active.
     pub fn stop_for_contract(&mut self, contract_id: &str, now: &str) -> Vec<String> {
         let mut changed = Vec::new();
         for session in self.sessions.values_mut() {
