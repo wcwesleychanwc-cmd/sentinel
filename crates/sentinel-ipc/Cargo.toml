@@ -10,3 +10,6 @@ sentinel-types = { path = "../sentinel-types" }
 sentinel-policy = { path = "../sentinel-policy" }
 serde.workspace = true
 serde_json.workspace = true
+
+[dev-dependencies]
+sentinel-contracts = { path = "../sentinel-contracts" }
