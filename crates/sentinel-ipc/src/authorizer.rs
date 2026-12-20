@@ -104,7 +104,8 @@ pub fn serve_one<S: Read + Write>(mut stream: S, authorize: impl Fn(&HookRequest
     }
 }
 
-#[cfg(test)]
+// Unix only: `Workspace::new` refuses on native Windows (fail closed, see #44).
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
     use sentinel_types::{
