@@ -1,0 +1,8 @@
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    # Once manifests exist, add a block for each: `cargo` (directory: /, root Cargo.toml)
+    # and `npm` (directory: /, covers pnpm-lock.yaml).

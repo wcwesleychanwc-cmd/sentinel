@@ -1,0 +1,25 @@
+# SENTINEL code owners. Owner review is enforced only when branch protection
+# enables "Require review from Code Owners". The last matching pattern wins.
+#
+# Developer 1 (@wcwesleychanwc-cmd): Rust core, integrations, policies, Tauri shell,
+# security tests, architecture and threat-model docs.
+/crates/                        @wcwesleychanwc-cmd
+/integrations/                  @wcwesleychanwc-cmd
+/policies/                      @wcwesleychanwc-cmd
+/apps/desktop/src-tauri/        @wcwesleychanwc-cmd
+/tests/security/                @wcwesleychanwc-cmd
+/docs/architecture/             @wcwesleychanwc-cmd
+/docs/threat-model/             @wcwesleychanwc-cmd
+
+# Developer 2 (@ZechenFeng): desktop UI, UI tests, user guide, demo.
+/apps/desktop/src/              @ZechenFeng
+/tests/ui/                      @ZechenFeng
+/docs/user-guide/               @ZechenFeng
+/demo/                          @ZechenFeng
+
+# Shared: both developers review.
+/packages/shared-types/         @wcwesleychanwc-cmd @ZechenFeng
+/INTERFACES.md                  @wcwesleychanwc-cmd @ZechenFeng
+/README.md                      @wcwesleychanwc-cmd @ZechenFeng
+/*.md                           @wcwesleychanwc-cmd @ZechenFeng
+/.github/                       @wcwesleychanwc-cmd @ZechenFeng

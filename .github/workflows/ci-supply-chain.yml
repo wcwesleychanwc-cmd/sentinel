@@ -1,0 +1,97 @@
+# Supply-chain and secret-pattern checks.
+#
+# Runs on every PR (no path filter, so it always reports) and weekly. Cargo and Node
+# steps skip (green) until Cargo.lock or package.json exists. Required status checks
+# are NOT configured yet; revisit when branch protection is set up.
+name: ci-supply-chain
+
+on:
+  pull_request:
+  schedule:
+    - cron: "17 6 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  detect-supply-chain:
+    name: detect-supply-chain
+    runs-on: ubuntu-latest
+    outputs:
+      cargo: ${{ steps.detect.outputs.cargo }}
+      node: ${{ steps.detect.outputs.node }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: detect
+        run: |
+          if test -f Cargo.lock; then
+            echo "cargo=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "cargo=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No Cargo.lock yet; cargo-deny skipped."
+          fi
+          if test -f package.json; then
+            echo "node=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "node=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No package.json yet; Node audit skipped."
+          fi
+
+  license-and-deps:
+    name: license-and-deps
+    needs: detect-supply-chain
+    if: needs.detect-supply-chain.outputs.cargo == 'true' || needs.detect-supply-chain.outputs.node == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: cargo deny check
+        if: needs.detect-supply-chain.outputs.cargo == 'true'
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+      - name: Install pnpm
+        if: needs.detect-supply-chain.outputs.node == 'true'
+        uses: pnpm/action-setup@v4
+      - name: Set up Node
+        if: needs.detect-supply-chain.outputs.node == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: lts/*
+      - name: pnpm audit (production dependencies)
+        if: needs.detect-supply-chain.outputs.node == 'true'
+        run: pnpm audit --prod --audit-level=high
+
+  secrets-scan:
+    name: secrets-scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Scan tracked files for key-like patterns
+        run: |
+          # Matches print file names only, never the matched text.
+          patterns=(
+            'AKIA[0-9A-Z]{16}'
+            'ghp_[A-Za-z0-9]{36}'
+            'gho_[A-Za-z0-9]{36}'
+            'sk-ant-[A-Za-z0-9_-]{20,}'
+            '-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----'
+          )
+          status=0
+          for pattern in "${patterns[@]}"; do
+            if git grep -l -I -E -e "$pattern" -- . ':(exclude).github/workflows/ci-supply-chain.yml'; then
+              status=1
+            fi
+          done
+          if [ "$status" -ne 0 ]; then
+            echo "::error::Possible secret material in the files listed above. Remove it and rotate the credential."
+            exit 1
+          fi
+          echo "No key-like patterns found in tracked files."

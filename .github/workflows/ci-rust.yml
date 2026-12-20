@@ -1,0 +1,103 @@
+# Rust CI for crates/, integrations/ and apps/desktop/src-tauri/.
+#
+# Every job skips (and reports green) while Cargo.toml does not exist; detect-rust
+# writes a notice when that happens. Required status checks are NOT configured yet:
+# a path-filtered workflow reports no check for unrelated PRs, so it cannot simply
+# be marked required. Revisit when branch protection is set up.
+name: ci-rust
+
+on:
+  pull_request:
+    paths:
+      - "crates/**"
+      - "integrations/**"
+      - "apps/desktop/src-tauri/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain*"
+      - ".github/workflows/ci-rust.yml"
+  push:
+    branches: [main, develop]
+    paths:
+      - "crates/**"
+      - "integrations/**"
+      - "apps/desktop/src-tauri/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain*"
+      - ".github/workflows/ci-rust.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  detect-rust:
+    name: detect-rust
+    runs-on: ubuntu-latest
+    outputs:
+      rust: ${{ steps.detect.outputs.rust }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: detect
+        run: |
+          if test -f Cargo.toml; then
+            echo "rust=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "rust=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No Cargo.toml yet; Rust jobs skipped."
+          fi
+
+  rust-fmt:
+    name: rust-fmt
+    needs: detect-rust
+    if: needs.detect-rust.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          components: rustfmt
+      - run: cargo fmt --all -- --check
+
+  rust-clippy:
+    name: rust-clippy
+    needs: detect-rust
+    if: needs.detect-rust.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Tauri Linux system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libxdo-dev libssl-dev \
+            libayatana-appindicator3-dev librsvg2-dev
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
+        with:
+          components: clippy
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+
+  rust-test:
+    name: rust-test
+    needs: detect-rust
+    if: needs.detect-rust.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Tauri Linux system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libwebkit2gtk-4.1-dev libxdo-dev libssl-dev \
+            libayatana-appindicator3-dev librsvg2-dev
+      - uses: actions-rust-lang/setup-rust-toolchain@v2
+      - name: Unit and integration tests
+        run: cargo test --workspace

@@ -1,0 +1,59 @@
+name: Integration blocker
+description: Report something that blocks one developer's work on another developer's interface or artifact
+title: "[Blocker]: "
+labels: ["blocker", "integration", "needs-triage"]
+body:
+  - type: input
+    id: task-id
+    attributes:
+      label: Blocked task ID
+      description: "Example: P2-D2-05"
+      placeholder: P2-D2-05
+    validations:
+      required: true
+  - type: dropdown
+    id: blocking-owner
+    attributes:
+      label: Who must act
+      options:
+        - Developer 1 (Rust core, integrations, policies, Tauri shell)
+        - Developer 2 (desktop UI, UI tests, docs, demo)
+        - Both
+    validations:
+      required: true
+  - type: dropdown
+    id: artifact
+    attributes:
+      label: Missing artifact type
+      options:
+        - Interface or shared type (INTERFACES.md, packages/shared-types)
+        - Rust API or IPC command
+        - Policy schema
+        - Test fixture or mock data
+        - Build or CI
+        - Other
+    validations:
+      required: true
+  - type: input
+    id: interface-ref
+    attributes:
+      label: Interface reference
+      description: Section of INTERFACES.md or the schema file involved
+  - type: textarea
+    id: description
+    attributes:
+      label: What is blocked and why
+    validations:
+      required: true
+  - type: textarea
+    id: impact
+    attributes:
+      label: Impact and workaround
+      description: Which tasks stall, and is there a temporary workaround (for example a mock)?
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I checked INTERFACES.md and packages/shared-types for an existing answer
+          required: true
