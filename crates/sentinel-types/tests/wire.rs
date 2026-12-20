@@ -54,8 +54,7 @@ fn enforcement_json() -> Value {
             {
                 "name": "approval_gate",
                 "status": "enforced",
-                "verified": true,
-                "evidenceRef": "evidence/synthetic-test-run-1",
+                "verified": false,
                 "notes": "Synthetic"
             }
         ],
@@ -254,7 +253,12 @@ fn app_status_json() -> Value {
 
 #[test]
 fn schema_version_matches_interfaces_draft() {
-    assert_eq!(SCHEMA_VERSION, "0.3.0");
+    let interfaces = include_str!("../../../INTERFACES.md");
+    let line = format!("- **schemaVersion:** `{SCHEMA_VERSION}`");
+    assert!(
+        interfaces.contains(&line),
+        "INTERFACES.md must contain `{line}`"
+    );
 }
 
 #[test]
@@ -294,6 +298,18 @@ fn round_trip_models() {
     round_trip::<SecurityEvent>(event_json());
     round_trip::<PermissionGraph>(graph_json());
     round_trip::<EvidenceReport>(evidence_json());
+}
+
+#[test]
+fn mock_enforcement_never_reports_verified() {
+    let parsed: EnforcementCapabilities = serde_json::from_value(enforcement_json()).unwrap();
+    assert_eq!(parsed.provenance, Provenance::Mock);
+    assert!(
+        parsed
+            .capabilities
+            .iter()
+            .all(|c| !c.verified && c.evidence_ref.is_none())
+    );
 }
 
 #[test]
@@ -492,6 +508,13 @@ fn fail_closed_unknown_effect_rejected() {
 #[test]
 fn fail_closed_unknown_event_type_rejected() {
     assert_rejected::<EventEnvelope>(json!({ "type": "decision_made", "payload": event_json() }));
+}
+
+#[test]
+fn fail_closed_unknown_envelope_key_rejected() {
+    let mut v = json!({ "type": "security_event", "payload": event_json() });
+    v["extra"] = json!("not in the envelope");
+    assert_rejected::<EventEnvelope>(v);
 }
 
 #[test]
