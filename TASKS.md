@@ -64,7 +64,7 @@ Work one task ID per branch. Update this file in the same PR. Status values: `to
 
 | ID | Description | Owner | Depends on | Status | Acceptance criteria | PR |
 |----|-------------|-------|------------|--------|---------------------|----|
-| P5-D1-01 | `calculate_permission_diff` and PermissionGraph builder | D1 | P2-D1-02 | todo | Graph matches expected added, removed and unchanged sets in tests | - |
+| P5-D1-01 | `calculate_permission_diff` and PermissionGraph builder | D1 | P2-D1-02 | in-progress | Graph matches expected added, removed and unchanged sets in tests | - |
 | P5-D1-02 | `revoke_permissions` with audit event and session stop | D1 | P5-D1-01, P3-D1-02 | todo | Revoked rules deny the next ActionRequest (SEC-08). Audit event written | - |
 | P5-D2-01 | Blast Radius view using React Flow, with a keyboard-accessible list alternative | D2 | P1-D2-01 | todo | Graph and list show the same nodes. Keyboard-only navigation works | - |
 | P5-D2-02 | Live Lens charts using Recharts, with a table alternative | D2 | P3-D2-02 | todo | Each chart has an equivalent table. Colour is not the only signal | - |
