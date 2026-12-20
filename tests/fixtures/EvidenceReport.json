@@ -1,0 +1,63 @@
+[
+  {
+    "id": "rpt_01J9Z3K8V0XQ7T5R2M4NRPT001",
+    "generatedAt": "2026-12-20T11:00:00Z",
+    "scope": { "sessionIds": ["ses_01J9Z3K8V0XQ7T5R2M4NSES001", "ses_01J9Z3K8V0XQ7T5R2M4NSES003", "ses_01J9Z3K8V0XQ7T5R2M4NSES005"], "from": "2026-12-20T08:00:00Z", "to": "2026-12-20T11:00:00Z" },
+    "contractIds": ["ctr_01J9Z3K8V0XQ7T5R2M4NCTR001", "ctr_01J9Z3K8V0XQ7T5R2M4NCTR002"],
+    "summary": { "decisionsTotal": 13, "allowed": 2, "denied": 9, "requireApproval": 2, "approvalsExpired": 1, "eventsTotal": 4 },
+    "enforcementSnapshot": {
+      "platform": "windows_wsl2",
+      "capabilities": [
+        { "name": "action_authorization", "status": "enforced", "verified": false, "notes": "Mock fixture: not verified" },
+        { "name": "file_access_control", "status": "advisory", "verified": false, "notes": "Advisory only; not verified" },
+        { "name": "network_egress_control", "status": "unsupported", "verified": false },
+        { "name": "process_isolation", "status": "unsupported", "verified": false },
+        { "name": "env_secret_scrubbing", "status": "advisory", "verified": false },
+        { "name": "approval_gate", "status": "advisory", "verified": false }
+      ],
+      "provenance": "mock"
+    },
+    "limitations": [
+      "action_authorization: enforced, not verified",
+      "file_access_control: advisory, not verified",
+      "network_egress_control: unsupported",
+      "process_isolation: unsupported",
+      "env_secret_scrubbing: advisory, not verified",
+      "approval_gate: advisory, not verified"
+    ],
+    "redacted": true,
+    "format": "json",
+    "outputPath": "/ws/reports/evidence-demo.json",
+    "provenance": "mock"
+  },
+  {
+    "id": "rpt_01J9Z3K8V0XQ7T5R2M4NRPT002",
+    "generatedAt": "2026-12-20T11:05:00Z",
+    "scope": { "sessionIds": ["ses_01J9Z3K8V0XQ7T5R2M4NSES003"] },
+    "contractIds": ["ctr_01J9Z3K8V0XQ7T5R2M4NCTR002"],
+    "summary": { "decisionsTotal": 11, "allowed": 2, "denied": 7, "requireApproval": 2, "approvalsExpired": 1, "eventsTotal": 4 },
+    "enforcementSnapshot": {
+      "platform": "windows_wsl2",
+      "capabilities": [
+        { "name": "action_authorization", "status": "enforced", "verified": false, "notes": "Mock fixture: not verified" },
+        { "name": "file_access_control", "status": "advisory", "verified": false, "notes": "Advisory only; not verified" },
+        { "name": "network_egress_control", "status": "unsupported", "verified": false },
+        { "name": "process_isolation", "status": "unsupported", "verified": false },
+        { "name": "env_secret_scrubbing", "status": "advisory", "verified": false },
+        { "name": "approval_gate", "status": "advisory", "verified": false }
+      ],
+      "provenance": "mock"
+    },
+    "limitations": [
+      "action_authorization: enforced, not verified",
+      "file_access_control: advisory, not verified",
+      "network_egress_control: unsupported",
+      "process_isolation: unsupported",
+      "env_secret_scrubbing: advisory, not verified",
+      "approval_gate: advisory, not verified"
+    ],
+    "redacted": true,
+    "format": "markdown",
+    "provenance": "mock"
+  }
+]

@@ -26,6 +26,8 @@ CI: generated TS drift check; detect gates removed; actions pinned by SHA; devel
 - Docs research for `P3-D1-01` (hook coverage) and `P4-D1-02` (OS isolation) is done. Both stay `in-progress` until live hook tests and per-platform spikes run.
 - Toolchain pinned (`P0-D1-04`): Rust 1.99.1, Node 26.13.1, pnpm 12.30.1. Check commands are in [CONTRIBUTING.md](CONTRIBUTING.md) and pass on a clean clone (macOS).
 - Permission diff and PermissionGraph builder (`P5-D1-01`, in progress, branch `feat/d1-permission-diff` on top of #10): `calculate_permission_diff` in `sentinel-contracts`, 8 tests pass. Not yet exposed as an operation.
+- Synthetic fixtures (`P1-D2-02`): 12 files in `tests/fixtures/`, one per model with a `provenance` field. All objects are `mock` (SecurityEvent is `simulated`). They cover every value of every enum that a model can hold, and one ProtectedSession per SessionState. All 12 strict-parse with `sentinel-types` and round-trip identically (checked locally on Windows; the committed Rust test is `P1-D1-03`). Not coverable in models: `Resolution`, and the ErrorCodes `approval_required`, `approval_expired` and `local_model_unavailable`, which only appear in requests and error envelopes.
+- Developer 2 can clone, check out `develop` and push `feat/d2-` branches (`P0-D2-01`, done).
 - Shared wire types built against the INTERFACES.md v0.1.0 draft (`P1-D1-02`, in progress): `crates/sentinel-types` (serde) generates TypeScript into `packages/shared-types` with ts-rs, plus a hand-written `Transport` interface. 17 wire tests pass (round trips, fail-closed rejection of unknown values and fields, exact enum strings). Value rules such as `redacted` must be true, the 200-item audit page limit and conditionally required fields are not checked at the wire layer; they belong to the backend in P2.
 - `P4-D1-01` in progress on `feat/d1-workspace-boundary`: `sentinel-sandbox` path, network and shell normalization with symlink and traversal denial. Tests only. Nothing enforced: nothing calls it yet, and the check is TOCTOU-limited until `P4-D1-02`.
 
@@ -33,7 +35,7 @@ CI: generated TS drift check; detect gates removed; actions pinned by SHA; devel
 
 | Blocker | Effect | Owner | Status |
 |---------|--------|-------|--------|
-| Developer 2 collaborator invitation not yet accepted | Developer 2 cannot push branches (`P0-D2-01`) | D2 | open |
+| Developer 2 collaborator invitation not yet accepted | Developer 2 cannot push branches (`P0-D2-01`) | D2 | resolved |
 
 ## Interface changes
 
@@ -63,4 +65,6 @@ Platform enforcement status is tracked in the matrix in [TESTING.md](TESTING.md)
 ## Next tasks
 
 - **Developer 1:** `P2-D1-02` is in open PR #10, not merged. `sentinel-contracts` validates contracts with field paths, rejects Unicode format characters in resources, names and descriptions, and gates `create_contract` on `userConfirmed`. 30 crate tests pass. `defaultEffect` rejection is tested in the `sentinel-types` wire tests. No enforcement is claimed. Developer 2 can start `P1-D2-01` against `packages/shared-types`, and review INTERFACES.md v0.2.0 (PR #7).
+- **Developer 1:** `P1-D1-03` is in progress on `test/d1-wire-fixtures`, stacked on the fixtures PR (#18). It adds a strict-parse and round-trip test for every fixture, and wire tests for operations and the error envelope.
+- **Developer 1:** `P2-D1-02` (contracts; needs the resource pattern syntax decision). Developer 2 can start `P1-D2-01` against `packages/shared-types`, and review INTERFACES.md v0.2.0 (PR #7).
 - **Developer 2:** `P0-D2-01` (accept invitation and confirm clone). Then `P0-D2-02` (review INTERFACES.md draft). Then `P0-D2-03` (frontend licence checks).
