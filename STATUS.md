@@ -37,11 +37,9 @@ CI: generated TS drift check; detect gates removed; actions pinned by SHA; devel
 - Shared wire types built against the INTERFACES.md v0.1.0 draft (`P1-D1-02`, in progress): `crates/sentinel-types` (serde) generates TypeScript into `packages/shared-types` with ts-rs, plus a hand-written `Transport` interface. 17 wire tests pass (round trips, fail-closed rejection of unknown values and fields, exact enum strings). Value rules such as `redacted` must be true, the 200-item audit page limit and conditionally required fields are not checked at the wire layer; they belong to the backend in P2.
 - `P4-D1-01` in progress on `feat/d1-workspace-boundary`: `sentinel-sandbox` path, network and shell normalization with symlink and traversal denial. Tests only. Nothing enforced: nothing calls it yet, and the check is TOCTOU-limited until `P4-D1-02`.
 - `fix/d1-sandbox-shell` (hardens the `P4-D1-01` shell normalizer): `normalize_shell` rejects chained, substituted, path-qualified and non-space/tab-whitespace commands and returns the first token unchanged, so an allow-`git` rule no longer matches `git status && curl x` or `/tmp/evil/git`. 9 crate tests pass. Nothing enforced: nothing calls it yet.
-<<<<<<< HEAD
 - `P4-D1-03` (environment part) in progress on `feat/d1-env-scrub`: `sentinel-sandbox` env scrubbing library done (SEC-06 tests pass), not yet applied to a launched session. The session state machine is not started.
-=======
 - `feat/d1-wire-sandbox` (stacked on the two fixes above): `Authorizer` now takes a `sentinel_sandbox::Workspace` and normalizes hook resources with the sandbox (symlink and `..` escapes denied). MCP names pass through to the evaluator; delete and secret kinds stay denied. Tests only; still nothing enforced.
->>>>>>> origin/feat/d1-wire-sandbox
+- `fix/d1-search-root-globs` (stacked on #37 and #49): Grep and Glob search roots now also hit a deny or approval glob rule whose literal prefix is above the root (`/ws/**/.env` vs Grep `/ws/src`), via `sentinel_policy::search_root_verdict` in the authorizer. `evaluate` stays tool-agnostic. Tests only; still nothing enforced.
 
 ## Blockers
 

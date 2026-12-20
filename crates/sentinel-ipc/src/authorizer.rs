@@ -1,9 +1,11 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use sentinel_policy::evaluate;
+use sentinel_policy::{evaluate, search_root_verdict};
 use sentinel_sandbox::{Context, Workspace, normalize};
-use sentinel_types::{ActionKind, ActionRequest, ActionSource, ProtectedSession, SecurityContract};
+use sentinel_types::{
+    ActionKind, ActionRequest, ActionSource, Effect, ProtectedSession, SecurityContract,
+};
 
 use crate::{HookRequest, HookResponse, MAX_MESSAGE_BYTES, PROTOCOL_VERSION};
 
@@ -72,14 +74,23 @@ impl Authorizer {
             agent_id: self.session.agent_id.clone(),
             action_kind: req.action_kind,
             resource: req.raw_resource.clone(),
-            normalized_resource: Some(normalized),
+            normalized_resource: Some(normalized.clone()),
             source: ActionSource::ClaudeCodeHook,
             payload_summary: None,
             // shortcut: epoch placeholder; real clock arrives with the audit log (P6-D1-01).
             requested_at: "1970-01-01T00:00:00Z".into(),
             provenance: self.session.provenance,
         };
-        let v = evaluate(&action, Some(&self.session), Some(&self.contract));
+        let mut v = evaluate(&action, Some(&self.session), Some(&self.contract));
+        // Grep and Glob send a search root; a deny or approval glob rule above it can still match files below.
+        if req.action_kind == ActionKind::FileRead
+            && matches!(req.tool_name.as_str(), "Grep" | "Glob")
+            && v.effect != Effect::Deny
+            && let Some(hit) = search_root_verdict(&self.contract, &normalized)
+            && (hit.effect == Effect::Deny || v.effect == Effect::Allow)
+        {
+            v = hit;
+        }
         HookResponse::new(v.effect, &v.reason)
     }
 }
@@ -128,6 +139,11 @@ mod tests {
     }
 
     fn authorizer(ws: &std::path::Path, token: &str) -> Authorizer {
+        authorizer_with(ws, token, &[])
+    }
+
+    /// `extra`: `(effect, pattern relative to the workspace)` FileRead rules.
+    fn authorizer_with(ws: &std::path::Path, token: &str, extra: &[(Effect, &str)]) -> Authorizer {
         let ws_s = ws.to_str().unwrap();
         let rule = |id: &str, kind, res: String| PolicyRule {
             id: id.into(),
@@ -163,7 +179,22 @@ mod tests {
                 rule("rul_1", ActionKind::FileRead, format!("{ws_s}/**")),
                 rule("rul_2", ActionKind::ShellExec, "git".into()),
                 rule("rul_3", ActionKind::McpCall, "files/*".into()),
-            ],
+            ]
+            .into_iter()
+            .chain(
+                extra
+                    .iter()
+                    .enumerate()
+                    .map(|(i, (effect, pat))| PolicyRule {
+                        effect: *effect,
+                        ..rule(
+                            &format!("rul_x{i}"),
+                            ActionKind::FileRead,
+                            format!("{ws_s}{pat}"),
+                        )
+                    }),
+            )
+            .collect(),
             approved_at: None,
             provenance: Provenance::Simulated,
             created_at: "2026-12-20T00:00:00Z".into(),
@@ -182,6 +213,14 @@ mod tests {
             cwd: "/".into(),
             tool_use_id: "tu".into(),
         }
+    }
+
+    fn tool(a: &Authorizer, tool: &str, raw: &str) -> Effect {
+        let r = HookRequest {
+            tool_name: tool.into(),
+            ..req(ActionKind::FileRead, raw)
+        };
+        a.authorize(&r).effect
     }
 
     fn effect(a: &Authorizer, kind: ActionKind, raw: &str) -> Effect {
@@ -269,5 +308,40 @@ mod tests {
         assert_eq!(effect(&a, ActionKind::SecretAccess, "x"), Effect::Deny);
         let f = format!("{}/a", ws.display());
         assert_eq!(effect(&a, ActionKind::FileDelete, &f), Effect::Deny);
+    }
+
+    #[test]
+    fn search_root_above_glob_rule_is_denied_or_gated() {
+        let (ws, _) = dirs("search");
+        std::fs::create_dir_all(ws.join("src")).unwrap();
+        std::fs::create_dir_all(ws.join("other")).unwrap();
+        std::fs::write(ws.join("src/main.rs"), "x").unwrap();
+        std::fs::write(ws.join("src/.env"), "x").unwrap();
+        let w = ws.display();
+        let a = authorizer_with(
+            &ws,
+            TOKEN,
+            &[
+                (Effect::Deny, "/**/.env"),
+                (Effect::RequireApproval, "/**/*.pem"),
+            ],
+        );
+        for t in ["Grep", "Glob"] {
+            assert_eq!(tool(&a, t, &format!("{w}/src")), Effect::Deny, "{t}");
+        }
+        assert_eq!(tool(&a, "Read", &format!("{w}/src/main.rs")), Effect::Allow);
+        assert_eq!(tool(&a, "Read", &format!("{w}/src")), Effect::Allow);
+        assert_eq!(tool(&a, "Read", &format!("{w}/src/.env")), Effect::Deny);
+        // Only an approval rule: gated for search tools, free for plain reads.
+        let b = authorizer_with(&ws, TOKEN, &[(Effect::RequireApproval, "/**/*.pem")]);
+        assert_eq!(
+            tool(&b, "Grep", &format!("{w}/src")),
+            Effect::RequireApproval
+        );
+        assert_eq!(tool(&b, "Read", &format!("{w}/src/main.rs")), Effect::Allow);
+        // A rule that cannot reach below the root does not hit.
+        let c = authorizer_with(&ws, TOKEN, &[(Effect::Deny, "/src/.env")]);
+        assert_eq!(tool(&c, "Grep", &format!("{w}/other")), Effect::Allow);
+        assert_eq!(tool(&c, "Grep", &format!("{w}/src")), Effect::Deny);
     }
 }
