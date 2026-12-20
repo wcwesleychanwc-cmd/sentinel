@@ -10,7 +10,7 @@ use crate::agent::AgentKind;
 use crate::approval::ApprovalStatus;
 use crate::cloud_model::CloudProvider;
 use crate::common::ErrorCode;
-use crate::contract::{PolicyRuleInput, ProposalSource, SecurityContract};
+use crate::contract::{ContractStatus, PolicyRuleInput, ProposalSource, SecurityContract};
 use crate::event::{EventCategory, SecurityEvent};
 use crate::evidence::ReportFormat;
 
@@ -109,6 +109,18 @@ pub struct StartSessionRequest {
 #[ts(export)]
 pub struct StopSessionRequest {
     pub session_id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export)]
+pub struct ListContractsRequest {
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[ts(optional)]
+    pub agent_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[ts(optional)]
+    pub status: Option<ContractStatus>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

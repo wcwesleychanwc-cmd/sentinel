@@ -144,6 +144,7 @@ dependencies = [
 name = "sentinel-contracts"
 version = "0.1.0"
 dependencies = [
+ "sentinel-policy",
  "sentinel-types",
  "serde_json",
 ]
