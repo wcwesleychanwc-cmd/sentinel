@@ -4,20 +4,29 @@ Last updated: 2026-12-20. Update this file in every PR that changes project stat
 
 **Current phase:** P0, Foundation and repository. **Nothing is enforced yet.** No capability below is verified.
 
+**Workload split (2026-12-20):** Developer 1 takes backend and heavy work; Developer 2 takes lightweight frontend work. See [TASKS.md](TASKS.md).
+CI: generated TS drift check; detect gates removed; actions pinned by SHA; develop requires 1 approving review and secrets-scan.
+
 ## Completed
 
 - Repository created on GitHub, with Apache-2.0 licence (`LICENSE`).
 - `main` and `develop` exist. `main` is protected against force-push and deletion (`P0-D1-01`, done).
 - Foundation documentation in progress on branch `docs/foundation` (`P0-D1-02`).
+- Session state machine (`P4-D1-03`, in progress): `crates/sentinel-sessions` follows the INTERFACES.md ProtectedSession transitions, with tests. Environment and secret scrubbing not started. Nothing enforced; no session runs yet.
 - Dependency spike passed (`P0-D1-03`): Cedar 4.16.0, rmcp 3.16.0, rusqlite 0.44.0, Tokio 1.54.2 and Serde build and run on Rust 1.99.1. Tauri 2.13.1 passes `cargo check` only. Versions and licences in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). No dependency added yet.
 - `develop` protected (`P0-D1-05`), 2026-12-20: required checks `rust-fmt`, `rust-clippy`, `rust-test`, `interfaces-md`, `frontend-typecheck`, `frontend-lint`, `frontend-test`. Force-push and deletion are disabled. Admins can still override. Verified: a force-push and a delete on a branch with identical rules were rejected, and a test PR with a failing `rust-fmt` was blocked from merging (PR #6, closed).
+- Audit log (`P6-D1-01`, in progress on `feat/d1-audit-log`): `crates/sentinel-audit` stores events append-only in SQLite (WAL) and pages `get_audit_history` newest first with a cursor. 11 tests pass. Not yet wired to the backend IPC.
 - Cedar check (`P2-D1-01`): `crates/sentinel-policy` added with cedar-policy 4.16.0, and 8 tests pass. Deterministic over repeated runs. Finding: a forbid that errors is skipped by Cedar, so the evaluator must deny on any error (`P2-D1-03`). See ARCHITECTURE.md risks.
 - Policy evaluator (`P2-D1-03`): `sentinel-policy::evaluate` is a pure library function with plain-Rust rule matching (Cedar dropped, see ARCHITECTURE.md risks). 34 tests in `crates/sentinel-policy/tests/evaluate.rs` pass. Deny and require_approval rules on files match case-insensitively (NFC plus lowercase); allow rules stay byte-exact. Network requests must carry a port. A real request is denied against a non-real session or contract. Unicode format characters are rejected. Nothing calls it at runtime yet, so nothing is enforced.
 - Authorization hook (`P3-D1-02`, in progress): `integrations/claude-code` (binary `sentinel-hook`) and `crates/sentinel-ipc` (wire types, `Authorizer`) with tests that run the built binary against a test socket server and fail closed on every error path. Not wired into a running app, not live-tested with Claude Code, Windows always denies. Nothing is enforced.
 - Deadline confirmed by Developer 2 from the Devpost rules (partn.md R6): submissions close December 27, 2026, 12:00 PM ET (9:00 AM PT). The video must be 3 minutes or less, and the repository needs a clear README.
 - INTERFACES.md v0.2.0 approved by both developers (PR #7, `P1-D1-01`). The shared types match it (`P1-D1-02`).
+- `get_app_status` backend logic (`P1-D1-04`): `crates/sentinel-core` reports schema version, platform, and every capability as `unsupported` and unverified. Not yet exposed through Tauri (needs the `apps/desktop` scaffold).
+- Threat model draft v1 (`P0-D1-06`): 17 threats; 14 mapped to SEC tests. Hook and OS isolation rows updated from documentation research (`docs/architecture/claude-code-hooks.md`, `docs/architecture/os-isolation.md`). Live hook tests and OS spikes have not run, so nothing is enforced yet.
+- Docs research for `P3-D1-01` (hook coverage) and `P4-D1-02` (OS isolation) is done. Both stay `in-progress` until live hook tests and per-platform spikes run.
 - Toolchain pinned (`P0-D1-04`): Rust 1.99.1, Node 26.13.1, pnpm 12.30.1. Check commands are in [CONTRIBUTING.md](CONTRIBUTING.md) and pass on a clean clone (macOS).
 - Shared wire types built against the INTERFACES.md v0.1.0 draft (`P1-D1-02`, in progress): `crates/sentinel-types` (serde) generates TypeScript into `packages/shared-types` with ts-rs, plus a hand-written `Transport` interface. 17 wire tests pass (round trips, fail-closed rejection of unknown values and fields, exact enum strings). Value rules such as `redacted` must be true, the 200-item audit page limit and conditionally required fields are not checked at the wire layer; they belong to the backend in P2.
+- `P4-D1-01` in progress on `feat/d1-workspace-boundary`: `sentinel-sandbox` path, network and shell normalization with symlink and traversal denial. Tests only. Nothing enforced: nothing calls it yet, and the check is TOCTOU-limited until `P4-D1-02`.
 
 ## Blockers
 
@@ -27,8 +36,8 @@ Last updated: 2026-12-20. Update this file in every PR that changes project stat
 
 ## Interface changes
 
-- None merged.
-- [INTERFACES.md](INTERFACES.md) is at v0.1.0, a draft not yet approved by both developers.
+- [INTERFACES.md](INTERFACES.md) v0.2.0 is approved and merged (PR #7).
+- INTERFACES.md v0.3.0 (local AI required, optional cloud providers): interface v0.3.0 drafted in PR #14, awaiting Developer 2 approval (partn.md R7).
 
 ## Capability status
 
@@ -44,12 +53,13 @@ Last updated: 2026-12-20. Update this file in every PR that changes project stat
 | Controlled execution and isolation, Windows WSL2 | No | No |
 | Blast Radius | No | No |
 | Audit and evidence | No | No |
-| Local AI (Ollama) | No | No |
+| Local AI (Ollama), required feature | No | No |
+| Optional cloud providers (Anthropic, OpenAI, Gemini) | No | No |
 | Application UI | No | No |
 
 Platform enforcement status is tracked in the matrix in [TESTING.md](TESTING.md). Every cell is Unverified.
 
 ## Next tasks
 
-- **Developer 1:** `P2-D1-02` (contracts; needs the resource pattern syntax decision). Developer 2 can start `P1-D2-01` against `packages/shared-types`, and review INTERFACES.md v0.2.0 (PR #7).
+- **Developer 1:** `P2-D1-02` is in open PR #10, not merged. `sentinel-contracts` validates contracts with field paths, rejects Unicode format characters in resources, names and descriptions, and gates `create_contract` on `userConfirmed`. 30 crate tests pass. `defaultEffect` rejection is tested in the `sentinel-types` wire tests. No enforcement is claimed. Developer 2 can start `P1-D2-01` against `packages/shared-types`, and review INTERFACES.md v0.2.0 (PR #7).
 - **Developer 2:** `P0-D2-01` (accept invitation and confirm clone). Then `P0-D2-02` (review INTERFACES.md draft). Then `P0-D2-03` (frontend licence checks).

@@ -298,6 +298,7 @@ fn authorizer(ws: &str) -> Authorizer {
         status: ContractStatus::Active,
         default_effect: DefaultEffect::Deny,
         intent: None,
+        proposal_source: None,
         rules: vec![
             rule(
                 "rul_1",
