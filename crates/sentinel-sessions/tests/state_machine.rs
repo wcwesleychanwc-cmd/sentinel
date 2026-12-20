@@ -2,12 +2,14 @@
 
 use sentinel_sessions::{SessionError, SessionRegistry};
 use sentinel_types::{
-    EnforcementStatus, ErrorCode, ErrorEnvelope, Platform, ProtectedSession, Provenance,
-    SessionState,
+    ContractStatus, DefaultEffect, EnforcementStatus, ErrorCode, ErrorEnvelope, Platform,
+    ProtectedSession, Provenance, SecurityContract, SessionState,
 };
 
 use SessionState::*;
 
+const AGENT: &str = "agt_01J9Z3K8V0XQ7T5R2M4N6P8S0A";
+const OTHER_AGENT: &str = "agt_01J9Z3K8V0XQ7T5R2M4N6P8S0B";
 const SESSION: &str = "ses_01J9Z3K8V0XQ7T5R2M4N6P8S0A";
 const SESSION_B: &str = "ses_01J9Z3K8V0XQ7T5R2M4N6P8S0B";
 const SESSION_C: &str = "ses_01J9Z3K8V0XQ7T5R2M4N6P8S0C";
@@ -37,7 +39,7 @@ const ALLOWED: [(SessionState, SessionState); 7] = [
 fn session(id: &str, contract: &str) -> ProtectedSession {
     ProtectedSession {
         id: id.to_owned(),
-        agent_id: "agt_01J9Z3K8V0XQ7T5R2M4N6P8S0A".to_owned(),
+        agent_id: AGENT.to_owned(),
         contract_id: contract.to_owned(),
         state: Created,
         enforcement_level: EnforcementStatus::Advisory,
@@ -58,17 +60,41 @@ fn synthetic_error() -> ErrorEnvelope {
     }
 }
 
-/// Moves a session like `transition`, except `Failed`, which needs an error and goes through `fail`.
+/// A synthetic contract for `id`, owned by `AGENT`.
+fn contract(id: &str, status: ContractStatus) -> SecurityContract {
+    SecurityContract {
+        id: id.to_owned(),
+        agent_id: AGENT.to_owned(),
+        name: "Synthetic contract".to_owned(),
+        status,
+        default_effect: DefaultEffect::Deny,
+        intent: None,
+        rules: Vec::new(),
+        approved_at: Some(T0.to_owned()),
+        provenance: Provenance::Mock,
+        created_at: T0.to_owned(),
+        updated_at: T0.to_owned(),
+    }
+}
+
+fn active_contract(id: &str) -> SecurityContract {
+    contract(id, ContractStatus::Active)
+}
+
+/// Moves a session the way the public API does: `begin` and `activate` under an active contract,
+/// `fail` for `Failed`, and `transition` for the rest.
 fn move_to(
     reg: &mut SessionRegistry,
     id: &str,
     to: SessionState,
     now: &str,
 ) -> Result<SessionState, SessionError> {
-    if to == Failed {
-        reg.fail(id, synthetic_error(), now).map(|s| s.state)
-    } else {
-        reg.transition(id, to, now).map(|s| s.state)
+    let active = active_contract(&reg.get(id).expect("exists").contract_id);
+    match to {
+        Starting => reg.begin(id, &active, now).map(|s| s.state),
+        Active => reg.activate(id, &active, now).map(|s| s.state),
+        Failed => reg.fail(id, synthetic_error(), now).map(|s| s.state),
+        _ => reg.transition(id, to, now).map(|s| s.state),
     }
 }
 
@@ -196,19 +222,118 @@ fn revoke_leaves_created_session_unchanged() {
 }
 
 #[test]
-fn transition_never_reaches_failed() {
+fn transition_never_reaches_starting_active_or_failed() {
     for from in ALL {
-        let mut reg = registry_at(from);
-        let error_before = reg.get(SESSION).expect("exists").error.clone();
+        for to in [Starting, Active, Failed] {
+            let mut reg = registry_at(from);
+            let error_before = reg.get(SESSION).expect("exists").error.clone();
+            assert_eq!(
+                reg.transition(SESSION, to, T1).map(|s| s.state),
+                Err(SessionError::InvalidTransition { from, to }),
+                "{from:?} -> {to:?}"
+            );
+            let s = reg.get(SESSION).expect("exists");
+            assert_eq!(s.state, from);
+            assert_eq!(s.error, error_before);
+        }
+    }
+}
+
+#[test]
+fn begin_starts_created_session_under_active_contract() {
+    let mut reg = registry_at(Created);
+    let s = reg
+        .begin(SESSION, &active_contract(CONTRACT), T1)
+        .expect("begin");
+    assert_eq!(s.state, Starting);
+    assert_eq!(s.started_at, None);
+}
+
+#[test]
+fn begin_refuses_a_contract_that_is_not_active_and_keeps_session_created() {
+    let mut wrong_agent = active_contract(CONTRACT);
+    wrong_agent.agent_id = OTHER_AGENT.to_owned();
+    let cases = [
+        ("revoked", contract(CONTRACT, ContractStatus::Revoked)),
+        ("proposed", contract(CONTRACT, ContractStatus::Proposed)),
+        ("superseded", contract(CONTRACT, ContractStatus::Superseded)),
+        ("wrong contract id", active_contract(OTHER_CONTRACT)),
+        ("wrong agent", wrong_agent),
+    ];
+    for (label, bad) in cases {
+        let mut reg = registry_at(Created);
         assert_eq!(
-            reg.transition(SESSION, Failed, T1).map(|s| s.state),
-            Err(SessionError::InvalidTransition { from, to: Failed }),
-            "{from:?}"
+            reg.begin(SESSION, &bad, T1).map(|s| s.state),
+            Err(SessionError::ContractNotActive),
+            "{label}"
         );
         let s = reg.get(SESSION).expect("exists");
-        assert_eq!(s.state, from);
-        assert_eq!(s.error, error_before);
+        assert_eq!(s.state, Created, "{label}");
+        assert_eq!(s.error, None, "{label}");
     }
+}
+
+#[test]
+fn activate_with_active_contract_sets_started_at() {
+    let mut reg = registry_at(Starting);
+    let s = reg
+        .activate(SESSION, &active_contract(CONTRACT), T1)
+        .expect("activate");
+    assert_eq!(s.state, Active);
+    assert_eq!(s.started_at.as_deref(), Some(T1));
+    assert_eq!(s.error, None);
+}
+
+#[test]
+fn activate_with_dead_contract_fails_the_starting_session() {
+    let mut reg = registry_at(Starting);
+    let revoked = contract(CONTRACT, ContractStatus::Revoked);
+
+    assert_eq!(
+        reg.activate(SESSION, &revoked, T1).map(|s| s.state),
+        Err(SessionError::ContractNotActive)
+    );
+
+    let s = reg.get(SESSION).expect("exists");
+    assert_eq!(s.state, Failed);
+    assert_eq!(s.started_at, None);
+    assert_eq!(s.stopped_at.as_deref(), Some(T1));
+    assert_eq!(
+        s.error,
+        Some(ErrorEnvelope {
+            code: ErrorCode::ContractInvalid,
+            message: "Contract is not active.".to_owned(),
+            details: None,
+        })
+    );
+}
+
+#[test]
+fn activate_outside_starting_is_invalid_and_never_fails_the_session() {
+    let mut reg = registry_at(Active);
+    let revoked = contract(CONTRACT, ContractStatus::Revoked);
+
+    assert_eq!(
+        reg.activate(SESSION, &revoked, T1).map(|s| s.state),
+        Err(SessionError::InvalidTransition {
+            from: Active,
+            to: Active
+        })
+    );
+    assert_eq!(reg.get(SESSION).expect("exists").state, Active);
+}
+
+#[test]
+fn revoked_contract_cannot_start_a_created_session() {
+    let mut reg = registry_at(Created);
+    let revoked = contract(CONTRACT, ContractStatus::Revoked);
+
+    assert!(reg.stop_for_contract(CONTRACT, T1).is_empty());
+    assert_eq!(
+        reg.begin(SESSION, &revoked, T2).map(|s| s.state),
+        Err(SessionError::ContractNotActive)
+    );
+    assert_eq!(reg.get(SESSION).expect("exists").state, Created);
 }
 
 #[test]
@@ -281,7 +406,8 @@ fn create_requires_created_state() {
 fn unknown_id_is_not_found() {
     let mut reg = SessionRegistry::default();
     assert_eq!(
-        reg.transition(SESSION, Starting, T0).map(|s| s.state),
+        reg.begin(SESSION, &active_contract(CONTRACT), T0)
+            .map(|s| s.state),
         Err(SessionError::NotFound)
     );
     assert!(reg.get(SESSION).is_none());
@@ -291,14 +417,16 @@ fn unknown_id_is_not_found() {
 fn timestamps_follow_the_state() {
     let mut reg = SessionRegistry::default();
     reg.create(session(SESSION, CONTRACT)).expect("create");
-    reg.transition(SESSION, Starting, T0).expect("starting");
+    reg.begin(SESSION, &active_contract(CONTRACT), T0)
+        .expect("starting");
     let s = reg.get(SESSION).expect("exists");
     assert_eq!(
         (s.started_at.as_deref(), s.stopped_at.as_deref()),
         (None, None)
     );
 
-    reg.transition(SESSION, Active, T1).expect("active");
+    reg.activate(SESSION, &active_contract(CONTRACT), T1)
+        .expect("active");
     reg.transition(SESSION, Stopping, T2).expect("stopping");
     let s = reg.get(SESSION).expect("exists");
     assert_eq!(s.started_at.as_deref(), Some(T1));
@@ -325,6 +453,10 @@ fn failed_sets_stopped_at_and_keeps_provenance() {
 fn error_codes_map_to_wire_codes() {
     assert_eq!(SessionError::NotFound.code(), ErrorCode::NotFound);
     assert_eq!(SessionError::Duplicate.code(), ErrorCode::Conflict);
+    assert_eq!(
+        SessionError::ContractNotActive.code(),
+        ErrorCode::ContractInvalid
+    );
     assert_eq!(
         SessionError::InvalidTransition {
             from: Active,

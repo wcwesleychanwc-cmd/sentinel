@@ -3,7 +3,9 @@
 
 use std::collections::BTreeMap;
 
-use sentinel_types::{ErrorCode, ErrorEnvelope, ProtectedSession, SessionState};
+use sentinel_types::{
+    ContractStatus, ErrorCode, ErrorEnvelope, ProtectedSession, SecurityContract, SessionState,
+};
 
 /// The allowed transitions, exactly as INTERFACES.md lists them. Anything else is rejected.
 /// Both matches are exhaustive, so adding a state breaks the build until its rules are written.
@@ -38,6 +40,7 @@ pub enum SessionError {
         from: SessionState,
         to: SessionState,
     },
+    ContractNotActive,
 }
 
 impl SessionError {
@@ -47,6 +50,7 @@ impl SessionError {
             Self::NotFound => ErrorCode::NotFound,
             Self::Duplicate => ErrorCode::Conflict,
             Self::InvalidTransition { .. } => ErrorCode::SessionStateInvalid,
+            Self::ContractNotActive => ErrorCode::ContractInvalid,
         }
     }
 }
@@ -74,7 +78,8 @@ impl SessionRegistry {
     }
 
     /// Moves a session to `to` if the table allows it. A rejected move changes nothing.
-    /// `Failed` is rejected here because a failed session must carry an error: use `fail`.
+    /// `Starting` and `Active` are rejected here because they need a contract check: use `begin`
+    /// and `activate`. `Failed` is rejected because a failed session must carry an error: use `fail`.
     pub fn transition(
         &mut self,
         id: &str,
@@ -82,13 +87,65 @@ impl SessionRegistry {
         now: &str,
     ) -> Result<&ProtectedSession, SessionError> {
         let session = self.sessions.get_mut(id).ok_or(SessionError::NotFound)?;
-        if to == SessionState::Failed {
+        if matches!(
+            to,
+            SessionState::Starting | SessionState::Active | SessionState::Failed
+        ) {
             return Err(SessionError::InvalidTransition {
                 from: session.state,
                 to,
             });
         }
         apply(session, to, now)?;
+        Ok(session)
+    }
+
+    /// Starts a `created` session. The contract must be active and match the session's contract
+    /// and agent. On failure the session stays `created`, because `created` has no exit except `starting`.
+    pub fn begin(
+        &mut self,
+        id: &str,
+        contract: &SecurityContract,
+        now: &str,
+    ) -> Result<&ProtectedSession, SessionError> {
+        let session = self.sessions.get_mut(id).ok_or(SessionError::NotFound)?;
+        if !allowed(session.state, SessionState::Starting) {
+            return Err(SessionError::InvalidTransition {
+                from: session.state,
+                to: SessionState::Starting,
+            });
+        }
+        check_contract(session, contract)?;
+        apply(session, SessionState::Starting, now)?;
+        Ok(session)
+    }
+
+    /// Activates a `starting` session. The contract check runs the same way as in `begin`.
+    /// If it fails, the session is failed with `contract_invalid`, so it never stays `starting` under a dead contract.
+    pub fn activate(
+        &mut self,
+        id: &str,
+        contract: &SecurityContract,
+        now: &str,
+    ) -> Result<&ProtectedSession, SessionError> {
+        let session = self.sessions.get_mut(id).ok_or(SessionError::NotFound)?;
+        if !allowed(session.state, SessionState::Active) {
+            return Err(SessionError::InvalidTransition {
+                from: session.state,
+                to: SessionState::Active,
+            });
+        }
+        // Only `starting` gets here, and `starting` may fail, so this fail is always allowed.
+        if let Err(error) = check_contract(session, contract) {
+            let envelope = ErrorEnvelope {
+                code: ErrorCode::ContractInvalid,
+                message: "Contract is not active.".to_owned(),
+                details: None,
+            };
+            fail_session(session, envelope, now)?;
+            return Err(error);
+        }
+        apply(session, SessionState::Active, now)?;
         Ok(session)
     }
 
@@ -106,8 +163,7 @@ impl SessionRegistry {
 
     /// Revoking a whole contract stops its active sessions and fails its starting sessions
     /// (INTERFACES.md). Returns the ids of every session it changed.
-    /// Created sessions are left unchanged because the table has no exit from `created` other
-    /// than `starting`. `start_session` must re-check the contract before it starts one.
+    /// Created sessions are left in place, and `begin` refuses them because it checks the contract.
     pub fn stop_for_contract(&mut self, contract_id: &str, now: &str) -> Vec<String> {
         let mut changed = Vec::new();
         for session in self.sessions.values_mut() {
@@ -159,6 +215,21 @@ fn apply(session: &mut ProtectedSession, to: SessionState, now: &str) -> Result<
         SessionState::Created | SessionState::Starting | SessionState::Stopping => {}
     }
     Ok(())
+}
+
+/// A session runs only under the contract it was created with, for the same agent, while that contract is active.
+fn check_contract(
+    session: &ProtectedSession,
+    contract: &SecurityContract,
+) -> Result<(), SessionError> {
+    if contract.status == ContractStatus::Active
+        && contract.id == session.contract_id
+        && contract.agent_id == session.agent_id
+    {
+        Ok(())
+    } else {
+        Err(SessionError::ContractNotActive)
+    }
 }
 
 /// Moves a session to `failed` and records the error. The table is checked first, so a rejection changes nothing.
