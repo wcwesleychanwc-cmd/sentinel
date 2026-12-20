@@ -78,7 +78,7 @@ Work one task ID per branch. Update this file in the same PR. Status values: `to
 
 | ID | Description | Owner | Depends on | Status | Acceptance criteria | PR |
 |----|-------------|-------|------------|--------|---------------------|----|
-| P6-D1-01 | `sentinel-audit`: SQLite event log and paged `get_audit_history` | D1 | P3-D1-02 | todo | Pages are stable. Cursor errors return `invalid_argument`. Database is never committed | - |
+| P6-D1-01 | `sentinel-audit`: SQLite event log and paged `get_audit_history` | D1 | P3-D1-02 | in-progress | Pages are stable. Cursor errors return `invalid_argument`. Database is never committed | - |
 | P6-D1-02 | `export_evidence_report` with redaction and provenance labels | D1 | P6-D1-01 | todo | Export refused unless `redacted` is true. Limitations listed. No secret values in output | - |
 | P6-D1-03 | Ollama client for contract proposals, advisory only, loopback endpoint by default. **Required** | D1 | P2-D1-04 | in-progress | A real local model produces a valid proposal that passes `validate_contract` and has `proposalSource: local_model`. Output never changes a decision. Protection works with the model off. Malformed output is rejected | #14 |
 | P6-D1-04 | Optional cloud providers (Anthropic, OpenAI, Gemini) for proposals, keys in the OS keychain | D1 | P6-D1-03 | in-progress | Off by default. Enabling needs consent. Key never returned, logged, exported or stored outside the keychain (tests grep events, logs and exports). Never used without `engine: cloud_model`. Licence of any keychain or HTTP crate recorded first | #14 |
