@@ -24,7 +24,7 @@ Work one task ID per branch. Update this file in the same PR. Status values: `to
 | P1-D1-01 | Approve INTERFACES.md v0.2.0, resolving or explicitly deferring every open decision | D1 | P0-D2-02 | done | Both developers approve via shared-interface PR. Change log updated | - |
 | P1-D1-02 | Serde models and TypeScript types in `packages/shared-types` matching INTERFACES.md | D1 | P1-D1-01 | done | Types cover every model and enum. Serialization round-trip tests pass | - |
 | P1-D1-03 | Wire-shape contract tests for operations and the error envelope | D1 | P1-D1-02 | todo | Tests fail when a response shape drifts from INTERFACES.md. Parses every file in tests/fixtures strictly | - |
-| P1-D2-01 | MockTransport in `apps/desktop/src`, returning the D1 fixtures (`Transport` interface already exists in `packages/shared-types`) | D2 | P1-D1-02, P1-D1-05 | todo | Every operation callable through MockTransport. All output has `provenance: "mock"`. Not reachable in release builds | - |
+| P1-D2-01 | MockTransport in `apps/desktop/src`, returning the fixtures from tests/fixtures (P1-D2-02) (`Transport` interface already exists in `packages/shared-types`) | D2 | P1-D1-02, P1-D2-02 | todo | Every operation callable through MockTransport. All output has `provenance: "mock"`. Not reachable in release builds | - |
 | P1-D2-02 | Synthetic fixtures in `tests/fixtures` for every model | D2 | P1-D1-02 | done | Fixtures cover every enum value and each session state. Contain no real secrets or user data | PR #18 |
 | P1-D1-05 | Generate/refresh tests/fixtures from Rust types (adopts PR #18 files) | D1 | P1-D1-02 | todo | Fixtures cover every model, every enum value and each session state. No real secrets or user data. MockTransport loads them | - |
 | P1-D2-03 | Navigation shell with provenance badge component | D2 | P0-D2-03, P1-D2-01 | todo | Non-real data shows a distinct label. Keyboard-only navigation works. Automated accessibility checks pass | - |
@@ -38,7 +38,7 @@ Work one task ID per branch. Update this file in the same PR. Status values: `to
 | P2-D1-03 | `sentinel-policy`: evaluate ActionRequest to PolicyDecision | D1 | P2-D1-01, P2-D1-02 | todo | Tests: no matching allow gives deny. Deny overrides allow. Evaluator error gives deny (SEC-01, SEC-02) | - |
 | P2-D1-04 | `generate_proposed_contract` using deterministic templates first | D1 | P2-D1-02 | todo | Output has status `proposed` and is never active. Creating an active contract requires `userConfirmed` | - |
 | P2-D2-01 | Contract editor against MockTransport | D2 | P1-D2-01 | todo | Editor creates and edits inputs matching INTERFACES.md. Shows validation errors from the error envelope | - |
-| P2-D2-02 | Proposal review flow with explicit confirm. The diff comes from the backend (`calculate_permission_diff`); the UI only displays it | D2 | P1-D2-01 | todo | Proposals cannot be applied without an explicit confirm action. Shows `proposalSource`. Verified with mock data | - |
+| P2-D2-02 | Proposal review flow with explicit confirm. The diff comes from the backend (`calculate_permission_diff`); the UI only displays it | D2 | P1-D2-01, P5-D1-01 | todo | Proposals cannot be applied without an explicit confirm action. Shows `proposalSource` (needs interface v0.3.0, PR #14). Verified with mock data | - |
 | P2-D2-03 | Contract list and revoke action | D2 | P1-D2-01 | todo | Revoke calls `revoke_permissions` and shows the returned state. Keyboard operable | - |
 
 ## P3: Claude Code integration and authorization hook
