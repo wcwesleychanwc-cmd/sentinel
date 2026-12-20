@@ -2,7 +2,7 @@
 
 Work one task ID per branch. Update this file in the same PR. Status values: `todo`, `in-progress`, `blocked`, `done`. Phase plan: [ROADMAP.md](ROADMAP.md). Owners: D1 = Developer 1 (backend and security), D2 = Developer 2 (frontend and UX).
 
-**Workload split (decided by the project owner, 2026-12-20):** Developer 1 does the backend and all heavy or security-critical work, including fixtures and the technical submission content. Developer 2 does lightweight frontend screens against the existing types and fixtures, the demo video, and light reviews. If a D2 task turns out heavier than expected, raise it on [partn.md](partn.md) instead of pushing through.
+**Workload split (2026-12-20):** Developer 1 takes backend and heavy work, Developer 2 takes lightweight frontend work and light reviews. Raise any D2 overrun on [partn.md](partn.md).
 
 ## P0: Foundation and repository
 
@@ -23,9 +23,10 @@ Work one task ID per branch. Update this file in the same PR. Status values: `to
 |----|-------------|-------|------------|--------|---------------------|----|
 | P1-D1-01 | Approve INTERFACES.md v0.2.0, resolving or explicitly deferring every open decision | D1 | P0-D2-02 | done | Both developers approve via shared-interface PR. Change log updated | - |
 | P1-D1-02 | Serde models and TypeScript types in `packages/shared-types` matching INTERFACES.md | D1 | P1-D1-01 | done | Types cover every model and enum. Serialization round-trip tests pass | - |
-| P1-D1-03 | Wire-shape contract tests for operations and the error envelope | D1 | P1-D1-02 | todo | Tests fail when a response shape drifts from INTERFACES.md | - |
+| P1-D1-03 | Wire-shape contract tests for operations and the error envelope | D1 | P1-D1-02 | todo | Tests fail when a response shape drifts from INTERFACES.md. Parses every file in tests/fixtures strictly | - |
 | P1-D2-01 | MockTransport in `apps/desktop/src`, returning the D1 fixtures (`Transport` interface already exists in `packages/shared-types`) | D2 | P1-D1-02, P1-D1-05 | todo | Every operation callable through MockTransport. All output has `provenance: "mock"`. Not reachable in release builds | - |
-| P1-D1-05 | Synthetic fixtures in `tests/fixtures`, generated from `sentinel-types` so they always match the wire format (moved from D2, was `P1-D2-02`) | D1 | P1-D1-02 | todo | Fixtures cover every model, every enum value and each session state. A Rust test parses them all. No real secrets or user data. MockTransport loads them | - |
+| P1-D2-02 | Synthetic fixtures in `tests/fixtures` for every model | D2 | P1-D1-02 | done | Fixtures cover every enum value and each session state. Contain no real secrets or user data | PR #18 |
+| P1-D1-05 | Generate/refresh tests/fixtures from Rust types (adopts PR #18 files) | D1 | P1-D1-02 | todo | Fixtures cover every model, every enum value and each session state. No real secrets or user data. MockTransport loads them | - |
 | P1-D2-03 | Navigation shell with provenance badge component | D2 | P0-D2-03, P1-D2-01 | todo | Non-real data shows a distinct label. Keyboard-only navigation works. Automated accessibility checks pass | - |
 
 ## P2: Contracts and Cedar policy engine
