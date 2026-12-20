@@ -319,7 +319,15 @@ fn authorizer(ws: &str) -> Authorizer {
         created_at: "2026-12-20T00:00:00Z".into(),
         updated_at: "2026-12-20T00:00:00Z".into(),
     };
-    Authorizer::new(session, contract, TOKEN.into())
+    let workspace = sentinel_sandbox::Workspace::new(ws).expect("workspace exists");
+    Authorizer::new(session, contract, TOKEN.into(), workspace)
+}
+
+/// Creates and returns a canonical workspace dir (macOS `/var` is a symlink to `/private/var`).
+fn ws_dir(name: &str) -> String {
+    let d = std::env::temp_dir().join(format!("sentinel-hook-{name}-{}", std::process::id()));
+    std::fs::create_dir_all(&d).unwrap();
+    d.canonicalize().unwrap().to_str().unwrap().to_owned()
 }
 
 fn e2e(ws: &str, tool: &str, tool_input: &str, token: &str) -> i32 {
@@ -330,15 +338,8 @@ fn e2e(ws: &str, tool: &str, tool_input: &str, token: &str) -> i32 {
 
 #[test]
 fn e2e_read_inside_allowed_outside_denied() {
-    let ws = format!(
-        "{}/ws-{}",
-        std::env::temp_dir()
-            .display()
-            .to_string()
-            .trim_end_matches('/'),
-        std::process::id()
-    );
-    let ws = ws.trim_end_matches('/');
+    let ws = ws_dir("read");
+    let ws = ws.as_str();
     assert_eq!(
         e2e(
             ws,
@@ -372,60 +373,45 @@ fn e2e_read_inside_allowed_outside_denied() {
 
 #[test]
 fn e2e_bad_token_denied() {
+    let ws = ws_dir("token");
     assert_eq!(
-        e2e("/tmp/ws", "Read", r#"{"file_path":"/tmp/ws/a"}"#, "wrong"),
+        e2e(
+            &ws,
+            "Read",
+            &format!(r#"{{"file_path":"{ws}/a"}}"#),
+            "wrong"
+        ),
         2
     );
 }
 
 #[test]
 fn e2e_shell_and_network() {
+    let ws = ws_dir("shell");
+    let ws = ws.as_str();
+    assert_eq!(e2e(ws, "Bash", r#"{"command":"git status"}"#, TOKEN), 0);
     assert_eq!(
-        e2e("/tmp/ws", "Bash", r#"{"command":"git status"}"#, TOKEN),
-        0
-    );
-    assert_eq!(
-        e2e(
-            "/tmp/ws",
-            "Bash",
-            r#"{"command":"/usr/bin/git status"}"#,
-            TOKEN
-        ),
+        e2e(ws, "Bash", r#"{"command":"/usr/bin/git status"}"#, TOKEN),
         2
     );
     assert_eq!(
-        e2e(
-            "/tmp/ws",
-            "Bash",
-            r#"{"command":"git status && curl x"}"#,
-            TOKEN
-        ),
+        e2e(ws, "Bash", r#"{"command":"git status && curl x"}"#, TOKEN),
         2
     );
-    assert_eq!(e2e("/tmp/ws", "Bash", r#"{"command":"curl x"}"#, TOKEN), 2);
+    assert_eq!(e2e(ws, "Bash", r#"{"command":"curl x"}"#, TOKEN), 2);
     assert_eq!(
-        e2e(
-            "/tmp/ws",
-            "WebFetch",
-            r#"{"url":"https://Example.com/p"}"#,
-            TOKEN
-        ),
+        e2e(ws, "WebFetch", r#"{"url":"https://Example.com/p"}"#, TOKEN),
         0
     );
     assert_eq!(
-        e2e(
-            "/tmp/ws",
-            "WebFetch",
-            r#"{"url":"https://evil.com/p"}"#,
-            TOKEN
-        ),
+        e2e(ws, "WebFetch", r#"{"url":"https://evil.com/p"}"#, TOKEN),
         2
     );
 }
 
 #[test]
 fn authorizer_rejects_wrong_protocol_version() {
-    let a = authorizer("/tmp/ws");
+    let a = authorizer(&ws_dir("version"));
     let r = HookRequest {
         version: 9,
         session_token: TOKEN.into(),

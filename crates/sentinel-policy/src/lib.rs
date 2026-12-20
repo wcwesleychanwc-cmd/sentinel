@@ -1,7 +1,7 @@
 //! Deterministic, deny-by-default policy evaluation for SENTINEL. Pure: no I/O, clock or randomness.
 //! Any gate that cannot be satisfied, and any malformed input, denies.
 
-mod pattern;
+pub mod pattern;
 
 use sentinel_types::{
     ActionKind, ActionRequest, ContractStatus, Effect, PolicyRule, ProtectedSession, Provenance,
@@ -49,6 +49,27 @@ fn verdict(
         matched_rule_ids: ids,
         contract_id: contract_id.map(str::to_owned),
     }
+}
+
+/// For a Grep/Glob search root, which enabled FileRead deny (first) or approval rule could match the
+/// root or something below it? Tool-agnostic `evaluate` cannot ask this, since it would over-deny plain
+/// reads. The caller runs it only for search tools, after `evaluate` has validated the rules.
+pub fn search_root_verdict(contract: &SecurityContract, root: &str) -> Option<Verdict> {
+    [
+        (Effect::Deny, ReasonCode::ExplicitDeny),
+        (Effect::RequireApproval, ReasonCode::ApprovalRequired),
+    ]
+    .into_iter()
+    .find_map(|(effect, code)| {
+        let ids: Vec<String> = contract
+            .rules
+            .iter()
+            .filter(|r| r.enabled && r.action_kind == ActionKind::FileRead && r.effect == effect)
+            .filter(|r| pattern::could_match_under(&r.resource, root))
+            .map(|r| r.id.clone())
+            .collect();
+        (!ids.is_empty()).then(|| verdict(effect, code, ids, Some(&contract.id)))
+    })
 }
 
 /// Evaluates one request. Order: session, contract, provenance, request resource, rules. The first failing gate denies.
@@ -112,7 +133,7 @@ pub fn evaluate(
             .rules
             .iter()
             .filter(relevant)
-            .any(|r| !pattern::valid_pattern(kind, &r.resource))
+            .any(|r| !pattern::valid_rule_pattern(kind, r.effect, &r.resource))
     {
         return deny(ReasonCode::EvaluatorError, cid);
     }

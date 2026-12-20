@@ -29,7 +29,7 @@ Work one task ID per branch. Update this file in the same PR. Status values: `to
 | P1-D2-01 | Transport interface and MockTransport in `apps/desktop/src` | D2 | P1-D1-02 | done | Every operation callable through MockTransport. All output has `provenance: "mock"`. Not reachable in release builds | - |
 | P1-D2-02 | Synthetic fixtures in `tests/fixtures` for every model | D2 | P1-D1-02 | done | Fixtures cover every enum value and each session state. Contain no real secrets or user data | PR #18 |
 | P1-D1-05 | Generate/refresh tests/fixtures from Rust types (adopts PR #18 files) | D1 | P1-D1-02 | done | Fixtures cover every model, every enum value and each session state. No real secrets or user data. MockTransport loads them | Superseded: fixtures from PR #18, strict Rust parse tests in PR #29 |
-| P1-D2-03 | Navigation shell with provenance badge component | D2 | P0-D2-03, P1-D2-01 | todo | Non-real data shows a distinct label. Keyboard-only navigation works. Automated accessibility checks pass | - |
+| P1-D2-03 | Navigation shell with provenance badge component | D2 | P0-D2-03, P1-D2-01 | in-progress | Non-real data shows a distinct label. Keyboard-only navigation works. Automated accessibility checks pass | - |
 
 ## P2: Contracts and Cedar policy engine
 

@@ -18,6 +18,7 @@ import type {
   GetAuditHistoryRequest,
   GetAuditHistoryResponse,
   ListApprovalsRequest,
+  ListContractsRequest,
   LocalModelStatus,
   PermissionGraph,
   PolicyRule,
@@ -149,6 +150,18 @@ export class MockTransport implements Transport {
 
   async listAgents(): Promise<Agent[]> {
     return clone(this.agents);
+  }
+
+  async listContracts(req: ListContractsRequest): Promise<SecurityContract[]> {
+    return clone(
+      this.contracts
+        .filter(
+          (contract) =>
+            (req.agentId === undefined || contract.agentId === req.agentId) &&
+            (req.status === undefined || contract.status === req.status),
+        )
+        .sort((a, b) => (a.updatedAt < b.updatedAt ? 1 : a.updatedAt > b.updatedAt ? -1 : 0)),
+    );
   }
 
   async createContract(req: CreateContractRequest): Promise<SecurityContract> {
