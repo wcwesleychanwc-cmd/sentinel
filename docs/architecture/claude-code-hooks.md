@@ -29,7 +29,7 @@ Research for `P3-D1-01`, 2026-12-20. Source: the official Claude Code documentat
 |-----|-------------------|
 | Files referenced with `@` in a prompt are read with no tool call | Launch sessions with `CLAUDE_CODE_DISABLE_FILE_MENTIONS=1` |
 | Shell commands injected by skills | Also hook `PreSkillShellCommand` |
-| `Monitor` commands: a hook runs but its `allow` has no effect | Probably covered by the `"*"` matcher; verify in live test |
+| `Monitor` commands: with a `Bash` matcher, a hook runs but its `allow` has no effect | Probably covered by the `"*"` matcher; verify in live test |
 | Network requests from sandboxed commands get no `PermissionRequest` hook | Network control comes from the OS layer |
 | The hook sees a Bash command string, not its effects | Shell rules match program names only; real limits come from the OS layer (T4) |
 
