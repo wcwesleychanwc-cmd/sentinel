@@ -1,0 +1,48 @@
+# Status
+
+Last updated: 2026-12-20. Update this file in every PR that changes project state.
+
+**Current phase:** P0, Foundation and repository. **Nothing is enforced yet.** No capability below is verified.
+
+## Completed
+
+- Repository created on GitHub, with Apache-2.0 licence (`LICENSE`).
+- `main` and `develop` exist. `main` is protected against force-push and deletion (`P0-D1-01`, done).
+- Foundation documentation in progress on branch `docs/foundation` (`P0-D1-02`).
+
+## Blockers
+
+| Blocker | Effect | Owner | Status |
+|---------|--------|-------|--------|
+| Developer 2 collaborator invitation not yet accepted | Developer 2 cannot push branches (`P0-D2-01`) | D2 | open |
+| Submission deadline TBD | Feature-cut plan and P8 timing depend on it. Confirm from https://forgehacks-december-2026.devpost.com/rules | D1 and D2 | open |
+| Cedar, Tauri 2 and MCP SDK compatibility unverified | Blocks P2 and P3 until `P0-D1-03` passes | D1 | open |
+
+## Interface changes
+
+- None merged.
+- [INTERFACES.md](INTERFACES.md) is at v0.1.0, a draft not yet approved by both developers.
+
+## Capability status
+
+| Capability | Implemented | Verified |
+|------------|-------------|----------|
+| Intent to proposed contract | No | No |
+| Deny-by-default authorization (Cedar) | No | No |
+| Claude Code authorization hook | No | No |
+| MCP gateway | No | No |
+| Controlled execution and isolation, macOS | No | No |
+| Controlled execution and isolation, Linux | No | No |
+| Controlled execution and isolation, Windows native | No | No |
+| Controlled execution and isolation, Windows WSL2 | No | No |
+| Blast Radius | No | No |
+| Audit and evidence | No | No |
+| Local AI (Ollama) | No | No |
+| Application UI | No | No |
+
+Platform enforcement status is tracked in the matrix in [TESTING.md](TESTING.md). Every cell is Unverified.
+
+## Next tasks
+
+- **Developer 1:** finish `P0-D1-02` (foundation docs PR), then start `P0-D1-03` (toolchain and licence verification).
+- **Developer 2:** `P0-D2-01` (accept invitation and confirm clone). Then `P0-D2-02` (review INTERFACES.md draft). Then `P0-D2-03` (frontend licence checks).
