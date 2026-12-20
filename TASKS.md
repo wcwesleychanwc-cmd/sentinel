@@ -35,7 +35,7 @@ Work one task ID per branch. Update this file in the same PR. Status values: `to
 | ID | Description | Owner | Depends on | Status | Acceptance criteria | PR |
 |----|-------------|-------|------------|--------|---------------------|----|
 | P2-D1-01 | Cedar compatibility spike with the pinned toolchain and a deterministic evaluation test | D1 | P0-D1-03 | done | Cedar builds and evaluates a fixed request set with identical results on repeated runs. Result recorded in ARCHITECTURE.md risks | - |
-| P2-D1-02 | `sentinel-contracts`: contract model and validation, with `defaultEffect` fixed to deny | D1 | P1-D1-02 | todo | Invalid contracts return `contract_invalid` with paths. Non-deny `defaultEffect` rejected | - |
+| P2-D1-02 | `sentinel-contracts`: contract model and validation, with `defaultEffect` fixed to deny | D1 | P1-D1-02 | in-progress | Invalid contracts return `contract_invalid` with paths. Non-deny `defaultEffect` rejected | #10 |
 | P2-D1-03 | `sentinel-policy`: evaluate ActionRequest to PolicyDecision | D1 | P2-D1-01, P2-D1-02 | todo | Tests: no matching allow gives deny. Deny overrides allow. Evaluator error gives deny (SEC-01, SEC-02) | - |
 | P2-D1-04 | `generate_proposed_contract` using deterministic templates first | D1 | P2-D1-02 | todo | Output has status `proposed` and is never active. Creating an active contract requires `userConfirmed` | - |
 | P2-D2-01 | Contract editor against MockTransport | D2 | P1-D2-01 | todo | Editor creates and edits inputs matching INTERFACES.md. Shows validation errors from the error envelope | - |
