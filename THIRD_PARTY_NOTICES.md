@@ -2,10 +2,13 @@
 
 Every dependency is listed here before it is added. Licences are verified before a dependency is added to any manifest. Verification is recorded in the PR that adds the dependency.
 
-No dependencies have been added yet.
-
 | Name | Version | Licence | Source | Added in PR |
 |------|---------|---------|--------|-------------|
+| serde | 1.0.230 | MIT OR Apache-2.0 | crates.io | #3 |
+| serde_json | 1.0.157 | MIT OR Apache-2.0 | crates.io | #3 |
+| ts-rs | 12.0.1 | MIT | crates.io | #3 |
+| typescript (npm, dev) | 7.1.2 | Apache-2.0 | npm | #3 |
+| cedar-policy | 4.16.0 | Apache-2.0 | crates.io | this PR (`P2-D1-01`) |
 
 ## Verified candidates (`P0-D1-03`, not yet added)
 
