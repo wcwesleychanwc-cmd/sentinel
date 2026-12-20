@@ -2,7 +2,8 @@
 
 use sentinel_sessions::{SessionError, SessionRegistry};
 use sentinel_types::{
-    EnforcementStatus, ErrorCode, Platform, ProtectedSession, Provenance, SessionState,
+    EnforcementStatus, ErrorCode, ErrorEnvelope, Platform, ProtectedSession, Provenance,
+    SessionState,
 };
 
 use SessionState::*;
@@ -12,6 +13,7 @@ const SESSION_B: &str = "ses_01J9Z3K8V0XQ7T5R2M4N6P8S0B";
 const SESSION_C: &str = "ses_01J9Z3K8V0XQ7T5R2M4N6P8S0C";
 const SESSION_D: &str = "ses_01J9Z3K8V0XQ7T5R2M4N6P8S0D";
 const SESSION_E: &str = "ses_01J9Z3K8V0XQ7T5R2M4N6P8S0E";
+const SESSION_F: &str = "ses_01J9Z3K8V0XQ7T5R2M4N6P8S0F";
 const CONTRACT: &str = "ctr_01J9Z3K8V0XQ7T5R2M4N6P8S0A";
 const OTHER_CONTRACT: &str = "ctr_01J9Z3K8V0XQ7T5R2M4N6P8S0B";
 const T0: &str = "2026-12-20T14:03:00Z";
@@ -48,6 +50,28 @@ fn session(id: &str, contract: &str) -> ProtectedSession {
     }
 }
 
+fn synthetic_error() -> ErrorEnvelope {
+    ErrorEnvelope {
+        code: ErrorCode::Internal,
+        message: "Synthetic failure.".to_owned(),
+        details: None,
+    }
+}
+
+/// Moves a session like `transition`, except `Failed`, which needs an error and goes through `fail`.
+fn move_to(
+    reg: &mut SessionRegistry,
+    id: &str,
+    to: SessionState,
+    now: &str,
+) -> Result<SessionState, SessionError> {
+    if to == Failed {
+        reg.fail(id, synthetic_error(), now).map(|s| s.state)
+    } else {
+        reg.transition(id, to, now).map(|s| s.state)
+    }
+}
+
 /// Adds a session and walks it to `state` along allowed transitions.
 fn add_at(reg: &mut SessionRegistry, id: &str, contract: &str, state: SessionState) {
     let path: &[SessionState] = match state {
@@ -60,7 +84,7 @@ fn add_at(reg: &mut SessionRegistry, id: &str, contract: &str, state: SessionSta
     };
     reg.create(session(id, contract)).expect("create");
     for step in path {
-        reg.transition(id, *step, T0).expect("path step is allowed");
+        move_to(reg, id, *step, T0).expect("path step is allowed");
     }
     assert_eq!(reg.get(id).expect("exists").state, state);
 }
@@ -75,7 +99,7 @@ fn registry_at(state: SessionState) -> SessionRegistry {
 fn every_allowed_transition_succeeds() {
     for (from, to) in ALLOWED {
         let mut reg = registry_at(from);
-        let moved = reg.transition(SESSION, to, T1).expect("allowed").state;
+        let moved = move_to(&mut reg, SESSION, to, T1).expect("allowed");
         assert_eq!(moved, to, "{from:?} -> {to:?}");
     }
 }
@@ -85,7 +109,7 @@ fn every_pair_matches_the_table() {
     for from in ALL {
         for to in ALL {
             let mut reg = registry_at(from);
-            let result = reg.transition(SESSION, to, T1).map(|s| s.state);
+            let result = move_to(&mut reg, SESSION, to, T1);
             if ALLOWED.contains(&(from, to)) {
                 assert_eq!(result, Ok(to), "{from:?} -> {to:?} should be allowed");
             } else {
@@ -115,23 +139,103 @@ fn terminal_states_have_no_outgoing_transitions() {
 }
 
 #[test]
-fn stop_for_contract_stops_only_active_sessions_of_that_contract() {
+fn stop_for_contract_changes_only_live_sessions_of_that_contract() {
     let mut reg = SessionRegistry::default();
     add_at(&mut reg, SESSION, CONTRACT, Active);
     add_at(&mut reg, SESSION_B, CONTRACT, Stopped);
     add_at(&mut reg, SESSION_C, CONTRACT, Failed);
     add_at(&mut reg, SESSION_D, OTHER_CONTRACT, Active);
     add_at(&mut reg, SESSION_E, CONTRACT, Starting);
+    add_at(&mut reg, SESSION_F, CONTRACT, Created);
     let terminal_before = reg.get(SESSION_B).expect("exists").clone();
+    let failed_before = reg.get(SESSION_C).expect("exists").clone();
 
-    let stopped = reg.stop_for_contract(CONTRACT, T1);
+    let changed = reg.stop_for_contract(CONTRACT, T1);
 
-    assert_eq!(stopped, vec![SESSION.to_owned()]);
+    assert_eq!(changed, vec![SESSION.to_owned(), SESSION_E.to_owned()]);
     assert_eq!(reg.get(SESSION).expect("exists").state, Stopping);
     assert_eq!(reg.get(SESSION_B), Some(&terminal_before));
-    assert_eq!(reg.get(SESSION_C).expect("exists").state, Failed);
+    assert_eq!(reg.get(SESSION_C), Some(&failed_before));
     assert_eq!(reg.get(SESSION_D).expect("exists").state, Active);
-    assert_eq!(reg.get(SESSION_E).expect("exists").state, Starting);
+    assert_eq!(reg.get(SESSION_E).expect("exists").state, Failed);
+    assert_eq!(reg.get(SESSION_F).expect("exists").state, Created);
+}
+
+#[test]
+fn revoke_fails_starting_session_with_contract_invalid() {
+    let mut reg = registry_at(Starting);
+
+    assert_eq!(
+        reg.stop_for_contract(CONTRACT, T1),
+        vec![SESSION.to_owned()]
+    );
+
+    let s = reg.get(SESSION).expect("exists");
+    assert_eq!(s.state, Failed);
+    assert_eq!(s.stopped_at.as_deref(), Some(T1));
+    assert_eq!(
+        s.error,
+        Some(ErrorEnvelope {
+            code: ErrorCode::ContractInvalid,
+            message: "Contract was revoked.".to_owned(),
+            details: None,
+        })
+    );
+}
+
+#[test]
+fn revoke_leaves_created_session_unchanged() {
+    let mut reg = registry_at(Created);
+
+    assert!(reg.stop_for_contract(CONTRACT, T1).is_empty());
+
+    let s = reg.get(SESSION).expect("exists");
+    assert_eq!(s.state, Created);
+    assert_eq!(s.error, None);
+    assert_eq!(s.stopped_at, None);
+}
+
+#[test]
+fn transition_never_reaches_failed() {
+    for from in ALL {
+        let mut reg = registry_at(from);
+        let error_before = reg.get(SESSION).expect("exists").error.clone();
+        assert_eq!(
+            reg.transition(SESSION, Failed, T1).map(|s| s.state),
+            Err(SessionError::InvalidTransition { from, to: Failed }),
+            "{from:?}"
+        );
+        let s = reg.get(SESSION).expect("exists");
+        assert_eq!(s.state, from);
+        assert_eq!(s.error, error_before);
+    }
+}
+
+#[test]
+fn fail_is_rejected_from_created_stopped_and_failed() {
+    for from in [Created, Stopped, Failed] {
+        let mut reg = registry_at(from);
+        let error_before = reg.get(SESSION).expect("exists").error.clone();
+        assert_eq!(
+            reg.fail(SESSION, synthetic_error(), T1).map(|s| s.state),
+            Err(SessionError::InvalidTransition { from, to: Failed }),
+            "{from:?}"
+        );
+        let s = reg.get(SESSION).expect("exists");
+        assert_eq!(s.state, from);
+        assert_eq!(s.error, error_before);
+    }
+}
+
+#[test]
+fn fail_is_allowed_from_starting_active_and_stopping() {
+    for from in [Starting, Active, Stopping] {
+        let mut reg = registry_at(from);
+        let s = reg.fail(SESSION, synthetic_error(), T2).expect("allowed");
+        assert_eq!(s.state, Failed, "{from:?}");
+        assert_eq!(s.error, Some(synthetic_error()), "{from:?}");
+        assert_eq!(s.stopped_at.as_deref(), Some(T2), "{from:?}");
+    }
 }
 
 #[test]
@@ -210,9 +314,10 @@ fn timestamps_follow_the_state() {
 #[test]
 fn failed_sets_stopped_at_and_keeps_provenance() {
     let mut reg = registry_at(Active);
-    reg.transition(SESSION, Failed, T2).expect("failed");
+    reg.fail(SESSION, synthetic_error(), T2).expect("failed");
     let s = reg.get(SESSION).expect("exists");
     assert_eq!(s.stopped_at.as_deref(), Some(T2));
+    assert_eq!(s.error, Some(synthetic_error()));
     assert_eq!(s.provenance, Provenance::Mock);
 }
 

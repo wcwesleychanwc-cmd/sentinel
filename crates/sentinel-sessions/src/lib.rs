@@ -3,7 +3,7 @@
 
 use std::collections::BTreeMap;
 
-use sentinel_types::{ErrorCode, ProtectedSession, SessionState};
+use sentinel_types::{ErrorCode, ErrorEnvelope, ProtectedSession, SessionState};
 
 /// The allowed transitions, exactly as INTERFACES.md lists them. Anything else is rejected.
 /// Both matches are exhaustive, so adding a state breaks the build until its rules are written.
@@ -74,6 +74,7 @@ impl SessionRegistry {
     }
 
     /// Moves a session to `to` if the table allows it. A rejected move changes nothing.
+    /// `Failed` is rejected here because a failed session must carry an error: use `fail`.
     pub fn transition(
         &mut self,
         id: &str,
@@ -81,23 +82,55 @@ impl SessionRegistry {
         now: &str,
     ) -> Result<&ProtectedSession, SessionError> {
         let session = self.sessions.get_mut(id).ok_or(SessionError::NotFound)?;
+        if to == SessionState::Failed {
+            return Err(SessionError::InvalidTransition {
+                from: session.state,
+                to,
+            });
+        }
         apply(session, to, now)?;
         Ok(session)
     }
 
-    /// Revoking a whole contract stops its active sessions (INTERFACES.md). Returns their ids.
-    /// shortcut: created and starting sessions are left alone because the table has no path from them to stopping; a starting session of a revoked contract can still activate. Upgrade once the failed-start path is decided.
+    /// Fails a session and records why. Allowed only where the table permits `failed`.
+    pub fn fail(
+        &mut self,
+        id: &str,
+        error: ErrorEnvelope,
+        now: &str,
+    ) -> Result<&ProtectedSession, SessionError> {
+        let session = self.sessions.get_mut(id).ok_or(SessionError::NotFound)?;
+        fail_session(session, error, now)?;
+        Ok(session)
+    }
+
+    /// Revoking a whole contract stops its active sessions and fails its starting sessions
+    /// (INTERFACES.md). Returns the ids of every session it changed.
+    /// Created sessions are left unchanged because the table has no exit from `created` other
+    /// than `starting`. `start_session` must re-check the contract before it starts one.
     pub fn stop_for_contract(&mut self, contract_id: &str, now: &str) -> Vec<String> {
-        let mut stopped = Vec::new();
+        let mut changed = Vec::new();
         for session in self.sessions.values_mut() {
-            // Stopping is reachable only from Active, so this selects exactly the active sessions.
-            if session.contract_id == contract_id
-                && apply(session, SessionState::Stopping, now).is_ok()
-            {
-                stopped.push(session.id.clone());
+            if session.contract_id != contract_id {
+                continue;
+            }
+            let moved = match session.state {
+                SessionState::Active => apply(session, SessionState::Stopping, now).is_ok(),
+                SessionState::Starting => {
+                    let error = ErrorEnvelope {
+                        code: ErrorCode::ContractInvalid,
+                        message: "Contract was revoked.".to_owned(),
+                        details: None,
+                    };
+                    fail_session(session, error, now).is_ok()
+                }
+                _ => false,
+            };
+            if moved {
+                changed.push(session.id.clone());
             }
         }
-        stopped
+        changed
     }
 
     pub fn get(&self, id: &str) -> Option<&ProtectedSession> {
@@ -125,5 +158,16 @@ fn apply(session: &mut ProtectedSession, to: SessionState, now: &str) -> Result<
         SessionState::Stopped | SessionState::Failed => session.stopped_at = Some(now.to_owned()),
         SessionState::Created | SessionState::Starting | SessionState::Stopping => {}
     }
+    Ok(())
+}
+
+/// Moves a session to `failed` and records the error. The table is checked first, so a rejection changes nothing.
+fn fail_session(
+    session: &mut ProtectedSession,
+    error: ErrorEnvelope,
+    now: &str,
+) -> Result<(), SessionError> {
+    apply(session, SessionState::Failed, now)?;
+    session.error = Some(error);
     Ok(())
 }
