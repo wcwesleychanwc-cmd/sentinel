@@ -75,7 +75,7 @@ describe("App shell", () => {
   it("shows real data with a neutral badge", async () => {
     render(<App loadStatus={loadReal} />);
     await screen.findByRole("img", { name: "Data provenance: real" });
-    expect(screen.getByText("REAL DATA").className).toBe("badge badge-real");
+    expect(screen.getByText("Real data").className).toBe("badge badge-real");
   });
 
   it("shows the error code in an alert when the backend is unavailable", async () => {

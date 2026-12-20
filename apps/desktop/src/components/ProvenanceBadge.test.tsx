@@ -8,9 +8,9 @@ import { ProvenanceBadge } from "./ProvenanceBadge";
 afterEach(cleanup);
 
 const cases: [Provenance, string][] = [
-  ["mock", "MOCK"],
-  ["simulated", "SIMULATED"],
-  ["real", "REAL DATA"],
+  ["mock", "Mock data"],
+  ["simulated", "Simulated"],
+  ["real", "Real data"],
 ];
 
 describe("ProvenanceBadge", () => {
