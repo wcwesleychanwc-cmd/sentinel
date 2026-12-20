@@ -3,6 +3,10 @@
 //! Pure functions over the wire types in `sentinel-types`. Error messages are fixed
 //! descriptions: raw names, resources and intent text are never echoed.
 
+mod diff;
+
+pub use diff::calculate_permission_diff;
+
 use sentinel_types::{
     ActionKind, CreateContractRequest, ErrorCode, ErrorEnvelope, PolicyRuleInput,
     ValidateContractRequest, ValidateContractResponse, ValidationError,
@@ -54,15 +58,20 @@ pub fn check_create_contract(req: &CreateContractRequest) -> Result<(), ErrorEnv
     if errors.is_empty() {
         return Ok(());
     }
+    Err(contract_invalid(errors))
+}
+
+/// The `contract_invalid` error for a non-empty error list, shared by the create gate and the permission diff.
+fn contract_invalid(errors: Vec<ValidationError>) -> ErrorEnvelope {
     // Serializing plain strings and enums cannot fail; if it ever did, the error still fails closed without details.
     let details = serde_json::to_value(&errors)
         .ok()
         .map(|list| serde_json::Map::from_iter([("errors".to_owned(), list)]));
-    Err(ErrorEnvelope {
+    ErrorEnvelope {
         code: ErrorCode::ContractInvalid,
         message: "contract failed validation".to_owned(),
         details,
-    })
+    }
 }
 
 fn contract_errors(agent_id: &str, name: &str, rules: &[PolicyRuleInput]) -> Vec<ValidationError> {
