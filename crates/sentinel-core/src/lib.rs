@@ -131,6 +131,32 @@ mod tests {
     }
 
     #[test]
+    fn all_capabilities_lists_every_variant() {
+        // Exhaustive match: adding a CapabilityName variant fails to compile until it is listed here,
+        // and the assertions then fail until ALL_CAPABILITIES lists it too.
+        let variants = [
+            CapabilityName::ActionAuthorization,
+            CapabilityName::FileAccessControl,
+            CapabilityName::NetworkEgressControl,
+            CapabilityName::ProcessIsolation,
+            CapabilityName::EnvSecretScrubbing,
+            CapabilityName::ApprovalGate,
+        ];
+        for name in variants {
+            match name {
+                CapabilityName::ActionAuthorization
+                | CapabilityName::FileAccessControl
+                | CapabilityName::NetworkEgressControl
+                | CapabilityName::ProcessIsolation
+                | CapabilityName::EnvSecretScrubbing
+                | CapabilityName::ApprovalGate => {}
+            }
+            assert!(ALL_CAPABILITIES.contains(&name), "{name:?}");
+        }
+        assert_eq!(ALL_CAPABILITIES.len(), variants.len());
+    }
+
+    #[test]
     fn is_wsl_detects_microsoft_kernels() {
         assert!(is_wsl("5.15.153.1-microsoft-standard-WSL2"));
         assert!(is_wsl("Linux version 5.15.0 (gcc) #1 SMP Microsoft"));

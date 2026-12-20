@@ -15,17 +15,6 @@ fn every_capability_is_listed_once_and_unsupported() {
         CapabilityName::EnvSecretScrubbing,
         CapabilityName::ApprovalGate,
     ];
-    // Exhaustive match: a new CapabilityName variant fails to compile until it is added here and above.
-    for name in expected {
-        match name {
-            CapabilityName::ActionAuthorization
-            | CapabilityName::FileAccessControl
-            | CapabilityName::NetworkEgressControl
-            | CapabilityName::ProcessIsolation
-            | CapabilityName::EnvSecretScrubbing
-            | CapabilityName::ApprovalGate => {}
-        }
-    }
 
     let names: Vec<CapabilityName> = status
         .enforcement
@@ -37,7 +26,6 @@ fn every_capability_is_listed_once_and_unsupported() {
 
     for cap in &status.enforcement.capabilities {
         assert_eq!(cap.status, EnforcementStatus::Unsupported, "{:?}", cap.name);
-        assert_ne!(cap.status, EnforcementStatus::Enforced, "{:?}", cap.name);
         assert!(!cap.verified, "{:?}", cap.name);
         assert_eq!(cap.evidence_ref, None, "{:?}", cap.name);
         assert_eq!(cap.notes.as_deref(), Some("Not implemented yet"));
