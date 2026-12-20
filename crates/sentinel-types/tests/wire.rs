@@ -241,7 +241,7 @@ fn app_status_json() -> Value {
 
 #[test]
 fn schema_version_matches_interfaces_draft() {
-    assert_eq!(SCHEMA_VERSION, "0.1.0");
+    assert_eq!(SCHEMA_VERSION, "0.2.0");
 }
 
 #[test]

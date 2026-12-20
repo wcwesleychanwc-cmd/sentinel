@@ -31,4 +31,4 @@ pub use operations::*;
 pub use session::*;
 
 /// Version of the INTERFACES.md contract these types implement.
-pub const SCHEMA_VERSION: &str = "0.1.0";
+pub const SCHEMA_VERSION: &str = "0.2.0";
