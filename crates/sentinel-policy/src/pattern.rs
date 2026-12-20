@@ -1,21 +1,50 @@
-//! Resource syntax and matching. Byte-exact and case-sensitive, except `matches_folded`. A pattern or resource that fails
-//! `valid_pattern` or `valid_resource` is malformed, and the caller must fail closed. The limits
-//! mirror the contracts validator (`sentinel-contracts`), which this crate does not depend on.
+//! Resource syntax and matching: the single grammar, also used by `sentinel-contracts`. Byte-exact and
+//! case-sensitive, except `matches_folded`. A pattern or resource that fails `check_pattern` or
+//! `check_resource` (or `valid_pattern` or `valid_resource`) is malformed, and the caller must fail closed.
 
 use sentinel_types::ActionKind;
 use unicode_normalization::UnicodeNormalization;
 
-const MAX_RESOURCE_BYTES: usize = 4096;
-const MAX_HOST_BYTES: usize = 253;
-const MAX_LABEL_BYTES: usize = 63;
-const MAX_NAME_BYTES: usize = 255;
-const MAX_MCP_PART_BYTES: usize = 128;
+pub const MAX_RESOURCE_BYTES: usize = 4096;
+pub const MAX_HOST_BYTES: usize = 253;
+pub const MAX_LABEL_BYTES: usize = 63;
+/// Program and secret names.
+pub const MAX_NAME_BYTES: usize = 255;
+pub const MAX_MCP_PART_BYTES: usize = 128;
+
+/// Why a pattern or resource is malformed. Never carries the input itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PatternError {
+    Empty,
+    TooLong,
+    Control,
+    FormatChar,
+    Whitespace,
+    NotAbsolute,
+    /// A bare `/` as a pattern.
+    PathRoot,
+    EmptySegment,
+    DotSegment,
+    SegmentChars,
+    Ipv6,
+    HostTooLong,
+    WildcardLabels,
+    /// A wildcard over a numeric last label, such as `*.0.1`.
+    WildcardNumeric,
+    HostLabels,
+    Port,
+    /// A request resource without a port.
+    PortRequired,
+    Program,
+    Mcp,
+    Secret,
+}
 
 /// Unicode format (Cf) characters are invisible and can disguise names (bidi overrides, zero-width).
-fn is_format_char(c: char) -> bool {
+pub fn is_format_char(c: char) -> bool {
     matches!(c, '\u{AD}' | '\u{600}'..='\u{605}' | '\u{61C}' | '\u{6DD}' | '\u{70F}' | '\u{8E2}'
         | '\u{180E}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}'
-        | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{206F}' | '\u{FEFF}'
+        | '\u{2060}'..='\u{206F}' | '\u{FEFF}'
         | '\u{FFF9}'..='\u{FFFB}' | '\u{110BD}' | '\u{110CD}' | '\u{E0001}' | '\u{E0020}'..='\u{E007F}')
 }
 
@@ -28,18 +57,8 @@ fn token(s: &str, max: usize, extra: &[u8]) -> bool {
         && s != ".."
 }
 
-fn abs_path(s: &str) -> bool {
-    match s.strip_prefix('/') {
-        Some("") => true,
-        Some(rest) => rest
-            .split('/')
-            .all(|seg| !seg.is_empty() && seg != "." && seg != ".."),
-        None => false,
-    }
-}
-
 /// Lowercase labels of 1 to 63 bytes: `a-z`, `0-9` and `-`, with no leading or trailing `-`.
-fn host(s: &str) -> bool {
+fn labels_ok(s: &str) -> bool {
     s.split('.').all(|l| {
         (1..=MAX_LABEL_BYTES).contains(&l.len())
             && !l.starts_with('-')
@@ -49,38 +68,45 @@ fn host(s: &str) -> bool {
     })
 }
 
-/// Splits `host[:port]`. `None` means malformed. Leading zeros in a port are rejected so that
-/// equal ports are always equal strings. The host length is checked before any `*.` is removed.
-fn host_port(s: &str) -> Option<(&str, Option<u16>)> {
-    let (h, port) = match s.split_once(':') {
-        Some((h, p)) => {
-            let canonical =
-                !p.is_empty() && p.bytes().all(|b| b.is_ascii_digit()) && !p.starts_with('0');
-            let port = match p.parse::<u16>() {
-                Ok(n) if canonical => Some(n),
-                _ => None,
-            };
-            (h, Some(port?))
-        }
+/// Checks `host[:port]` and returns `(wildcard, host without "*.", port)`. A wildcard (patterns only)
+/// needs at least two labels and a last label that is not all digits, so wildcards over IP addresses
+/// are rejected. Leading zeros in a port are rejected so that equal ports are always equal strings.
+/// A request must name a port.
+fn net(s: &str, wildcard: bool) -> Result<(bool, &str, Option<u16>), PatternError> {
+    if s.matches(':').count() > 1 || s.contains(['[', ']']) {
+        return Err(PatternError::Ipv6);
+    }
+    let (h, p) = match s.split_once(':') {
+        Some((h, p)) => (h, Some(p)),
         None => (s, None),
     };
-    (h.len() <= MAX_HOST_BYTES).then_some((h, port))
-}
-
-/// Network pattern as `(wildcard, host, port)`. A wildcard needs at least two labels and a last
-/// label that is not all digits, so wildcards over IP addresses are rejected.
-fn net_pattern(s: &str) -> Option<(bool, &str, Option<u16>)> {
-    let (h, port) = host_port(s)?;
-    let (wild, h) = match h.strip_prefix("*.") {
+    if h.len() > MAX_HOST_BYTES {
+        return Err(PatternError::HostTooLong);
+    }
+    let (wild, h) = match h.strip_prefix("*.").filter(|_| wildcard) {
+        Some(rest) if !rest.contains('.') => return Err(PatternError::WildcardLabels),
         Some(rest) => (true, rest),
         None => (false, h),
     };
-    let last_all_digits = h
-        .rsplit('.')
-        .next()
-        .is_some_and(|l| l.bytes().all(|b| b.is_ascii_digit()));
-    let labels_ok = host(h) && (!wild || (h.contains('.') && !last_all_digits));
-    labels_ok.then_some((wild, h, port))
+    if !labels_ok(h) {
+        return Err(PatternError::HostLabels);
+    }
+    if wild
+        && h.rsplit('.')
+            .next()
+            .is_some_and(|l| l.bytes().all(|b| b.is_ascii_digit()))
+    {
+        return Err(PatternError::WildcardNumeric);
+    }
+    let port = match p {
+        Some(p) => match p.parse::<u16>() {
+            Ok(n) if p.bytes().all(|b| b.is_ascii_digit()) && !p.starts_with('0') => Some(n),
+            _ => return Err(PatternError::Port),
+        },
+        None if !wildcard => return Err(PatternError::PortRequired),
+        None => None,
+    };
+    Ok((wild, h, port))
 }
 
 /// `server/tool`, or `server/*` when `wild` is allowed.
@@ -96,45 +122,82 @@ fn mcp(s: &str, wild: bool) -> bool {
 
 /// Is `s` a well-formed rule pattern for `kind`?
 pub fn valid_pattern(kind: ActionKind, s: &str) -> bool {
-    valid(kind, s, true)
+    check_pattern(kind, s).is_ok()
 }
 
 /// Is `s` a well-formed request resource for `kind`?
 pub fn valid_resource(kind: ActionKind, s: &str) -> bool {
-    valid(kind, s, false)
+    check_resource(kind, s).is_ok()
 }
 
-fn valid(kind: ActionKind, s: &str, wildcard: bool) -> bool {
-    // Checked for every kind. Control characters include NUL.
-    if s.len() > MAX_RESOURCE_BYTES
-        || s.chars().any(|c| c.is_control() || is_format_char(c))
-        || s.starts_with(char::is_whitespace)
-        || s.ends_with(char::is_whitespace)
-    {
-        return false;
+/// `valid_pattern` with the reason for rejection.
+pub fn check_pattern(kind: ActionKind, s: &str) -> Result<(), PatternError> {
+    check(kind, s, true)
+}
+
+/// `valid_resource` with the reason for rejection.
+pub fn check_resource(kind: ActionKind, s: &str) -> Result<(), PatternError> {
+    check(kind, s, false)
+}
+
+// shortcut: Windows-native paths unsupported; add when windows_native enforcement lands (P4)
+fn file_path(s: &str, wildcard: bool) -> Result<(), PatternError> {
+    let base = match (wildcard, s.strip_suffix("/**")) {
+        // `//**` has an empty segment.
+        (true, Some("/")) => return Err(PatternError::EmptySegment),
+        // `/**` covers the whole tree.
+        (true, Some("")) => return Ok(()),
+        // `/ws/**` covers a directory and its subtree.
+        (true, Some(b)) => b,
+        // A bare `/` is rejected as a pattern but is valid as a request resource.
+        (true, None) if s == "/" => return Err(PatternError::PathRoot),
+        // An exact path. A request resource ending in `/**` fails the wildcard check below.
+        _ => s,
+    };
+    let rest = base.strip_prefix('/').ok_or(PatternError::NotAbsolute)?;
+    if rest.is_empty() {
+        return Ok(());
     }
+    for seg in rest.split('/') {
+        if seg.is_empty() {
+            return Err(PatternError::EmptySegment);
+        }
+        if seg == "." || seg == ".." {
+            return Err(PatternError::DotSegment);
+        }
+        if seg.contains(['*', '?', '[', ']', '{', '}', '\\']) {
+            return Err(PatternError::SegmentChars);
+        }
+    }
+    Ok(())
+}
+
+fn check(kind: ActionKind, s: &str, wildcard: bool) -> Result<(), PatternError> {
+    // Checked for every kind. Control characters include NUL.
+    if s.is_empty() {
+        return Err(PatternError::Empty);
+    }
+    if s.len() > MAX_RESOURCE_BYTES {
+        return Err(PatternError::TooLong);
+    }
+    if s.chars().any(char::is_control) {
+        return Err(PatternError::Control);
+    }
+    if s.chars().any(is_format_char) {
+        return Err(PatternError::FormatChar);
+    }
+    if s.starts_with(char::is_whitespace) || s.ends_with(char::is_whitespace) {
+        return Err(PatternError::Whitespace);
+    }
+    let ok = |b: bool, e| if b { Ok(()) } else { Err(e) };
     match kind {
         ActionKind::FileRead | ActionKind::FileWrite | ActionKind::FileDelete => {
-            let base = match (wildcard, s.strip_suffix("/**")) {
-                // `//**` has an empty segment.
-                (true, Some("/")) => return false,
-                // `/**` covers the whole tree.
-                (true, Some("")) => "/",
-                // `/ws/**` covers a directory and its subtree.
-                (true, Some(b)) => b,
-                // A bare `/` is rejected as a pattern but is valid as a request resource.
-                (true, None) if s == "/" => return false,
-                // An exact path. A request resource ending in `/**` fails the wildcard check below.
-                _ => s,
-            };
-            abs_path(base) && !base.contains(['*', '?', '[', ']', '{', '}', '\\'])
+            file_path(s, wildcard)
         }
-        ActionKind::NetworkConnect if wildcard => net_pattern(s).is_some(),
-        // A request must name a port.
-        ActionKind::NetworkConnect => host_port(s).is_some_and(|(h, p)| host(h) && p.is_some()),
-        ActionKind::ShellExec => token(s, MAX_NAME_BYTES, b"._+-"),
-        ActionKind::McpCall => mcp(s, wildcard),
-        ActionKind::SecretAccess => token(s, MAX_NAME_BYTES, b"_.-"),
+        ActionKind::NetworkConnect => net(s, wildcard).map(|_| ()),
+        ActionKind::ShellExec => ok(token(s, MAX_NAME_BYTES, b"._+-"), PatternError::Program),
+        ActionKind::McpCall => ok(mcp(s, wildcard), PatternError::Mcp),
+        ActionKind::SecretAccess => ok(token(s, MAX_NAME_BYTES, b"_.-"), PatternError::Secret),
     }
 }
 
@@ -182,8 +245,7 @@ pub fn matches(kind: ActionKind, pattern: &str, resource: &str) -> bool {
             }
         }
         ActionKind::NetworkConnect => {
-            let (Some((wild, ph, pp)), Some((rh, rp))) =
-                (net_pattern(pattern), host_port(resource))
+            let (Ok((wild, ph, pp)), Ok((_, rh, rp))) = (net(pattern, true), net(resource, false))
             else {
                 return false;
             };
