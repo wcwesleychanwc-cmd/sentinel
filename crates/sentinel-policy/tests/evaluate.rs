@@ -246,6 +246,9 @@ fn sec02_malformed_request_resource_per_kind() {
         (ActionKind::McpCall, "/read"),
         (ActionKind::SecretAccess, "a b"),
         (ActionKind::SecretAccess, "*"),
+        (FR, "/ws/a\0b"),
+        (ActionKind::ShellExec, "git\u{1b}"),
+        (ActionKind::SecretAccess, "TOKEN\u{7f}"),
     ];
     for (kind, res) in cases {
         // A catch-all-looking rule must not rescue a malformed request.

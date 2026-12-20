@@ -64,6 +64,10 @@ fn mcp(s: &str, wild: bool) -> bool {
 
 /// Is `s` well formed as a request resource (`wildcard == false`) or as a rule pattern?
 pub fn valid(kind: ActionKind, s: &str, wildcard: bool) -> bool {
+    // NUL and other control characters are never legitimate here; reject before matching.
+    if s.chars().any(char::is_control) {
+        return false;
+    }
     match kind {
         ActionKind::FileRead | ActionKind::FileWrite | ActionKind::FileDelete => {
             // A trailing `/**` is only valid on a rule pattern, and never as `//**`.
