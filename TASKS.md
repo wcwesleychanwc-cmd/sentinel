@@ -11,6 +11,7 @@ Work one task ID per branch. Update this file in the same PR. Status values: `to
 | P0-D1-03 | Verify toolchain and licences for Cedar, Tauri 2 and the official MCP SDK, plus Rust stable and Node LTS | D1 | none | done | Throwaway spike builds each component with the pinned toolchain. Results and licences recorded in PR and THIRD_PARTY_NOTICES.md. No dependency added before this | pending |
 | P0-D1-04 | Pin toolchain versions and check commands (fmt, clippy, test, typecheck, lint) | D1 | P0-D1-03 | done | Versions and commands written into CONTRIBUTING.md. Commands run successfully on a clean clone | - |
 | P0-D1-05 | CI baseline: required checks on PRs into `develop`, and `develop` protected against force-push and deletion | D1 | P0-D1-04 | done | A failing check blocks merge. Force-push to `develop` is rejected. Recorded in STATUS.md | - |
+| P0-D1-06 | Threat model: assets, attackers, trust boundaries, STRIDE threats mapped to mitigations and SEC tests | D1 | P0-D1-02 | in-progress | `docs/threat-model/THREAT_MODEL.md` exists, links each threat to a test or task, and states residual risks. Revisited after `P3-D1-01` and `P4-D1-02` | pending |
 | P0-D2-01 | Accept collaborator invitation and confirm clone, checkout of `develop`, and branch creation | D2 | none | todo | Developer 2 can clone, check out `develop`, and push a `feat/d2-` branch. STATUS.md updated | - |
 | P0-D2-02 | Review INTERFACES.md v0.1.0 draft and record concerns | D2 | P0-D1-02 | done | Each concern recorded as a comment or change request on the draft PR. Output feeds P1-D1-01 | - |
 | P0-D2-03 | Verify licences for React Flow, Recharts, Tailwind and accessible UI primitives | D2 | none | todo | Each library's licence and version recorded in THIRD_PARTY_NOTICES.md in the PR that adds it. No dependency added before this | - |
@@ -42,7 +43,7 @@ Work one task ID per branch. Update this file in the same PR. Status values: `to
 
 | ID | Description | Owner | Depends on | Status | Acceptance criteria | PR |
 |----|-------------|-------|------------|--------|---------------------|----|
-| P3-D1-01 | Claude Code hook coverage spike: which tool calls can be intercepted | D1 | P2-D1-03 | todo | Coverage table written into ARCHITECTURE.md risks. Uncovered paths listed as limitations | - |
+| P3-D1-01 | Claude Code hook coverage spike: which tool calls can be intercepted | D1 | P2-D1-03 | in-progress | Coverage table written into `docs/architecture/claude-code-hooks.md`. Uncovered paths listed as limitations | - |
 | P3-D1-02 | Authorization hook: ActionRequest to decision, fail closed on error or timeout | D1 | P3-D1-01 | todo | Hook denies on backend error, timeout or missing decision. Tests cover each case | - |
 | P3-D1-03 | Approval gate: ApprovalRequest with finite expiry and default deny | D1 | P3-D1-02 | todo | Expired approval denies. Late resolution returns `approval_expired` (SEC-07) | - |
 | P3-D1-04 | Bypass-attempt security tests for covered tool paths | D1 | P3-D1-02 | todo | Tests in `tests/security` pass (SEC-03). Failing bypass blocks the PR | - |
@@ -55,7 +56,7 @@ Work one task ID per branch. Update this file in the same PR. Status values: `to
 | ID | Description | Owner | Depends on | Status | Acceptance criteria | PR |
 |----|-------------|-------|------------|--------|---------------------|----|
 | P4-D1-01 | Workspace boundary: path normalization, traversal and symlink escape denial | D1 | P3-D1-02 | todo | Tests for `../`, absolute escapes and symlink escapes pass (SEC-04, SEC-05) | - |
-| P4-D1-02 | Per-platform isolation spikes (macOS, Linux, Windows native, WSL2) | D1 | P0-D1-03 | todo | Results recorded. Enforcement cells stay Unverified until tests pass | - |
+| P4-D1-02 | Per-platform isolation spikes (macOS, Linux, Windows native, WSL2) | D1 | P0-D1-03 | in-progress | Results recorded. Enforcement cells stay Unverified until tests pass | - |
 | P4-D1-03 | Session state machine and environment and secret scrubbing | D1 | P4-D1-01 | todo | Transitions match INTERFACES.md. Scrubbing test passes (SEC-06). No secret values in events | - |
 | P4-D2-01 | Session UX: start and stop, state badges, enforcement level labels | D2 | P1-D2-01 | todo | Each state has a distinct label. `enforced` shows only when verified | - |
 | P4-D2-02 | Permission and failure state UI | D2 | P4-D2-01 | todo | Failed and fail-closed states are shown clearly with the error envelope message | - |
