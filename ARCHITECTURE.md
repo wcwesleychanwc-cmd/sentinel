@@ -10,7 +10,7 @@ SENTINEL is a modular monorepo, not microservices. A single Rust backend, runnin
 |-----------|----------------|-------|
 | `sentinel-core` | Orchestration, shared domain logic, startup wiring | D1 |
 | `sentinel-contracts` | SecurityContract and PolicyRule model, validation, deny-by-default defaults | D1 |
-| `sentinel-policy` | Cedar evaluation to PolicyDecision, evaluator versioning | D1 |
+| `sentinel-policy` | Deterministic rule evaluation to PolicyDecision, evaluator versioning | D1 |
 | `sentinel-sessions` | ProtectedSession lifecycle and state machine | D1 |
 | `sentinel-sandbox` | Controlled execution, workspace boundary, environment scrubbing, OS isolation | D1 |
 | `sentinel-audit` | SecurityEvent log (SQLite), history queries, EvidenceReport generation | D1 |
@@ -31,7 +31,7 @@ user intent (natural language)
   -> create_contract (user_confirmed)  [SecurityContract, status "active"]
   -> start_session                     [ProtectedSession, state machine]
   -> agent action (hook or MCP call)   [ActionRequest]
-  -> Cedar evaluation                  [PolicyDecision: allow | deny | require_approval]
+  -> Rule evaluation                    [PolicyDecision: allow | deny | require_approval]
        require_approval -> ApprovalRequest (expires, default deny)
   -> controlled execution              [only if allowed; otherwise blocked]
   -> SecurityEvent + audit log         [sentinel-audit]
@@ -50,7 +50,7 @@ flowchart LR
   subgraph Core["Trusted core: Rust backend"]
     SHIM["Integration shims (forward only)"]
     IPC["sentinel-ipc"]
-    POL["sentinel-policy (Cedar, deny by default)"]
+    POL["sentinel-policy (deny by default)"]
     SES["sentinel-sessions"]
     SBX["sentinel-sandbox"]
     AUD["sentinel-audit (SQLite)"]
@@ -89,7 +89,7 @@ Anything on the untrusted side may send requests. None of it can set a PolicyDec
 
 | Risk | Why it matters | Next step | Owner |
 |------|----------------|-----------|-------|
-| Cedar fit | `P2-D1-01` results (tests in `crates/sentinel-policy/tests/cedar_fit.rs`): evaluation was deterministic over 1000 runs of 15 requests in one process. Unknown actions and missing attributes deny. **A forbid that errors (for example, reading a missing attribute) is skipped, so a permit can still allow.** `like` does a raw string match: `*` crosses `/`, and `..` is not normalized. `@id` annotations are ignored by `PolicySet::from_str` | `P2-D1-03`: treat any evaluation error as deny, whatever Cedar's decision. Normalize paths before evaluation (`P4-D1-01`). Give policies stable ids explicitly. Not tested across processes or platforms | D1 |
+| Cedar fit | Cedar was evaluated in `P2-D1-01` and not adopted: a forbid that errors is skipped, so a permit can still allow, and `like` lets `*` cross `/`. Matching is plain Rust in `P2-D1-03` (`crates/sentinel-policy`), and a malformed rule fails the whole evaluation closed | Path normalization before evaluation (`P4-D1-01`). Results are deterministic in-process only; not tested across processes or platforms | D1 |
 | Claude Code hook coverage | Not every tool call may pass through a hook. Shell execution can bypass per-tool rules | Coverage spike in P3 (`P3-D1-01`). Enforce at the execution layer, not only at the hook | D1 |
 | Windows native isolation | No verified mechanism yet | Spike in `P4-D1-02`. Fall back to WSL2 or advisory-only | D1 |
 | Sandbox escapes | Confinement may be bypassed through allowed resources, child processes or kernel bugs | Security tests in `tests/security/`. State residual risk in [SECURITY.md](SECURITY.md) | D1 |
