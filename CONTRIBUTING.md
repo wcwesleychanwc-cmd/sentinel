@@ -4,12 +4,12 @@ Read [CLAUDE.md](CLAUDE.md) for ownership, invariants and workflow. Read [STATUS
 
 ## Prerequisites
 
-Versions are **to be pinned in P0** (`P0-D1-04`). Until then, install the latest stable of each and expect changes.
+Pinned in `P0-D1-04`.
 
-- Rust stable (`rustup`)
-- Node LTS
-- pnpm
-- Tauri 2 prerequisites for your operating system. Follow the official Tauri 2 prerequisites page for your OS.
+- Rust 1.99.1 with `rustfmt` and `clippy`. `rust-toolchain.toml` selects this automatically under `rustup`.
+- Node 26.13.1 (`.node-version`).
+- pnpm 12.30.1 (`packageManager` in `package.json`). If pnpm is not installed, prefix commands with `npx -y pnpm@12.30.1` instead of `pnpm`.
+- Tauri 2 prerequisites for your operating system, from the official Tauri 2 prerequisites page. Needed once `apps/desktop/src-tauri` exists.
 
 ## Setup (Developer 2)
 
@@ -18,9 +18,27 @@ git clone https://github.com/wcwesleychanwc-cmd/sentinel.git
 cd sentinel
 git checkout develop
 git checkout -b feat/d2-<topic>
+pnpm install
 ```
 
-Build and check commands are added in `P0-D1-04`. Until then there is nothing to build.
+## Checks
+
+Run before opening a PR. CI runs the same commands.
+
+```sh
+# Rust
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets -- -D warnings
+cargo test --workspace
+
+# TypeScript
+pnpm install --frozen-lockfile
+pnpm -r --if-present run typecheck
+pnpm -r --if-present run lint
+pnpm -r --if-present run test
+```
+
+`cargo test` also regenerates `packages/shared-types/src/generated/` from `crates/sentinel-types`. Commit the regenerated files. Never edit them by hand.
 
 ## Branches
 
