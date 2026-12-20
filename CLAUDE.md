@@ -31,8 +31,10 @@ Neither developer modifies the other's area without coordination.
 - Each request is `R<number>`, with **From**, **To**, **Status** and **Notes**. Status is `open`, `accepted`, `declined` or `done`.
 - Either developer may mark a request `done` once it is resolved.
 - Read the other developer's Notes, side notes and disclosures before acting on a request.
-- Developer 2 may write requests for Developer 1. Developer 1 accepts or declines them. Developer 1 has the final say on security decisions.
-- Declining requires a written reason in the request. The other developer may oppose a denial in Notes if they judge the reason unreasonable.
+- Either developer may write requests for the other. The receiver accepts or declines. Developer 1 has the final say on security decisions.
+- Declining should be rare and needs a valid written reason. The other developer may oppose a denial in Notes if they judge the reason unreasonable.
+- Number a new request with the next unused `R<number>`, including numbers already used in open PRs.
+- [partn.md](partn.md) is the source of truth for these rules; if this list and partn.md disagree, partn.md wins.
 - Never delete the other developer's notes.
 
 ## Security invariants
