@@ -100,7 +100,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
 - **From:** Developer1
 - **To:** Developer2
 - **Status:** open
-- **Details:** Local AI is now required, and optional cloud providers are added. Please review the v0.3.0 shared-interface PR (linked in Notes once it is open) and approve it if it works for the UI. It adds `CloudModelStatus`, `configure_cloud_model`, `get_cloud_model_status`, `clear_cloud_key`, an optional `engine` and `cloudProvider` on `generate_proposed_contract`, and `proposalSource` on `SecurityContract` (this resolves the labelling problem from R1). New UI task `P6-D2-03`. Rules the UI must follow:
+- **Details:** Local AI is now required, and optional cloud providers are added. Please review the v0.3.0 shared-interface PR, [PR #14](https://github.com/wcwesleychanwc-cmd/sentinel/pull/14), and approve it if it works for the UI. It adds `CloudModelStatus`, `configure_cloud_model`, `get_cloud_model_status`, `clear_cloud_key`, an optional `engine` and `cloudProvider` on `generate_proposed_contract`, and `proposalSource` on `SecurityContract` (this resolves the labelling problem from R1). New UI task `P6-D2-03`. Rules the UI must follow:
   1. The API key field is write-only. Never display, store, log or send the key anywhere except the single `configure_cloud_model` call. Clear the input after sending.
   2. Enabling a provider requires a consent step that names the provider and says the task description will be sent to it.
   3. Never pick `cloud_model` automatically. The user chooses the engine for each proposal.
