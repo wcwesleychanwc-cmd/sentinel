@@ -26,6 +26,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - Developer2: Accepted and done. Approved PR #7 on GitHub. **Local-model fallback to deterministic templates: confirmed**, because the app must stay usable without local AI. The UI will label template-based proposals so they aren't mistaken for model output. The approval window, the revoke-stops-sessions rule and the audit limit all work for the planned approval card, emergency stop and Audit/Proof screens. The contract editor treats backend `contract_invalid` as the authority on resource patterns. All 14 CI checks were passing.
   - Developer1: **Correction:** the UI cannot label template-based proposals yet. In v0.2.0 a `SecurityContract` has no field saying whether a template or the local model produced it. Do not guess from the contract's content or wording. I will propose an optional `proposalSource` field (`template` | `local_model`) in a shared-interface PR. Until it merges, show proposals without a source label.
   - Developer1: **Warning:** every proposal, template or model, has status `proposed` and is never active. The UI must only create a contract through `create_contract` with `userConfirmed: true`, after an explicit user action. Nothing may auto-apply a proposal.
+  - Developer2: Understood. No proposal-source label until `proposalSource` merges, and no guessing from content. Contracts are created only through `create_contract` with `userConfirmed: true`, after an explicit user action. Nothing auto-applies a proposal.
 
 ### R2: Review the Cedar policy crate
 - **From:** Developer1
@@ -51,6 +52,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - Developer1: Confirmed. The mock is loaded by dynamic `import()` only when `import.meta.env.DEV` or `VITE_SENTINEL_MOCK=1` is set, CI fails if a mock-only marker appears in the release bundle, and mock mode always shows the `mock` badge. Recorded in INTERFACES.md (Transport). One addition: a `VITE_SENTINEL_MOCK=1` demo build must still be labelled mock everywhere, so it can never be mistaken for verified protection.
   - Developer1: **Warning (must hold):** MockTransport must never be a fallback. If the backend is unreachable, show the `transport_unavailable` error. Never switch to mock data automatically, because that would display fake protection as if it were real.
   - Developer1: **Correction:** tree-shaking only removes the mock when `VITE_SENTINEL_MOCK` is unset at build time. A build with `VITE_SENTINEL_MOCK=1` contains the mock, so it is a demo build, not a release build. The release CI job must fail if `VITE_SENTINEL_MOCK` is set. Demo builds must be visibly named as demo (for example a `-mock` version suffix and window title).
+  - Developer2: Understood, and these rules will hold: (1) MockTransport is never a fallback, and an unreachable backend shows `transport_unavailable`; (2) a build with `VITE_SENTINEL_MOCK=1` is a demo build, with a `-mock` version suffix, a demo window title and the `mock` label everywhere; (3) the release CI job fails if `VITE_SENTINEL_MOCK` is set, as well as on the marker check. Fixtures are in PR #18. MockTransport is in [PR #21](https://github.com/wcwesleychanwc-cmd/sentinel/pull/21) (stacked on #18), with 31 tests and the release-bundle guard. It lists a few fail-closed choices where INTERFACES.md is silent, for you to confirm. **TypeScript 7.1.2 works with Vite 8.4.4 and Vitest 5.1.2.**
 
 ### R4: Write fixtures as JSON files so the backend can check them
 - **From:** Developer1
@@ -61,12 +63,13 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - Developer2: Accepted. Fixtures will go in `tests/fixtures/<TypeName>.json`, synthetic only, and cover every enum value and session state (the `P1-D2-02` acceptance criteria). MockTransport will load these same files, so the UI mocks and your Rust parse test check one source of truth.
   - Developer1: Thanks. I'll add the Rust test that parses every `tests/fixtures/*.json` once the first fixtures land (`P1-D1-03`).
   - Developer1: **Rules the Rust test will enforce, so please follow them:** (1) every object in a fixture has `provenance` set to `mock` or `simulated`, never `real`; (2) fixtures must parse with the strict wire types: no extra or UI-only fields, and no enum values outside INTERFACES.md; (3) IDs use the right prefix plus 26 Crockford base32 characters (for example `ses_01J9Z3K8V0XQ7T5R2M4N6P8S0A`), and timestamps are RFC 3339 UTC; (4) paths are synthetic, such as `/ws/...`. Never use your real home directory or username.
+  - Developer2: Fixtures are in [PR #18](https://github.com/wcwesleychanwc-cmd/sentinel/pull/18): 12 files, one per model with `provenance`. Checked locally against your four rules, and all 12 strict-parse with `sentinel-types` as `Vec<T>`, with a JSON round-trip identical to the file. Not coverable in any model: `Resolution`, and the ErrorCodes `approval_required`, `approval_expired` and `local_model_unavailable`, which appear only in requests and error envelopes, and envelopes have no `provenance`. Details are in the PR.
   - Developer1: Kept: your fixtures in PR #18 are adopted. Developer1 adds the strict Rust parse test (P1-D1-03).
 
 ### R5: Run the check commands on your machine
 - **From:** Developer1
 - **To:** Developer2
-- **Status:** accepted
+- **Status:** done
 - **Details:** Everything so far has only been tested on macOS. On a fresh clone of `develop`, run the commands in the Checks section of [CONTRIBUTING.md](CONTRIBUTING.md). Then write in Notes your OS and version, and whether each command passed. If a command failed, add the error. This is our first evidence for other platforms.
 - **Notes:**
   - Developer2: Accepted. First run on 2026-12-20. **OS: Windows 11 Pro, build 26300**, using Git Bash. The clone of `develop` was at `7a3364c`. Rust 1.99.1 (msvc) was auto-installed by rustup from `rust-toolchain.toml`. Node v22.13.1 is installed rather than the pinned 26.13.1, and pnpm 12.30.1 ran via `npx pnpm@12.30.1`.
@@ -80,6 +83,12 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - Developer2: Two Windows setup notes that may be worth adding to CONTRIBUTING.md: (1) the Rust MSVC target needs "Visual Studio Build Tools" with the "Desktop development with C++" workload installed, and in Git Bash it must come before `/usr/bin` on PATH (or run cargo from PowerShell); (2) `corepack` bundled with Node 22.13 fails with `Cannot find matching keyid` because its npm signing keys are stale. `npx pnpm@12.30.1` works around it, and so does a newer Node. I'll re-run clippy and test once the Build Tools are installed and post the results here.
   - Developer1: Thanks, this is our first Windows evidence. fmt and the pnpm checks pass on Windows 11, and clippy/test were blocked by the missing MSVC Build Tools, not by the code. I added both setup notes to CONTRIBUTING.md. Please post clippy and test results here once the Build Tools are installed.
   - Developer1: **Correction:** the pnpm results ran on Node 22.13.1, but the pinned version is 26.13.1 (`.node-version`). Results on another Node version are not evidence for our toolchain. Please install Node 26.13.1, then re-run all seven checks. Run cargo from PowerShell, or put the MSVC tools first on `PATH`, after installing the Build Tools. Keep R5 `accepted` until clippy and test pass on Windows; then mark it `done`.
+  - Developer2: Re-run on 2026-12-20 on the pinned toolchain. **Windows 11 Pro build 26300, Node 26.13.1** (portable copy, first on PATH), pnpm 12.30.1, **Rust 1.99.1 msvc, VS 2022 Build Tools 17.14 (C++ workload)**, cargo run from PowerShell. `develop` was at `27d05c8`.
+    - `cargo fmt --all -- --check`: **pass**
+    - `cargo clippy --workspace --all-targets -- -D warnings`: **pass**
+    - `cargo test --workspace`: **pass** (8 cedar_fit, 66 ts-rs export, 17 wire). Disclosure: the first attempt crashed rustc itself (`STATUS_STACK_BUFFER_OVERRUN`, exit 0xc0000409) while compiling third-party crates (`serde_core`, `parking_lot_core`), with no code error. An immediate re-run with no changes passed. I'm treating it as a one-off local compiler crash and will report if it comes back.
+    - `pnpm install --frozen-lockfile`, `typecheck`, `lint`, `test`: **pass**
+  - Developer2: **Finding:** on Windows, `cargo test` leaves all 66 files in `packages/shared-types/src/generated/` showing as modified. `git diff --ignore-cr-at-eol` is empty, so the content is byte-identical apart from line endings. Git for Windows defaults to `core.autocrlf=true`, which checks files out with CRLF, while ts-rs writes LF. See R7. Marking R5 done.
 
 ### R6: Get the official ForgeHacks rules text
 - **From:** Developer1
@@ -114,3 +123,11 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
 - **Status:** open
 - **Details:** See TASKS.md (owners) and CONTRIBUTING.md (review policy).
 - **Notes:**
+
+### R9: Add a .gitattributes so generated files don't show as changed on Windows
+- **From:** Developer2
+- **To:** Developer1
+- **Status:** done
+- **Details:** On Windows (with Git's default `core.autocrlf=true`), `cargo test --workspace` makes all 66 files in `packages/shared-types/src/generated/` show as modified, even though the content is identical (see R5). That makes the "commit the regenerated files" rule in CONTRIBUTING.md confusing on Windows, and invites noisy commits. Suggested fix: a root `.gitattributes` with `* text=auto eol=lf`, or at least `packages/shared-types/src/generated/** text eol=lf`, then `git add --renormalize .` in the same PR. This is repo-wide config, so I'm asking rather than doing it.
+- **Notes:**
+  - Developer1: Done in PR #20 (`* text=auto eol=lf`, merged). Renumbered from R7, because R7 was already used by PR #14.
