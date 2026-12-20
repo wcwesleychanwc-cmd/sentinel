@@ -1,8 +1,11 @@
 import type { AppStatus } from "./generated/AppStatus";
 import type { Agent } from "./generated/Agent";
 import type { ApprovalRequest } from "./generated/ApprovalRequest";
+import type { ConfigureCloudModelRequest } from "./generated/ConfigureCloudModelRequest";
 import type { ConfigureLocalModelRequest } from "./generated/ConfigureLocalModelRequest";
 import type { CalculatePermissionDiffRequest } from "./generated/CalculatePermissionDiffRequest";
+import type { ClearCloudKeyRequest } from "./generated/ClearCloudKeyRequest";
+import type { CloudModelStatus } from "./generated/CloudModelStatus";
 import type { CreateContractRequest } from "./generated/CreateContractRequest";
 import type { EventEnvelope } from "./generated/EventEnvelope";
 import type { EvidenceReport } from "./generated/EvidenceReport";
@@ -11,6 +14,7 @@ import type { GenerateProposedContractRequest } from "./generated/GeneratePropos
 import type { GetAppStatusRequest } from "./generated/GetAppStatusRequest";
 import type { GetAuditHistoryRequest } from "./generated/GetAuditHistoryRequest";
 import type { GetAuditHistoryResponse } from "./generated/GetAuditHistoryResponse";
+import type { GetCloudModelStatusRequest } from "./generated/GetCloudModelStatusRequest";
 import type { GetLocalModelStatusRequest } from "./generated/GetLocalModelStatusRequest";
 import type { ListAgentsRequest } from "./generated/ListAgentsRequest";
 import type { ListApprovalsRequest } from "./generated/ListApprovalsRequest";
@@ -51,6 +55,10 @@ export interface Transport {
   exportEvidenceReport(req: ExportEvidenceReportRequest): Promise<EvidenceReport>;
   configureLocalModel(req: ConfigureLocalModelRequest): Promise<LocalModelStatus>;
   getLocalModelStatus(req: GetLocalModelStatusRequest): Promise<LocalModelStatus>;
+  /** apiKey is write-only: the backend stores it in the OS keychain and never returns it. */
+  configureCloudModel(req: ConfigureCloudModelRequest): Promise<CloudModelStatus>;
+  getCloudModelStatus(req: GetCloudModelStatusRequest): Promise<CloudModelStatus[]>;
+  clearCloudKey(req: ClearCloudKeyRequest): Promise<CloudModelStatus>;
   /** Resolves to an unsubscribe function. Closing the stream is unsubscribing. */
   subscribeEvents(
     req: SubscribeEventsRequest,
