@@ -1,6 +1,7 @@
 //! Wire-format tests: round trips, fail-closed rejection, nullability and exact enum strings.
 //! All values are synthetic.
 
+use std::any::type_name;
 use std::fmt::Debug;
 
 use sentinel_types::*;
@@ -301,6 +302,49 @@ fn round_trip_models() {
 }
 
 #[test]
+fn error_envelope_codes_are_exact_snake_case() {
+    let cases = [
+        (ErrorCode::InvalidArgument, "invalid_argument"),
+        (ErrorCode::NotFound, "not_found"),
+        (ErrorCode::Conflict, "conflict"),
+        (ErrorCode::ContractInvalid, "contract_invalid"),
+        (ErrorCode::ApprovalRequired, "approval_required"),
+        (ErrorCode::ApprovalExpired, "approval_expired"),
+        (ErrorCode::SessionStateInvalid, "session_state_invalid"),
+        (ErrorCode::EnforcementUnavailable, "enforcement_unavailable"),
+        (ErrorCode::UnsupportedPlatform, "unsupported_platform"),
+        (ErrorCode::LocalModelUnavailable, "local_model_unavailable"),
+        (ErrorCode::TransportUnavailable, "transport_unavailable"),
+        (ErrorCode::Internal, "internal"),
+    ];
+    for (code, wire) in cases {
+        let envelope = ErrorEnvelope {
+            code,
+            message: "Synthetic".to_owned(),
+            details: None,
+        };
+        let wire_json = json!({ "code": wire, "message": "Synthetic" });
+        assert_eq!(
+            serde_json::to_value(&envelope).unwrap(),
+            wire_json,
+            "serialize {code:?}"
+        );
+        let parsed: ErrorEnvelope =
+            serde_json::from_value(wire_json).expect("wire code must parse");
+        assert_eq!(parsed, envelope, "parse {wire}");
+    }
+}
+
+#[test]
+fn error_envelope_rejects_unknown_code_and_extra_field() {
+    assert_rejected::<ErrorEnvelope>(json!({ "code": "not_a_code", "message": "Synthetic" }));
+    assert_rejected::<ErrorEnvelope>(json!({ "code": "InvalidArgument", "message": "Synthetic" }));
+    assert_rejected::<ErrorEnvelope>(
+        json!({ "code": "internal", "message": "Synthetic", "extra": true }),
+    );
+}
+
+#[test]
 fn mock_enforcement_never_reports_verified() {
     let parsed: EnforcementCapabilities = serde_json::from_value(enforcement_json()).unwrap();
     assert_eq!(parsed.provenance, Provenance::Mock);
@@ -485,6 +529,89 @@ fn configure_cloud_model_debug_redacts_api_key() {
 }
 
 #[test]
+fn round_trip_validation_error() {
+    round_trip::<ValidationError>(json!({
+        "path": "rules[0].resource",
+        "code": "invalid_argument",
+        "message": "Synthetic"
+    }));
+}
+
+/// Inserts an unknown field into a valid canonical example and expects rejection.
+fn assert_rejects_unknown_field<T>(mut canonical: Value)
+where
+    T: DeserializeOwned + Debug,
+{
+    let name = type_name::<T>();
+    serde_json::from_value::<T>(canonical.clone())
+        .unwrap_or_else(|e| panic!("{name}: canonical example must parse: {e}"));
+    canonical
+        .as_object_mut()
+        .expect("canonical example must be an object")
+        .insert("unexpected".to_owned(), json!(true));
+    assert!(
+        serde_json::from_value::<T>(canonical).is_err(),
+        "{name} accepted an unknown field"
+    );
+}
+
+#[test]
+fn operation_shapes_reject_unknown_fields() {
+    assert_rejects_unknown_field::<RegisterAgentRequest>(
+        json!({ "kind": "claude_code", "displayName": "Synthetic" }),
+    );
+    assert_rejects_unknown_field::<ListAgentsRequest>(json!({}));
+    assert_rejects_unknown_field::<CreateContractRequest>(json!({
+        "agentId": AGENT_ID,
+        "name": "Synthetic contract",
+        "rules": [],
+        "userConfirmed": true
+    }));
+    assert_rejects_unknown_field::<ValidateContractRequest>(json!({
+        "agentId": AGENT_ID,
+        "name": "Synthetic contract",
+        "rules": []
+    }));
+    assert_rejects_unknown_field::<ValidationError>(json!({
+        "path": "rules[0].resource",
+        "code": "invalid_argument",
+        "message": "Synthetic"
+    }));
+    assert_rejects_unknown_field::<ValidateContractResponse>(
+        json!({ "valid": true, "errors": [] }),
+    );
+    assert_rejects_unknown_field::<GenerateProposedContractRequest>(
+        json!({ "agentId": AGENT_ID, "intent": "Synthetic" }),
+    );
+    assert_rejects_unknown_field::<CalculatePermissionDiffRequest>(
+        json!({ "targetContractId": CONTRACT_ID }),
+    );
+    assert_rejects_unknown_field::<StartSessionRequest>(json!({
+        "agentId": AGENT_ID,
+        "contractId": CONTRACT_ID,
+        "workspaceRoot": "/synthetic/workspace"
+    }));
+    assert_rejects_unknown_field::<StopSessionRequest>(json!({ "sessionId": SESSION_ID }));
+    assert_rejects_unknown_field::<ListApprovalsRequest>(json!({}));
+    assert_rejects_unknown_field::<ResolveApprovalRequest>(
+        json!({ "approvalId": APPROVAL_ID, "resolution": "deny" }),
+    );
+    assert_rejects_unknown_field::<RevokePermissionsRequest>(json!({ "contractId": CONTRACT_ID }));
+    assert_rejects_unknown_field::<RevokePermissionsResponse>(json!({
+        "contract": contract_json(),
+        "revokedRuleIds": []
+    }));
+    assert_rejects_unknown_field::<SubscribeEventsRequest>(json!({}));
+    assert_rejects_unknown_field::<GetAuditHistoryRequest>(json!({}));
+    assert_rejects_unknown_field::<GetAuditHistoryResponse>(
+        json!({ "items": [], "nextCursor": null }),
+    );
+    assert_rejects_unknown_field::<ExportEvidenceReportRequest>(json!({ "format": "markdown" }));
+    assert_rejects_unknown_field::<ConfigureLocalModelRequest>(json!({ "enabled": false }));
+    assert_rejects_unknown_field::<GetLocalModelStatusRequest>(json!({}));
+}
+
+#[test]
 fn fail_closed_default_effect_must_be_deny() {
     let mut v = contract_json();
     v["defaultEffect"] = json!("allow");
@@ -605,20 +732,6 @@ fn enum_wire_strings_are_exact() {
         (ActionKind::NetworkConnect, "network_connect"),
         (ActionKind::McpCall, "mcp_call"),
         (ActionKind::SecretAccess, "secret_access"),
-    ]);
-    assert_wire(&[
-        (ErrorCode::InvalidArgument, "invalid_argument"),
-        (ErrorCode::NotFound, "not_found"),
-        (ErrorCode::Conflict, "conflict"),
-        (ErrorCode::ContractInvalid, "contract_invalid"),
-        (ErrorCode::ApprovalRequired, "approval_required"),
-        (ErrorCode::ApprovalExpired, "approval_expired"),
-        (ErrorCode::SessionStateInvalid, "session_state_invalid"),
-        (ErrorCode::EnforcementUnavailable, "enforcement_unavailable"),
-        (ErrorCode::UnsupportedPlatform, "unsupported_platform"),
-        (ErrorCode::LocalModelUnavailable, "local_model_unavailable"),
-        (ErrorCode::TransportUnavailable, "transport_unavailable"),
-        (ErrorCode::Internal, "internal"),
     ]);
     assert_wire(&[(AgentKind::ClaudeCode, "claude_code")]);
     assert_wire(&[
