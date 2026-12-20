@@ -1,19 +1,20 @@
-// Fails the build if a release bundle contains the mock transport. Plain Node, no dependencies.
+// Fails the build if a release bundle contains the mock transport or fixture data. Plain Node, no dependencies.
+// No env check on purpose: Vite also reads .env files that process.env never sees, so the marker and
+// fixture-id scan of the built output is the only check that catches every way a mock can get in.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { FIXTURE_ID_BODY, MOCK_TRANSPORT_MARKER } from "../src/transport/marker.mjs";
 
-const MARKER = "SENTINEL_MOCK_TRANSPORT_9F3C";
-const dist = join(dirname(fileURLToPath(import.meta.url)), "..", "dist");
+const here = dirname(fileURLToPath(import.meta.url));
+// Optional dist path argument lets tests and the demo-build check point at another output.
+const dist = process.argv[2] === undefined ? join(here, "..", "dist") : resolve(process.argv[2]);
 
 function fail(message) {
   console.error(`release-bundle check: FAILED. ${message}`);
   process.exit(1);
 }
 
-if (process.env.VITE_SENTINEL_MOCK !== undefined) {
-  fail("VITE_SENTINEL_MOCK is set. A release build must never be a mock build.");
-}
 if (!existsSync(dist)) {
   fail(`${dist} does not exist. Run the build first.`);
 }
@@ -23,11 +24,13 @@ function scan(dir) {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) {
       scan(path);
-    } else if (readFileSync(path).includes(MARKER)) {
-      fail(`${path} contains the mock marker.`);
+      continue;
     }
+    const content = readFileSync(path);
+    if (content.includes(MOCK_TRANSPORT_MARKER)) fail(`${path} contains the mock marker.`);
+    if (content.includes(FIXTURE_ID_BODY)) fail(`${path} contains fixture data.`);
   }
 }
 
 scan(dist);
-console.log("release-bundle check: OK (no mock marker in dist)");
+console.log("release-bundle check: OK (no mock marker or fixture data in dist)");

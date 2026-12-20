@@ -1,4 +1,4 @@
-import { createTransport } from "./transport";
+import { createTransport, isMockMode } from "./transport";
 
 const app = document.getElementById("app");
 if (app === null) throw new Error("missing #app element");
@@ -9,8 +9,8 @@ app.append(status);
 try {
   const transport = await createTransport();
   const appStatus = await transport.getAppStatus({});
-  // The mock labels every object provenance "mock", so the label follows the data itself.
-  if (appStatus.provenance === "mock") {
+  // Mock mode always shows the label, whatever the data says, and mock provenance shows it too.
+  if (isMockMode() || appStatus.provenance === "mock") {
     document.title = "SENTINEL (DEMO: mock data)";
     const label = document.createElement("p");
     label.textContent = "MOCK DATA: not real protection";

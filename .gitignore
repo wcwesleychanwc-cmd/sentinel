@@ -12,6 +12,7 @@ target/
 # Node / frontend
 node_modules/
 dist/
+dist-demo/
 build/
 coverage/
 *.log

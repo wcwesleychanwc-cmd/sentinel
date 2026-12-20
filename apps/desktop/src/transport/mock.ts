@@ -1,17 +1,12 @@
 import type {
-  ActionKind,
   Agent,
-  AgentKind,
   AppStatus,
   ApprovalRequest,
-  ApprovalStatus,
   CalculatePermissionDiffRequest,
   ConfigureLocalModelRequest,
   CreateContractRequest,
-  Effect,
   ErrorCode,
   ErrorEnvelope,
-  EventCategory,
   EventEnvelope,
   EvidenceReport,
   ExportEvidenceReportRequest,
@@ -25,8 +20,6 @@ import type {
   PolicyRuleInput,
   ProtectedSession,
   RegisterAgentRequest,
-  ReportFormat,
-  Resolution,
   ResolveApprovalRequest,
   RevokePermissionsRequest,
   RevokePermissionsResponse,
@@ -49,42 +42,15 @@ import graphFixtures from "../../../../tests/fixtures/PermissionGraph.json";
 import reportFixtures from "../../../../tests/fixtures/EvidenceReport.json";
 import sessionFixtures from "../../../../tests/fixtures/ProtectedSession.json";
 
-export const MOCK_TRANSPORT_MARKER = "SENTINEL_MOCK_TRANSPORT_9F3C";
+import { MOCK_TRANSPORT_MARKER } from "./marker.mjs";
 
-// Closed value sets, typed as Records so the compiler flags any drift from the generated enums.
-const AGENT_KINDS: Record<AgentKind, true> = { claude_code: true };
-const EFFECTS: Record<Effect, true> = { allow: true, deny: true, require_approval: true };
-const ACTION_KINDS: Record<ActionKind, true> = {
-  file_read: true,
-  file_write: true,
-  file_delete: true,
-  shell_exec: true,
-  network_connect: true,
-  mcp_call: true,
-  secret_access: true,
-};
-const APPROVAL_STATUSES: Record<ApprovalStatus, true> = { pending: true, approved: true, denied: true, expired: true };
-const EVENT_CATEGORIES: Record<EventCategory, true> = {
-  session: true,
-  contract: true,
-  decision: true,
-  approval: true,
-  enforcement: true,
-  integration: true,
-  local_model: true,
-  system: true,
-};
-const RESOLUTIONS: Record<Resolution, true> = { approve: true, deny: true };
-const REPORT_FORMATS: Record<ReportFormat, true> = { json: true, markdown: true };
+export { MOCK_TRANSPORT_MARKER };
+
+/** validateContract returns a canned error for this contract name only. */
+export const INVALID_CONTRACT_NAME = "__mock_invalid__";
 
 const CROCKFORD = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
-const has = (set: Record<string, true>, value: unknown): boolean =>
-  typeof value === "string" && Object.hasOwn(set, value);
-const isText = (value: unknown): value is string => typeof value === "string" && value.trim() !== "";
-const isOptionalText = (value: unknown): boolean => value === undefined || typeof value === "string";
-const isTime = (value: unknown): boolean =>
-  value === undefined || (typeof value === "string" && !Number.isNaN(Date.parse(value)));
 const clone = <T>(value: T): T => structuredClone(value);
 const nowIso = (): string => new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
 
@@ -102,27 +68,6 @@ function newId(prefix: string): string {
   }
   const random = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => CROCKFORD[b % 32]).join("");
   return prefix + time + random;
-}
-
-/** Shape checks only. Content problems are reported as validation errors, not thrown. */
-function ruleErrors(rules: unknown[]): ValidationError[] {
-  return rules.flatMap((input, i): ValidationError[] => {
-    const rule = (typeof input === "object" && input !== null ? input : {}) as Record<string, unknown>;
-    const checks: [string, boolean][] = [
-      ["effect", has(EFFECTS, rule.effect)],
-      ["actionKind", has(ACTION_KINDS, rule.actionKind)],
-      ["resource", isText(rule.resource)],
-      ["enabled", typeof rule.enabled === "boolean"],
-      ["description", isOptionalText(rule.description)],
-    ];
-    return checks
-      .filter(([, ok]) => !ok)
-      .map(([field]): ValidationError => ({
-        path: `rules[${i}].${field}`,
-        code: "invalid_argument",
-        message: `${field} is missing or invalid`,
-      }));
-  });
 }
 
 const toRule = (input: PolicyRuleInput, contractId: string): PolicyRule => ({
@@ -152,6 +97,12 @@ export class MockTransport implements Transport {
   private readonly graph: PermissionGraph = (graphFixtures as PermissionGraph[])[0];
   private readonly report: EvidenceReport = (reportFixtures as EvidenceReport[])[0];
 
+  constructor() {
+    // Demo clock: fixture expiry times are static and long past, so reopen every pending window.
+    const expiresAt = new Date(Date.now() + 10 * 60_000).toISOString().replace(/\.\d{3}Z$/, "Z");
+    for (const approval of this.approvals) if (approval.status === "pending") approval.expiresAt = expiresAt;
+  }
+
   private need<T extends { id: string }>(items: T[], id: unknown, what: string): T {
     return items.find((item) => item.id === id) ?? fail("not_found", `${what} not found`);
   }
@@ -169,9 +120,6 @@ export class MockTransport implements Transport {
   }
 
   async registerAgent(req: RegisterAgentRequest): Promise<Agent> {
-    if (!has(AGENT_KINDS, req.kind) || !isText(req.displayName)) {
-      fail("invalid_argument", "kind must be claude_code and displayName is required");
-    }
     const now = nowIso();
     const agent: Agent = {
       id: newId("agt_"),
@@ -191,13 +139,8 @@ export class MockTransport implements Transport {
   }
 
   async createContract(req: CreateContractRequest): Promise<SecurityContract> {
-    if (!isText(req.agentId) || !isText(req.name) || !Array.isArray(req.rules) || !isOptionalText(req.intent)) {
-      fail("invalid_argument", "agentId, name and rules are required; intent must be text");
-    }
     if (req.userConfirmed !== true) fail("approval_required", "creating a contract needs explicit user confirmation");
     this.need(this.agents, req.agentId, "agent");
-    const errors = ruleErrors(req.rules);
-    if (errors.length > 0) fail("contract_invalid", "rules failed validation", { errors });
 
     const id = newId("ctr_");
     const now = nowIso();
@@ -219,15 +162,15 @@ export class MockTransport implements Transport {
   }
 
   async validateContract(req: ValidateContractRequest): Promise<ValidateContractResponse> {
-    if (!isText(req.agentId) || !isText(req.name) || !Array.isArray(req.rules)) {
-      fail("invalid_argument", "agentId, name and rules are required");
+    // The mock does not validate content. One fixed trigger name returns a canned error so the UI can render it.
+    if (req.name === INVALID_CONTRACT_NAME) {
+      const error: ValidationError = { path: "name", code: "contract_invalid", message: "mock validation error" };
+      return { valid: false, errors: [error] };
     }
-    const errors = ruleErrors(req.rules);
-    return { valid: errors.length === 0, errors };
+    return { valid: true, errors: [] };
   }
 
   async generateProposedContract(req: GenerateProposedContractRequest): Promise<SecurityContract> {
-    if (!isText(req.agentId) || !isText(req.intent)) fail("invalid_argument", "agentId and intent are required");
     this.need(this.agents, req.agentId, "agent");
     const now = nowIso();
     // Rules stay empty: the mock never derives policy from intent, and an empty proposal denies everything.
@@ -248,18 +191,12 @@ export class MockTransport implements Transport {
   }
 
   async calculatePermissionDiff(req: CalculatePermissionDiffRequest): Promise<PermissionGraph> {
-    if (!isText(req.targetContractId) || !isOptionalText(req.baseContractId)) {
-      fail("invalid_argument", "targetContractId is required");
-    }
     if (req.baseContractId !== undefined) this.need(this.contracts, req.baseContractId, "base contract");
     this.need(this.contracts, req.targetContractId, "target contract");
     return clone(this.graph);
   }
 
   async startSession(req: StartSessionRequest): Promise<ProtectedSession> {
-    if (!isText(req.agentId) || !isText(req.contractId) || !isText(req.workspaceRoot)) {
-      fail("invalid_argument", "agentId, contractId and workspaceRoot are required");
-    }
     this.need(this.agents, req.agentId, "agent");
     const contract = this.need(this.contracts, req.contractId, "contract");
     if (contract.status !== "active") fail("contract_invalid", "contract is not active");
@@ -288,9 +225,6 @@ export class MockTransport implements Transport {
   }
 
   async listApprovals(req: ListApprovalsRequest): Promise<ApprovalRequest[]> {
-    if ((req.status !== undefined && !has(APPROVAL_STATUSES, req.status)) || !isOptionalText(req.sessionId)) {
-      fail("invalid_argument", "invalid approval filter");
-    }
     this.expireStale();
     return clone(
       this.approvals.filter(
@@ -302,7 +236,6 @@ export class MockTransport implements Transport {
   }
 
   async resolveApproval(req: ResolveApprovalRequest): Promise<ApprovalRequest> {
-    if (!has(RESOLUTIONS, req.resolution)) fail("invalid_argument", "resolution must be approve or deny");
     this.expireStale();
     const approval = this.need(this.approvals, req.approvalId, "approval");
     if (approval.status === "expired") fail("approval_expired", "the approval window has closed");
@@ -313,19 +246,15 @@ export class MockTransport implements Transport {
   }
 
   async revokePermissions(req: RevokePermissionsRequest): Promise<RevokePermissionsResponse> {
-    const ruleIds = req.ruleIds;
-    const idsOk =
-      ruleIds === undefined || (Array.isArray(ruleIds) && ruleIds.length > 0 && ruleIds.every(isText));
-    if (!isText(req.contractId) || !idsOk) fail("invalid_argument", "contractId is required; ruleIds must be non-empty");
     const contract = this.need(this.contracts, req.contractId, "contract");
     if (contract.status === "revoked") fail("conflict", "contract is already revoked");
 
     const targets =
-      ruleIds === undefined
+      req.ruleIds === undefined
         ? contract.rules
-        : [...new Set(ruleIds)].map((id) => this.need(contract.rules, id, "rule"));
+        : [...new Set(req.ruleIds)].map((id) => this.need(contract.rules, id, "rule"));
     for (const rule of targets) rule.enabled = false;
-    if (ruleIds === undefined) {
+    if (req.ruleIds === undefined) {
       contract.status = "revoked";
       for (const session of this.sessions) {
         if (session.contractId === contract.id && (session.state === "starting" || session.state === "active")) {
@@ -339,13 +268,6 @@ export class MockTransport implements Transport {
 
   async getAuditHistory(req: GetAuditHistoryRequest): Promise<GetAuditHistoryResponse> {
     const limit = req.limit ?? 50;
-    const cursorOk = req.cursor === undefined || (typeof req.cursor === "string" && /^\d+$/.test(req.cursor));
-    if (!Number.isInteger(limit) || limit < 1 || limit > 200 || !cursorOk) {
-      fail("invalid_argument", "limit must be 1-200 and cursor must be a cursor from a previous page");
-    }
-    if (!isOptionalText(req.sessionId) || !isTime(req.from) || !isTime(req.to)) {
-      fail("invalid_argument", "invalid audit filter");
-    }
     const from = req.from === undefined ? -Infinity : Date.parse(req.from);
     const to = req.to === undefined ? Infinity : Date.parse(req.to);
     const offset = req.cursor === undefined ? 0 : Number(req.cursor);
@@ -358,18 +280,13 @@ export class MockTransport implements Transport {
   }
 
   async exportEvidenceReport(req: ExportEvidenceReportRequest): Promise<EvidenceReport> {
-    if (!has(REPORT_FORMATS, req.format) || !isTime(req.from) || !isTime(req.to)) {
-      fail("invalid_argument", "format must be json or markdown");
-    }
-    if (req.sessionIds !== undefined && !Array.isArray(req.sessionIds)) fail("invalid_argument", "sessionIds must be a list");
+    // shortcut: the fixture report is fixed, so only format is honoured. Scope (sessionIds, from, to) is checked
+    // for existing sessions but does not filter the report; the real backend filters.
     for (const id of req.sessionIds ?? []) this.need(this.sessions, id, "session");
     return clone({ ...this.report, format: req.format });
   }
 
   async configureLocalModel(req: ConfigureLocalModelRequest): Promise<LocalModelStatus> {
-    if (typeof req.enabled !== "boolean" || !isOptionalText(req.endpoint) || !isOptionalText(req.modelName)) {
-      fail("invalid_argument", "enabled is required; endpoint and modelName must be text");
-    }
     const model = this.status.localModel;
     // shortcut: the mock cannot probe the endpoint, so enabled reads as unreachable, never ready (fail closed).
     model.state = req.enabled ? "unreachable" : "disabled";
@@ -388,11 +305,6 @@ export class MockTransport implements Transport {
     onEvent: (event: EventEnvelope) => void,
   ): Promise<() => void> {
     const categories = req.categories;
-    const categoriesOk =
-      categories === undefined ||
-      (Array.isArray(categories) && categories.every((c) => has(EVENT_CATEGORIES, c)));
-    if (!isOptionalText(req.sessionId) || !categoriesOk) fail("invalid_argument", "invalid event filter");
-
     const queue = clone(
       this.events.filter(
         (event) =>

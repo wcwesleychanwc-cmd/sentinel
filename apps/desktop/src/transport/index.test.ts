@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Transport } from "@sentinel/shared-types";
-import { MOCK_TRANSPORT_MARKER } from "./mock";
+import { MOCK_TRANSPORT_MARKER } from "./marker.mjs";
 import { unavailableTransport } from "./unavailable";
 
 afterEach(() => {

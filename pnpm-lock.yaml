@@ -191,7 +191,7 @@ importers:
         specifier: workspace:*
         version: link:../../packages/shared-types
       typescript:
-        specifier: ^7.1.2
+        specifier: 7.1.2
         version: 7.1.2
       vite:
         specifier: 8.4.4
