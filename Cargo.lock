@@ -1038,6 +1038,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "sentinel-core"
+version = "0.1.0"
+dependencies = [
+ "sentinel-types",
+ "serde_json",
+]
+
+[[package]]
 name = "sentinel-policy"
 version = "0.1.0"
 dependencies = [

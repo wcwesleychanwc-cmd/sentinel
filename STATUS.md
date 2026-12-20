@@ -16,6 +16,7 @@ Last updated: 2026-12-20. Update this file in every PR that changes project stat
 - Cedar check (`P2-D1-01`): `crates/sentinel-policy` added with cedar-policy 4.16.0, and 8 tests pass. Deterministic over repeated runs. Finding: a forbid that errors is skipped by Cedar, so the evaluator must deny on any error (`P2-D1-03`). See ARCHITECTURE.md risks.
 - Deadline confirmed by Developer 2 from the Devpost rules (partn.md R6): submissions close December 27, 2026, 12:00 PM ET (9:00 AM PT). The video must be 3 minutes or less, and the repository needs a clear README.
 - INTERFACES.md v0.2.0 approved by both developers (PR #7, `P1-D1-01`). The shared types match it (`P1-D1-02`).
+- `get_app_status` backend logic (`P1-D1-04`): `crates/sentinel-core` reports schema version, platform, and every capability as `unsupported` and unverified. Not yet exposed through Tauri (needs the `apps/desktop` scaffold).
 - Threat model draft v1 (`P0-D1-06`): 17 threats; 14 mapped to SEC tests. Hook and OS isolation rows updated from documentation research (`docs/architecture/claude-code-hooks.md`, `docs/architecture/os-isolation.md`). Live hook tests and OS spikes have not run, so nothing is enforced yet.
 - Docs research for `P3-D1-01` (hook coverage) and `P4-D1-02` (OS isolation) is done. Both stay `in-progress` until live hook tests and per-platform spikes run.
 - Toolchain pinned (`P0-D1-04`): Rust 1.99.1, Node 26.13.1, pnpm 12.30.1. Check commands are in [CONTRIBUTING.md](CONTRIBUTING.md) and pass on a clean clone (macOS).
