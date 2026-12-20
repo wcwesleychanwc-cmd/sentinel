@@ -79,6 +79,8 @@ const NETWORK_INVALID: &[&str] = &[
     "",
     "Example.com",
     "*.com",
+    "*.0.0.1",
+    "*.example.123:443",
     "a.*.com",
     "*",
     "*.",
