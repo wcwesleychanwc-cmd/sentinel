@@ -49,5 +49,5 @@ Platform enforcement status is tracked in the matrix in [TESTING.md](TESTING.md)
 
 ## Next tasks
 
-- **Developer 1:** `P2-D1-02` (contracts; needs the resource pattern syntax decision). Developer 2 can start `P1-D2-01` against `packages/shared-types`, and review INTERFACES.md v0.2.0 (PR #7).
+- **Developer 1:** `P2-D1-02` is in open PR #10, not merged. `sentinel-contracts` validates contracts with field paths, rejects Unicode format characters in resources, names and descriptions, and gates `create_contract` on `userConfirmed`. 30 crate tests pass. `defaultEffect` rejection is tested in the `sentinel-types` wire tests. No enforcement is claimed. Developer 2 can start `P1-D2-01` against `packages/shared-types`, and review INTERFACES.md v0.2.0 (PR #7).
 - **Developer 2:** `P0-D2-01` (accept invitation and confirm clone). Then `P0-D2-02` (review INTERFACES.md draft). Then `P0-D2-03` (frontend licence checks).

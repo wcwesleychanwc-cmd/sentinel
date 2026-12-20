@@ -411,6 +411,13 @@ fn rules_limit_is_1000() {
 }
 
 #[test]
+fn rules_over_limit_stop_before_rules_are_validated() {
+    // Every rule is invalid, so validating them would add 1001 more errors.
+    let over_limit = vec![rule(ActionKind::FileRead, "ws/bad"); 1001];
+    assert_eq!(error_paths(&contract(over_limit)), ["rules"]);
+}
+
+#[test]
 fn agent_id_follows_prefix_and_crockford_rules() {
     let body = |b: &str| format!("agt_{b}");
     let valid = [
@@ -678,6 +685,77 @@ fn validate_resource_rejects_obvious_nasty_input_for_every_kind() {
         assert!(
             validate_resource(kind, &long).is_err(),
             "{kind:?} long input"
+        );
+    }
+}
+
+#[test]
+fn format_characters_are_rejected_in_resources_names_and_descriptions() {
+    // Bidi overrides and zero-width characters make a rule read differently from what is enforced.
+    let resources = contract(vec![
+        rule(ActionKind::FileRead, "/ws/a\u{202E}gpj.exe"),
+        rule(ActionKind::FileRead, "/ws/\u{200B}.env"),
+    ]);
+    assert_eq!(
+        error_paths(&resources),
+        ["rules[0].resource", "rules[1].resource"]
+    );
+
+    let name = ValidateContractRequest {
+        name: "Synthetic\u{202E}contract".to_owned(),
+        ..contract(Vec::new())
+    };
+    assert_eq!(error_paths(&name), ["name"]);
+
+    let description = contract(vec![PolicyRuleInput {
+        description: Some("read\u{200B}only".to_owned()),
+        ..rule(ActionKind::FileRead, "/ws/a")
+    }]);
+    assert_eq!(error_paths(&description), ["rules[0].description"]);
+}
+
+#[test]
+fn format_character_range_edges_are_exact() {
+    // Range endpoints are rejected; the code points just outside them are accepted.
+    let rejected = [
+        '\u{00AD}',
+        '\u{061C}',
+        '\u{180E}',
+        '\u{200B}',
+        '\u{200F}',
+        '\u{202A}',
+        '\u{202E}',
+        '\u{2060}',
+        '\u{206F}',
+        '\u{FEFF}',
+        '\u{FFF9}',
+        '\u{FFFB}',
+        '\u{E0001}',
+        '\u{E0020}',
+        '\u{E007F}',
+    ];
+    let accepted = [
+        '\u{00AC}',
+        '\u{00AE}',
+        '\u{200A}',
+        '\u{2010}',
+        '\u{2070}',
+        '\u{FFF8}',
+        '\u{FFFC}',
+        '\u{E0080}',
+    ];
+    for c in rejected {
+        let name = format!("a{c}b");
+        assert!(
+            validate_resource(ActionKind::FileRead, &format!("/ws/{name}")).is_err(),
+            "{c:?}"
+        );
+    }
+    for c in accepted {
+        let name = format!("a{c}b");
+        assert!(
+            validate_resource(ActionKind::FileRead, &format!("/ws/{name}")).is_ok(),
+            "{c:?}"
         );
     }
 }

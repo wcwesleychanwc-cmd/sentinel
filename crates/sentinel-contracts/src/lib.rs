@@ -71,6 +71,7 @@ fn contract_errors(agent_id: &str, name: &str, rules: &[PolicyRuleInput]) -> Vec
     record(&mut errors, "name", check_name(name));
     if rules.len() > MAX_RULES {
         record(&mut errors, "rules", Err("must contain at most 1000 rules"));
+        return errors;
     }
     for (i, rule) in rules.iter().enumerate() {
         record(
@@ -128,6 +129,8 @@ fn check_name(name: &str) -> Result<(), &'static str> {
         Err("must be at most 200 characters")
     } else if name.chars().any(char::is_control) {
         Err("must not contain control characters")
+    } else if name.chars().any(is_format_char) {
+        Err("must not contain invisible or bidirectional format characters")
     } else {
         Ok(())
     }
@@ -138,6 +141,8 @@ fn check_description(description: &str) -> Result<(), &'static str> {
         Err("must be at most 500 characters")
     } else if description.chars().any(char::is_control) {
         Err("must not contain control characters")
+    } else if description.chars().any(is_format_char) {
+        Err("must not contain invisible or bidirectional format characters")
     } else {
         Ok(())
     }
@@ -153,6 +158,9 @@ pub fn validate_resource(kind: ActionKind, resource: &str) -> Result<(), &'stati
     }
     if resource.chars().any(char::is_control) {
         return Err("must not contain control characters");
+    }
+    if resource.chars().any(is_format_char) {
+        return Err("must not contain invisible or bidirectional format characters");
     }
     if resource.starts_with(char::is_whitespace) || resource.ends_with(char::is_whitespace) {
         return Err("must not have leading or trailing whitespace");
@@ -278,6 +286,24 @@ fn check_secret_name(name: &str) -> Result<(), &'static str> {
             "secret name must be 1-255 characters of A-Z, a-z, 0-9, '_', '.', '-' (not '.' or '..')",
         )
     }
+}
+
+/// Format characters (general category Cf) that hide text or reorder it on screen.
+/// Explicit ranges, not the full Cf table: bidi controls, zero-width and invisible characters, Unicode tags.
+fn is_format_char(c: char) -> bool {
+    matches!(
+        c,
+        '\u{00AD}'
+            | '\u{061C}'
+            | '\u{180E}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{202A}'..='\u{202E}'
+            | '\u{2060}'..='\u{206F}'
+            | '\u{FEFF}'
+            | '\u{FFF9}'..='\u{FFFB}'
+            | '\u{E0001}'
+            | '\u{E0020}'..='\u{E007F}'
+    )
 }
 
 /// Length in bytes, which equals the character count because only ASCII is allowed.
