@@ -10,7 +10,7 @@ use crate::agent::AgentKind;
 use crate::approval::ApprovalStatus;
 use crate::cloud_model::CloudProvider;
 use crate::common::ErrorCode;
-use crate::contract::{PolicyRuleInput, SecurityContract};
+use crate::contract::{PolicyRuleInput, ProposalSource, SecurityContract};
 use crate::event::{EventCategory, SecurityEvent};
 use crate::evidence::ReportFormat;
 
@@ -71,15 +71,6 @@ pub struct ValidateContractResponse {
     pub errors: Vec<ValidationError>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "snake_case")]
-#[ts(export)]
-pub enum ProposalEngine {
-    Template,
-    LocalModel,
-    CloudModel,
-}
-
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[ts(export)]
@@ -88,7 +79,7 @@ pub struct GenerateProposedContractRequest {
     pub intent: String,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     #[ts(optional)]
-    pub engine: Option<ProposalEngine>,
+    pub engine: Option<ProposalSource>,
     #[serde(skip_serializing_if = "Option::is_none", default)]
     #[ts(optional)]
     pub cloud_provider: Option<CloudProvider>,

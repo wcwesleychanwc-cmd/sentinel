@@ -51,7 +51,6 @@ export * from "./generated/Platform";
 export * from "./generated/PolicyDecision";
 export * from "./generated/PolicyRule";
 export * from "./generated/PolicyRuleInput";
-export * from "./generated/ProposalEngine";
 export * from "./generated/ProposalSource";
 export * from "./generated/ProtectedSession";
 export * from "./generated/Provenance";

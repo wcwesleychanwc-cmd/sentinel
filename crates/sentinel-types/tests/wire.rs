@@ -708,10 +708,5 @@ fn enum_wire_strings_are_exact() {
         (ProposalSource::LocalModel, "local_model"),
         (ProposalSource::CloudModel, "cloud_model"),
     ]);
-    assert_wire(&[
-        (ProposalEngine::Template, "template"),
-        (ProposalEngine::LocalModel, "local_model"),
-        (ProposalEngine::CloudModel, "cloud_model"),
-    ]);
     assert_wire(&[(Resolution::Approve, "approve"), (Resolution::Deny, "deny")]);
 }
