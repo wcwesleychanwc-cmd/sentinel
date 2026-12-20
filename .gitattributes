@@ -1,0 +1,5 @@
+# Store text with LF so files regenerated on Windows (ts-rs writes LF) do not show as changed. See partn.md R7.
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.icns binary

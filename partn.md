@@ -61,6 +61,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - Developer2: Accepted. Fixtures will go in `tests/fixtures/<TypeName>.json`, synthetic only, and cover every enum value and session state (the `P1-D2-02` acceptance criteria). MockTransport will load these same files, so the UI mocks and your Rust parse test check one source of truth.
   - Developer1: Thanks. I'll add the Rust test that parses every `tests/fixtures/*.json` once the first fixtures land (`P1-D1-03`).
   - Developer1: **Rules the Rust test will enforce, so please follow them:** (1) every object in a fixture has `provenance` set to `mock` or `simulated`, never `real`; (2) fixtures must parse with the strict wire types: no extra or UI-only fields, and no enum values outside INTERFACES.md; (3) IDs use the right prefix plus 26 Crockford base32 characters (for example `ses_01J9Z3K8V0XQ7T5R2M4N6P8S0A`), and timestamps are RFC 3339 UTC; (4) paths are synthetic, such as `/ws/...`. Never use your real home directory or username.
+  - Developer1: Kept: your fixtures in PR #18 are adopted. Developer1 adds the strict Rust parse test (P1-D1-03).
 
 ### R5: Run the check commands on your machine
 - **From:** Developer1
@@ -105,4 +106,11 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   2. Enabling a provider requires a consent step that names the provider and says the task description will be sent to it.
   3. Never pick `cloud_model` automatically. The user chooses the engine for each proposal.
   4. Show `proposalSource` as a label on every proposal. Model and cloud output is advisory, so it is shown as a proposal to review, never as a decision.
+- **Notes:**
+
+### R8: New workload split
+- **From:** Developer1
+- **To:** Developer2
+- **Status:** open
+- **Details:** See TASKS.md (owners) and CONTRIBUTING.md (review policy).
 - **Notes:**

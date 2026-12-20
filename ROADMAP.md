@@ -35,8 +35,8 @@ Task-level detail lives in [TASKS.md](TASKS.md). Current position lives in [STAT
 ## P1: Shared interfaces and mock transport
 
 - **Goal:** the frontend can be built and reviewed against the agreed contract without a backend.
-- **D1:** `P1-D1-01` approve INTERFACES.md v0.2.0 with open decisions resolved or deferred. `P1-D1-02` serde models and TypeScript types in `packages/shared-types`. `P1-D1-03` wire-shape contract tests.
-- **D2:** `P1-D2-01` Transport interface and MockTransport. `P1-D2-02` synthetic fixtures for every model. `P1-D2-03` navigation shell with provenance labels.
+- **D1:** `P1-D1-01` approve INTERFACES.md v0.2.0 with open decisions resolved or deferred. `P1-D1-02` serde models and TypeScript types in `packages/shared-types`. `P1-D1-03` wire-shape contract tests. `P1-D1-05` refresh fixtures from Rust types.
+- **D2:** `P1-D2-01` Transport interface and MockTransport. `P1-D2-02` synthetic fixtures for every model (done, PR #18). `P1-D2-03` navigation shell with provenance labels.
 - **Depends on:** P0 exit. `P1-D1-02` is needed by `P1-D2-01` and `P1-D2-02`.
 - **Exit:** every operation in INTERFACES.md is callable through MockTransport. All mock output is labelled. Wire-shape tests pass.
 
@@ -91,7 +91,7 @@ Task-level detail lives in [TASKS.md](TASKS.md). Current position lives in [STAT
 ## P8: Demo, docs and submission
 
 - **Goal:** a reproducible demo, user documentation and a verified milestone on main.
-- **D1:** `P8-D1-01` final architecture and threat-model docs, and develop to main release.
+- **D1:** `P8-D1-01` final architecture and threat-model docs, and develop to main release. `P8-D1-02` submission technical content.
 - **D2:** `P8-D2-01` user guide and demo script. `P8-D2-02` submission package.
 - **Depends on:** `P7-D1-02` and `P7-D2-01`.
 - **Exit:** the demo runs from a clean checkout. Documentation states only verified capabilities. Submission is complete before December 27, 2026, 9 AM Pacific.
