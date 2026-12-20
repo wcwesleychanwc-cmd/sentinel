@@ -4,7 +4,18 @@ Task-level detail lives in [TASKS.md](TASKS.md). Current position lives in [STAT
 
 ## Deadline
 
-- **Submission deadline:** TBD. Confirm from https://forgehacks-december-2026.devpost.com/rules. Do not guess.
+- **Submission deadline:** December 27, 2026, 9 AM Pacific. Build window December 20 to 26. Source: the team's master development spec. The official rules page (https://forgehacks-december-2026.devpost.com/rules) was not independently verified; recheck it before submitting.
+- **Target schedule** (dates are targets; a phase still exits only on its exit criteria):
+
+| Date | Phases |
+|------|--------|
+| Dec 20 | P0 exit, P1 |
+| Dec 21 | P2, start P4 |
+| Dec 22 | P3, finish P4, optional `P6-D1-03` |
+| Dec 23 | P5, P6 |
+| Dec 24 | P7 (stop adding features) |
+| Dec 25 | Release candidate, performance measurements |
+| Dec 26 | P8, submit before Dec 27 9 AM Pacific |
 - **Feature-cut order** (first cut first):
   1. Local AI (Ollama, optional). Tasks `P6-D1-03`, `P6-D2-02`.
   2. Windows native isolation. Fall back to WSL2. If WSL2 is also unverified, ship advisory-only, labelled as such.
@@ -81,6 +92,6 @@ Task-level detail lives in [TASKS.md](TASKS.md). Current position lives in [STAT
 
 - **Goal:** a reproducible demo, user documentation and a verified milestone on main.
 - **D1:** `P8-D1-01` final architecture and threat-model docs, and develop to main release.
-- **D2:** `P8-D2-01` user guide and demo script. `P8-D2-02` submission package (blocked until the deadline is confirmed).
+- **D2:** `P8-D2-01` user guide and demo script. `P8-D2-02` submission package.
 - **Depends on:** `P7-D1-02` and `P7-D2-01`.
-- **Exit:** the demo runs from a clean checkout. Documentation states only verified capabilities. Submission is complete by the confirmed deadline.
+- **Exit:** the demo runs from a clean checkout. Documentation states only verified capabilities. Submission is complete before December 27, 2026, 9 AM Pacific.

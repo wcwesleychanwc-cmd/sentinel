@@ -15,7 +15,7 @@ Last updated: 2026-12-20. Update this file in every PR that changes project stat
 | Blocker | Effect | Owner | Status |
 |---------|--------|-------|--------|
 | Developer 2 collaborator invitation not yet accepted | Developer 2 cannot push branches (`P0-D2-01`) | D2 | open |
-| Submission deadline TBD | Feature-cut plan and P8 timing depend on it. Confirm from https://forgehacks-december-2026.devpost.com/rules | D1 and D2 | open |
+| Deadline taken from team spec (Dec 27, 2026, 9 AM Pacific), not from the rules page, which was not verified | Schedule in ROADMAP.md assumes it. Recheck https://forgehacks-december-2026.devpost.com/rules before submitting | D1 and D2 | open |
 | Cedar, Tauri 2 and MCP SDK compatibility unverified | Blocks P2 and P3 until `P0-D1-03` passes | D1 | open |
 
 ## Interface changes
