@@ -89,7 +89,6 @@ Anything on the untrusted side may send requests. None of it can set a PolicyDec
 
 The full threat analysis is in [docs/threat-model/THREAT_MODEL.md](docs/threat-model/THREAT_MODEL.md).
 
-
 | Risk | Why it matters | Next step | Owner |
 |------|----------------|-----------|-------|
 | Cedar fit | `P2-D1-01` results (tests in `crates/sentinel-policy/tests/cedar_fit.rs`): evaluation was deterministic over 1000 runs of 15 requests in one process. Unknown actions and missing attributes deny. **A forbid that errors (for example, reading a missing attribute) is skipped, so a permit can still allow.** `like` does a raw string match: `*` crosses `/`, and `..` is not normalized. `@id` annotations are ignored by `PolicySet::from_str` | `P2-D1-03`: treat any evaluation error as deny, whatever Cedar's decision. Normalize paths before evaluation (`P4-D1-01`). Give policies stable ids explicitly. Not tested across processes or platforms | D1 |

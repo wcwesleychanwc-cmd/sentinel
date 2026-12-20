@@ -10,7 +10,7 @@ Claude Code sandboxes its Bash tool: Seatbelt on macOS, bubblewrap and seccomp o
 
 | Platform | Filesystem | Network | Child processes | Privilege | Notes |
 |----------|-----------|---------|-----------------|-----------|-------|
-| macOS | `sandbox-exec` with a generated deny-default profile | Allow only a localhost proxy port | Inherited by children (observed in Claude's use) | None | Apple marks `sandbox-exec` deprecated; it is present on macOS 27.2.1. App Sandbox, Endpoint Security and Network Extension need entitlements: out of scope |
+| macOS | `sandbox-exec` with a generated deny-default profile | Allow only a localhost proxy port | Inherited by children *(unconfirmed)* | None | Apple marks `sandbox-exec` deprecated; it is present on macOS 27.2.1. App Sandbox, Endpoint Security and Network Extension need entitlements: out of scope |
 | Linux | Landlock, through the [`landlock`](https://crates.io/crates/landlock) crate 0.4.8 (MIT OR Apache-2.0) | Landlock TCP connect by port only (ABI 4+). No hostnames | seccomp filters inherit; Landlock inheritance to verify by test | None; needs `no_new_privs`, kernel 5.13+ | bubblewrap is the alternative; Ubuntu 24.04+ AppArmor can block unprivileged user namespaces |
 | Windows native | AppContainer *(stretch: changes user ACLs; admin needs unconfirmed)* | AppContainer has network all-or-nothing; WFP is likely admin | Job Object with `KILL_ON_JOB_CLOSE` (lifecycle only) | Job Objects: none | Claude's docs say to use WSL2 on Windows for sandboxing |
 | WSL2 | Linux recipe inside the distro, excluding `/mnt/c` | Linux recipe | Linux recipe | None inside the distro | `[interop] enabled=false` is needed, or a sandboxed process could start `powershell.exe` *(inference)*. WSL1 unsupported |

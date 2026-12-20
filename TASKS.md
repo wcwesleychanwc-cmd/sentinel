@@ -43,7 +43,7 @@ Work one task ID per branch. Update this file in the same PR. Status values: `to
 
 | ID | Description | Owner | Depends on | Status | Acceptance criteria | PR |
 |----|-------------|-------|------------|--------|---------------------|----|
-| P3-D1-01 | Claude Code hook coverage spike: which tool calls can be intercepted | D1 | P2-D1-03 | in progress (docs research done; live tests in `docs/architecture/claude-code-hooks.md` outstanding) | Coverage table written into ARCHITECTURE.md risks. Uncovered paths listed as limitations | - |
+| P3-D1-01 | Claude Code hook coverage spike: which tool calls can be intercepted | D1 | P2-D1-03 | in-progress | Coverage table written into `docs/architecture/claude-code-hooks.md`. Uncovered paths listed as limitations | - |
 | P3-D1-02 | Authorization hook: ActionRequest to decision, fail closed on error or timeout | D1 | P3-D1-01 | todo | Hook denies on backend error, timeout or missing decision. Tests cover each case | - |
 | P3-D1-03 | Approval gate: ApprovalRequest with finite expiry and default deny | D1 | P3-D1-02 | todo | Expired approval denies. Late resolution returns `approval_expired` (SEC-07) | - |
 | P3-D1-04 | Bypass-attempt security tests for covered tool paths | D1 | P3-D1-02 | todo | Tests in `tests/security` pass (SEC-03). Failing bypass blocks the PR | - |
@@ -56,7 +56,7 @@ Work one task ID per branch. Update this file in the same PR. Status values: `to
 | ID | Description | Owner | Depends on | Status | Acceptance criteria | PR |
 |----|-------------|-------|------------|--------|---------------------|----|
 | P4-D1-01 | Workspace boundary: path normalization, traversal and symlink escape denial | D1 | P3-D1-02 | todo | Tests for `../`, absolute escapes and symlink escapes pass (SEC-04, SEC-05) | - |
-| P4-D1-02 | Per-platform isolation spikes (macOS, Linux, Windows native, WSL2) | D1 | P0-D1-03 | in progress (research in `docs/architecture/os-isolation.md`; spikes not run) | Results recorded. Enforcement cells stay Unverified until tests pass | - |
+| P4-D1-02 | Per-platform isolation spikes (macOS, Linux, Windows native, WSL2) | D1 | P0-D1-03 | in-progress | Results recorded. Enforcement cells stay Unverified until tests pass | - |
 | P4-D1-03 | Session state machine and environment and secret scrubbing | D1 | P4-D1-01 | todo | Transitions match INTERFACES.md. Scrubbing test passes (SEC-06). No secret values in events | - |
 | P4-D2-01 | Session UX: start and stop, state badges, enforcement level labels | D2 | P1-D2-01 | todo | Each state has a distinct label. `enforced` shows only when verified | - |
 | P4-D2-02 | Permission and failure state UI | D2 | P4-D2-01 | todo | Failed and fail-closed states are shown clearly with the error envelope message | - |
