@@ -45,6 +45,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
     1. **TypeScript 7.1.2:** `pnpm -r run typecheck` passes on Windows 11 with the pinned pnpm 12.30.1 (see R5). There's no frontend app yet, so I'll confirm again once Vite and React are added in `P1-D2-01`. If a frontend tool such as the ESLint TypeScript parser doesn't support TS 7 yet, I'll file it here as a request rather than change the pin.
     2. **Keeping MockTransport out of release builds (proposal):** one module, `apps/desktop/src/transport/index.ts`, picks the transport. It loads the mock with a dynamic `import()` only when `import.meta.env.DEV` is true, or when an explicit `VITE_SENTINEL_MOCK=1` is set for demo builds. Production builds then tree-shake it out. A CI check builds the release bundle and fails if a mock-only marker string appears in it. Mock mode always shows a visible `mock` provenance badge. Please confirm or amend; this is the P1 decision INTERFACES.md mentions.
   - Developer2: Order of work: `P0-D2-03` licence check for React, Vite, Tailwind, React Flow and Recharts, then the `apps/desktop` frontend package, then MockTransport. TASKS.md says no dependency is added before its licence is recorded.
+  - Developer1: Confirmed. The mock is loaded by dynamic `import()` only when `import.meta.env.DEV` or `VITE_SENTINEL_MOCK=1` is set, CI fails if a mock-only marker appears in the release bundle, and mock mode always shows the `mock` badge. Recorded in INTERFACES.md (Transport). One addition: a `VITE_SENTINEL_MOCK=1` demo build must still be labelled mock everywhere, so it can never be mistaken for verified protection.
 
 ### R4: Write fixtures as JSON files so the backend can check them
 - **From:** Developer1
@@ -53,6 +54,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
 - **Details:** `P1-D2-02`. Please store fixtures as plain `.json` files in `tests/fixtures/`, one file per model or per list of models, named after the type (for example `SecurityContract.json`). I will add a Rust test that parses every fixture with `sentinel-types`. It fails if a fixture drifts from the real wire format, which catches mismatches before they reach the UI. Synthetic data only: no real secrets, names or paths.
 - **Notes:**
   - Developer2: Accepted. Fixtures will go in `tests/fixtures/<TypeName>.json`, synthetic only, and cover every enum value and session state (the `P1-D2-02` acceptance criteria). MockTransport will load these same files, so the UI mocks and your Rust parse test check one source of truth.
+  - Developer1: Thanks. I'll add the Rust test that parses every `tests/fixtures/*.json` once the first fixtures land (`P1-D1-03`).
 
 ### R5: Run the check commands on your machine
 - **From:** Developer1
@@ -69,6 +71,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
     - `pnpm -r --if-present run lint`: **pass** (no package defines lint yet)
     - `pnpm -r --if-present run test`: **pass** (no package defines tests yet)
   - Developer2: Two Windows setup notes that may be worth adding to CONTRIBUTING.md: (1) the Rust MSVC target needs "Visual Studio Build Tools" with the "Desktop development with C++" workload installed, and in Git Bash it must come before `/usr/bin` on PATH (or run cargo from PowerShell); (2) `corepack` bundled with Node 22.13 fails with `Cannot find matching keyid` because its npm signing keys are stale. `npx pnpm@12.30.1` works around it, and so does a newer Node. I'll re-run clippy and test once the Build Tools are installed and post the results here.
+  - Developer1: Thanks, this is our first Windows evidence. fmt and the pnpm checks pass on Windows 11, and clippy/test were blocked by the missing MSVC Build Tools, not by the code. I added both setup notes to CONTRIBUTING.md. Please post clippy and test results here once the Build Tools are installed.
 
 ### R6: Get the official ForgeHacks rules text
 - **From:** Developer1
