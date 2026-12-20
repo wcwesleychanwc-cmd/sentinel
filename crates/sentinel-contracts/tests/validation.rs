@@ -262,6 +262,44 @@ fn assert_resource_table(kind: ActionKind, valid: &[&str], invalid: &[&str]) {
     }
 }
 
+/// The contracts validator and the evaluator's grammar are one: every vector gets the same verdict.
+#[test]
+fn contracts_and_policy_grammar_agree() {
+    let tables: [(&[ActionKind], &[&str], &[&str]); 5] = [
+        (&FILE_KINDS, FILE_VALID, FILE_INVALID),
+        (
+            &[ActionKind::NetworkConnect],
+            NETWORK_VALID,
+            NETWORK_INVALID,
+        ),
+        (&[ActionKind::ShellExec], SHELL_VALID, SHELL_INVALID),
+        (&[ActionKind::McpCall], MCP_VALID, MCP_INVALID),
+        (&[ActionKind::SecretAccess], SECRET_VALID, SECRET_INVALID),
+    ];
+    let drift: &[(ActionKind, &str)] = &[
+        (ActionKind::NetworkConnect, "*.0.1"),
+        (ActionKind::NetworkConnect, "*.example.123:443"),
+        (ActionKind::FileRead, "/ws/a\u{2065}b"),
+        (ActionKind::SecretAccess, "KEY\u{2065}"),
+    ];
+    let mut cases: Vec<(ActionKind, &str)> = drift.to_vec();
+    for (kinds, valid, invalid) in tables {
+        for &kind in kinds {
+            cases.extend(valid.iter().chain(invalid).map(|v| (kind, *v)));
+        }
+    }
+    for (kind, value) in cases {
+        assert_eq!(
+            validate_resource(kind, value).is_ok(),
+            sentinel_policy::pattern::valid_pattern(kind, value),
+            "{kind:?} disagrees on {value:?}"
+        );
+    }
+    for (kind, value) in drift {
+        assert!(validate_resource(*kind, value).is_err(), "{value:?}");
+    }
+}
+
 #[test]
 fn file_resources_follow_path_rules() {
     for kind in FILE_KINDS {

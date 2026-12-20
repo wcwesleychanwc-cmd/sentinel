@@ -1,7 +1,7 @@
 //! Deterministic, deny-by-default policy evaluation for SENTINEL. Pure: no I/O, clock or randomness.
 //! Any gate that cannot be satisfied, and any malformed input, denies.
 
-mod pattern;
+pub mod pattern;
 
 use sentinel_types::{
     ActionKind, ActionRequest, ContractStatus, Effect, PolicyRule, ProtectedSession, Provenance,

@@ -7,6 +7,7 @@ mod diff;
 
 pub use diff::calculate_permission_diff;
 
+use sentinel_policy::pattern::{self, PatternError, is_format_char};
 use sentinel_types::{
     ActionKind, CreateContractRequest, ErrorCode, ErrorEnvelope, PolicyRuleInput,
     ValidateContractRequest, ValidateContractResponse, ValidationError,
@@ -20,13 +21,6 @@ const MAX_NAME_CHARS: usize = 200;
 const MAX_DESCRIPTION_CHARS: usize = 500;
 const MAX_INTENT_CHARS: usize = 4000;
 const MAX_RULES: usize = 1000;
-const MAX_RESOURCE_BYTES: usize = 4096;
-const MAX_HOST_BYTES: usize = 253;
-const MAX_LABEL_BYTES: usize = 63;
-const MAX_PROGRAM_BYTES: usize = 255;
-const MAX_SECRET_BYTES: usize = 255;
-const MAX_MCP_PART_BYTES: usize = 128;
-const FORBIDDEN_SEGMENT_CHARS: [char; 7] = ['*', '?', '[', ']', '{', '}', '\\'];
 
 /// Collects every contract error. `valid` is true exactly when `errors` is empty.
 pub fn validate_contract(req: &ValidateContractRequest) -> ValidateContractResponse {
@@ -163,183 +157,52 @@ fn check_description(description: &str) -> Result<(), &'static str> {
 
 /// Checks a resource pattern for one action kind. The message never contains the pattern itself.
 pub fn validate_resource(kind: ActionKind, resource: &str) -> Result<(), &'static str> {
-    if resource.is_empty() {
-        return Err("must not be empty");
-    }
-    if resource.len() > MAX_RESOURCE_BYTES {
-        return Err("must be at most 4096 bytes");
-    }
-    if resource.chars().any(char::is_control) {
-        return Err("must not contain control characters");
-    }
-    if resource.chars().any(is_format_char) {
-        return Err("must not contain invisible or bidirectional format characters");
-    }
-    if resource.starts_with(char::is_whitespace) || resource.ends_with(char::is_whitespace) {
-        return Err("must not have leading or trailing whitespace");
-    }
-    match kind {
-        ActionKind::FileRead | ActionKind::FileWrite | ActionKind::FileDelete => {
-            check_file_path(resource)
-        }
-        ActionKind::NetworkConnect => check_network_target(resource),
-        ActionKind::ShellExec => check_program(resource),
-        ActionKind::McpCall => check_mcp_target(resource),
-        ActionKind::SecretAccess => check_secret_name(resource),
-    }
+    pattern::check_pattern(kind, resource).map_err(message)
 }
 
-// shortcut: Windows-native paths unsupported; add when windows_native enforcement lands (P4)
-fn check_file_path(path: &str) -> Result<(), &'static str> {
-    let Some(rest) = path.strip_prefix('/') else {
-        return Err("must be an absolute path starting with '/'");
-    };
-    if rest.is_empty() {
-        return Err("must name a path below '/'");
-    }
-    let mut segments = rest.split('/').peekable();
-    while let Some(segment) = segments.next() {
-        let is_last = segments.peek().is_none();
-        if segment.is_empty() {
-            return Err("must not contain empty segments ('//' or a trailing '/')");
+fn message(e: PatternError) -> &'static str {
+    match e {
+        PatternError::Empty => "must not be empty",
+        PatternError::TooLong => "must be at most 4096 bytes",
+        PatternError::Control => "must not contain control characters",
+        PatternError::FormatChar => "must not contain invisible or bidirectional format characters",
+        PatternError::Whitespace => "must not have leading or trailing whitespace",
+        PatternError::NotAbsolute => "must be an absolute path starting with '/'",
+        PatternError::PathRoot => "must name a path below '/'",
+        PatternError::EmptySegment => "must not contain empty segments ('//' or a trailing '/')",
+        PatternError::DotSegment => "must not contain '.' or '..' segments",
+        PatternError::SegmentChars => {
+            "segments must not contain '*', '?', '[', ']', '{', '}' or '\\' (only a final '**' is allowed)"
         }
-        if segment == "." || segment == ".." {
-            return Err("must not contain '.' or '..' segments");
+        PatternError::Ipv6 => "IPv6 literals are not supported",
+        PatternError::HostTooLong => "host must be at most 253 bytes",
+        PatternError::WildcardLabels => "wildcard must be '*.' followed by at least two labels",
+        PatternError::WildcardNumeric => {
+            "wildcard must not be over an IP address (the last label must not be all digits)"
         }
-        let wildcard_allowed = is_last && segment == "**";
-        if !wildcard_allowed && segment.contains(FORBIDDEN_SEGMENT_CHARS) {
-            return Err(
-                "segments must not contain '*', '?', '[', ']', '{', '}' or '\\' (only a final '**' is allowed)",
-            );
+        PatternError::HostLabels => {
+            "host labels must be 1-63 characters of a-z, 0-9 or '-', without leading or trailing '-'"
+        }
+        PatternError::Port => "port must be a decimal number from 1 to 65535 without leading zeros",
+        PatternError::PortRequired => "a port is required",
+        PatternError::Program => {
+            "program name must be 1-255 characters of A-Z, a-z, 0-9, '.', '_', '+', '-' (not '.' or '..')"
+        }
+        PatternError::Mcp => {
+            "must be 'server/tool' with exactly one '/': server is 1-128 of A-Z, a-z, 0-9, '_', '-'; tool is '*' or 1-128 of A-Z, a-z, 0-9, '_', '.', '-' (not '.' or '..')"
+        }
+        PatternError::Secret => {
+            "secret name must be 1-255 characters of A-Z, a-z, 0-9, '_', '.', '-' (not '.' or '..')"
         }
     }
-    Ok(())
-}
-
-fn check_network_target(target: &str) -> Result<(), &'static str> {
-    // shortcut: IPv6 literals unsupported, add when a network rule needs them
-    if target.matches(':').count() > 1 || target.contains(['[', ']']) {
-        return Err("IPv6 literals are not supported");
-    }
-    let (host, port) = match target.split_once(':') {
-        Some((host, port)) => (host, Some(port)),
-        None => (target, None),
-    };
-    check_host(host)?;
-    port.map_or(Ok(()), check_port)
-}
-
-fn check_host(host: &str) -> Result<(), &'static str> {
-    if host.len() > MAX_HOST_BYTES {
-        return Err("host must be at most 253 bytes");
-    }
-    let labels = match host.strip_prefix("*.") {
-        Some(rest) if !rest.contains('.') => {
-            return Err("wildcard must be '*.' followed by at least two labels");
-        }
-        Some(rest) => rest,
-        None => host,
-    };
-    if labels.split('.').all(is_host_label) {
-        Ok(())
-    } else {
-        Err(
-            "host labels must be 1-63 characters of a-z, 0-9 or '-', without leading or trailing '-'",
-        )
-    }
-}
-
-fn is_host_label(label: &str) -> bool {
-    (1..=MAX_LABEL_BYTES).contains(&label.len())
-        && !label.starts_with('-')
-        && !label.ends_with('-')
-        && label
-            .bytes()
-            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
-}
-
-fn check_port(port: &str) -> Result<(), &'static str> {
-    // Rejects signs and leading zeros, which u16::from_str would otherwise accept.
-    let canonical = port.bytes().all(|b| b.is_ascii_digit()) && !port.starts_with('0');
-    match port.parse::<u16>() {
-        Ok(_) if canonical => Ok(()),
-        _ => Err("port must be a decimal number from 1 to 65535 without leading zeros"),
-    }
-}
-
-fn check_program(name: &str) -> Result<(), &'static str> {
-    if is_token(name, MAX_PROGRAM_BYTES, b"._+-") && !is_dot_name(name) {
-        Ok(())
-    } else {
-        Err(
-            "program name must be 1-255 characters of A-Z, a-z, 0-9, '.', '_', '+', '-' (not '.' or '..')",
-        )
-    }
-}
-
-fn check_mcp_target(target: &str) -> Result<(), &'static str> {
-    let valid = target.split_once('/').is_some_and(|(server, tool)| {
-        is_token(server, MAX_MCP_PART_BYTES, b"_-")
-            && (tool == "*" || (is_token(tool, MAX_MCP_PART_BYTES, b"_.-") && !is_dot_name(tool)))
-    });
-    if valid {
-        Ok(())
-    } else {
-        Err(
-            "must be 'server/tool' with exactly one '/': server is 1-128 of A-Z, a-z, 0-9, '_', '-'; tool is '*' or 1-128 of A-Z, a-z, 0-9, '_', '.', '-' (not '.' or '..')",
-        )
-    }
-}
-
-fn check_secret_name(name: &str) -> Result<(), &'static str> {
-    if is_token(name, MAX_SECRET_BYTES, b"_.-") && !is_dot_name(name) {
-        Ok(())
-    } else {
-        Err(
-            "secret name must be 1-255 characters of A-Z, a-z, 0-9, '_', '.', '-' (not '.' or '..')",
-        )
-    }
-}
-
-/// Format characters (general category Cf) that hide text or reorder it on screen.
-/// Explicit ranges, not the full Cf table: bidi controls, zero-width and invisible characters, Unicode tags.
-fn is_format_char(c: char) -> bool {
-    matches!(
-        c,
-        '\u{00AD}'
-            | '\u{0600}'..='\u{0605}'
-            | '\u{061C}'
-            | '\u{06DD}'
-            | '\u{070F}'
-            | '\u{08E2}'
-            | '\u{180E}'
-            | '\u{200B}'..='\u{200F}'
-            | '\u{202A}'..='\u{202E}'
-            | '\u{2060}'..='\u{206F}'
-            | '\u{FEFF}'
-            | '\u{FFF9}'..='\u{FFFB}'
-            | '\u{110BD}'
-            | '\u{110CD}'
-            | '\u{E0001}'
-            | '\u{E0020}'..='\u{E007F}'
-    )
-}
-
-/// Length in bytes, which equals the character count because only ASCII is allowed.
-fn is_token(value: &str, max_len: usize, extra: &[u8]) -> bool {
-    (1..=max_len).contains(&value.len())
-        && value
-            .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || extra.contains(&b))
-}
-
-fn is_dot_name(value: &str) -> bool {
-    value == "." || value == ".."
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sentinel_policy::pattern::{
+        MAX_HOST_BYTES, MAX_LABEL_BYTES, MAX_MCP_PART_BYTES, MAX_NAME_BYTES, MAX_RESOURCE_BYTES,
+    };
     use sentinel_types::Effect;
 
     #[test]
@@ -350,9 +213,15 @@ mod tests {
                 check_description(&"a".repeat(MAX_DESCRIPTION_CHARS + 1)),
                 MAX_DESCRIPTION_CHARS,
             ),
-            (check_host(&"a".repeat(MAX_HOST_BYTES + 1)), MAX_HOST_BYTES),
             (
-                check_host(&format!("{}.com", "a".repeat(MAX_LABEL_BYTES + 1))),
+                validate_resource(ActionKind::NetworkConnect, &"a".repeat(MAX_HOST_BYTES + 1)),
+                MAX_HOST_BYTES,
+            ),
+            (
+                validate_resource(
+                    ActionKind::NetworkConnect,
+                    &format!("{}.com", "a".repeat(MAX_LABEL_BYTES + 1)),
+                ),
                 MAX_LABEL_BYTES,
             ),
             (
@@ -363,15 +232,18 @@ mod tests {
                 MAX_RESOURCE_BYTES,
             ),
             (
-                check_program(&"a".repeat(MAX_PROGRAM_BYTES + 1)),
-                MAX_PROGRAM_BYTES,
+                validate_resource(ActionKind::ShellExec, &"a".repeat(MAX_NAME_BYTES + 1)),
+                MAX_NAME_BYTES,
             ),
             (
-                check_secret_name(&"a".repeat(MAX_SECRET_BYTES + 1)),
-                MAX_SECRET_BYTES,
+                validate_resource(ActionKind::SecretAccess, &"a".repeat(MAX_NAME_BYTES + 1)),
+                MAX_NAME_BYTES,
             ),
             (
-                check_mcp_target(&"a".repeat(MAX_MCP_PART_BYTES + 1)),
+                validate_resource(
+                    ActionKind::McpCall,
+                    &format!("{}/t", "a".repeat(MAX_MCP_PART_BYTES + 1)),
+                ),
                 MAX_MCP_PART_BYTES,
             ),
         ];
