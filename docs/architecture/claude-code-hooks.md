@@ -29,7 +29,7 @@ Research for `P3-D1-01`, 2026-12-20. Source: the official Claude Code documentat
 |-----|-------------------|
 | Files referenced with `@` in a prompt are read with no tool call | Launch sessions with `CLAUDE_CODE_DISABLE_FILE_MENTIONS=1` |
 | Shell commands injected by skills | Also hook `PreSkillShellCommand` |
-| `Monitor` commands: a hook runs but its `allow` has no effect | Deny still works; covered for deny only |
+| `Monitor` commands: a hook runs but its `allow` has no effect | Probably covered by the `"*"` matcher; verify in live test |
 | Network requests from sandboxed commands get no `PermissionRequest` hook | Network control comes from the OS layer |
 | The hook sees a Bash command string, not its effects | Shell rules match program names only; real limits come from the OS layer (T4) |
 
@@ -54,5 +54,6 @@ Research for `P3-D1-01`, 2026-12-20. Source: the official Claude Code documentat
 2. Whether `PreToolUse` still runs in `bypassPermissions` mode (not stated in the docs).
 3. Whether a `claude` process started from the agent's own Bash tool runs without SENTINEL's hook.
 4. `CLAUDE_CODE_DISABLE_FILE_MENTIONS=1` stops `@` file inclusion.
+5. Monitor commands are blocked by the `"*"` hook.
 
 OS-level enforcement is in [os-isolation.md](os-isolation.md).
