@@ -305,6 +305,7 @@ export class MockTransport implements Transport {
 
   async getAuditHistory(req: GetAuditHistoryRequest): Promise<GetAuditHistoryResponse> {
     const limit = req.limit ?? 50;
+    if (limit > 200) fail("invalid_argument", "limit must be at most 200.");
     const from = req.from === undefined ? -Infinity : Date.parse(req.from);
     const to = req.to === undefined ? Infinity : Date.parse(req.to);
     const offset = req.cursor === undefined ? 0 : Number(req.cursor);
