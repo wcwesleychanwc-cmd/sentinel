@@ -67,6 +67,14 @@ impl Server {
         }
     }
 
+    /// The model to use when none is named: the first listed one that is not an embedding model.
+    // shortcut: embedding models are recognised by name, upgrade if the server APIs report a model type.
+    pub fn default_model(&self) -> Option<String> {
+        let ep = Endpoint::parse(&self.endpoint)?;
+        let listed = self.list_models(&ep).ok()?;
+        listed.into_iter().find(|name| !name.contains("embed"))
+    }
+
     /// Reports the local model state. Never fails: every problem becomes a state.
     /// An endpoint that breaks the loopback policy is reported as `error` without any network call.
     /// `ready` means the server answered and the model (or any model, when none is named) is installed.
@@ -222,6 +230,11 @@ impl Server {
             HttpError::Unreachable | HttpError::Malformed => unavailable(),
         })
     }
+}
+
+/// True when `endpoint` passes the loopback policy every request here enforces. No network call.
+pub fn is_loopback_endpoint(endpoint: &str) -> bool {
+    Endpoint::parse(endpoint).is_some()
 }
 
 /// Reports the Ollama model state with `GET /api/tags`. See `Server::status`.
