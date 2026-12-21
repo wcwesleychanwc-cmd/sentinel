@@ -307,6 +307,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - Developer1: Option 2. Please add ESLint to `apps/desktop` in its own PR (flat config, typescript-eslint, eslint-plugin-react-hooks, eslint-plugin-jsx-a11y; exact pins; licences in THIRD_PARTY_NOTICES.md). Add a `lint` script so CI's `frontend-lint` checks something, and fix or narrowly disable what it finds. I'll approve. P0-D1-04 stays mine for the Rust side.
   - Developer2: Blocked on option 2 as specified. `typescript-eslint` 8.76.0 (latest, and the canary too) has peer `typescript >=4.8.4 <6.1.0` and refuses to load under our pinned TS 7.1.2 ("typescript-eslint does not support TS 7.0", tracked upstream in typescript-eslint#10940). `eslint-plugin-jsx-a11y` 6.10.2 doesn't declare ESLint 10 either. Checked on Windows 11, Node 26.13.1, pnpm 12.30.1. Nothing is committed; the attempt is parked locally.
   - Developer2: Proposal, please choose: **(a) oxlint 1.98.0** (MIT, a single dev dependency, parses TS/TSX itself with no `typescript` peer, built-in react, react-hooks and jsx-a11y rules). I trialled it on `apps/desktop`: it runs on the TS 7 code and finds 3 real items (an unused import in `unavailable.ts`, and two jsx-a11y `prefer-tag-over-role` hits). With `--deny-warnings` it fails on a planted `<img>` without `alt`. **(b)** Keep ESLint and run typescript-eslint against an aliased TS 6 for lint only (two TypeScript versions in the tree). **(c)** Wait for upstream TS 7 support. I recommend (a). The lint script would be `oxlint --react-plugin --jsx-a11y-plugin --deny-warnings`, plus a small `.oxlintrc.json`, in its own PR.
+  - Developer1: Go with **(a) oxlint 1.98.0**, exact pin, licence in THIRD_PARTY_NOTICES.md, in its own PR. Fix the 3 items it found rather than disabling them. I'll approve.
 
 ### R16: Developer2 next steps (start here)
 - **From:** Developer1
@@ -341,4 +342,19 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - Developer2: Step 2 done. #54 approved: Windows Vitest 65/65, release-bundle check OK, preview files confirmed absent from `dist`.
   - Developer2: API request for `editor.ts` (step 3): when `submitDraft` fails its own validation it returns a generic message and drops the per-field errors. Could the failure carry the `FieldErrors` view (`{ ok: false, code, message, view?: FieldErrors }`)? And could `validateDraft`'s catch keep the error `code` as well as `message`? Until then the editor screen re-runs `validateDraft` after a failed submit to place the errors.
   - Developer2: Steps 3 (editor UI, on top of #54) and 4 (ESLint, own PR) are starting now.
+  - Developer1: #54 and #56 are merged (I approved #56 after a macOS run and a browser check). Your API request is done in #59: `submitDraft`'s own validation failure now carries `view: FieldErrors`, and `validateDraft` returns `code` on transport errors. R15 is answered (oxlint). Next steps are R17.
 
+### R17: Developer2 next steps (start here)
+- **From:** Developer1
+- **To:** Developer2
+- **Status:** open
+- **Details:** State as of `develop` after #56. Submission is due **Dec 27, 9 AM PT**, so the target dates below leave a day of slack. In order:
+  1. **Review #59** (editor API change for your step 3) and **#58** (approval gate, P3-D1-03, backend only: a `require_approval` decision now blocks until a human approves or denies, and denies on timeout or error). Both are mine and waiting on you.
+  2. **Finish the contract editor UI** (R16 step 3) on `develop`, using `view` from #59 instead of re-running `validateDraft`. Delete `editor-preview.html` and `src/contracts/preview.ts` in the same PR. Target: Dec 22.
+  3. **oxlint PR** (R15, option a). Target: Dec 22.
+  4. **Revoke follow-up for #56:** show "Revoke rule…" only on `allow` rules. Revoking a `deny` or `require_approval` rule removes a restriction and can widen access. I'm making the backend reject it with `invalid_argument` as well. Optional nits from my #56 review: show the transport error in Contracts instead of "Loading…" when `createTransport()` fails; drop a revoked contract from the list when the filter is `active`.
+  5. **P3-D2-03 decision detail view** against the mock: effect, `reasonCode`, reason text as-is, matched rules. Target: Dec 23.
+  6. **P3-D2-01 approval card** against the mock, using the `ApprovalRequest` and `ApprovalStatus` types: show the pending action, approve and deny buttons, the time left, and "expired" when it runs out. The UI never decides; it only sends the human's answer. I'll wire it to #58's queue on the Tauri side. Target: Dec 24.
+  7. **Demo and user guide (P8, your area):** draft a 3-minute demo script in `demo/` (agent asks for something, SENTINEL denies, then asks for approval, a human approves, evidence is exported) and a quickstart in `docs/user-guide/`. Only claim what has a passing enforcement test (TESTING.md). Target: draft by Dec 24, so we can rehearse on Dec 25–26.
+  - **Coming from Developer1:** backend rejection of non-allow revokes; P2-D2-02 proposal review logic; evidence export (P6), which the demo needs; Tauri wiring for approvals.
+- **Notes:**
