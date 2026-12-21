@@ -48,7 +48,7 @@ mod unix {
 
     /// Loads the active contract, builds a simulated session over `workspace` and serves
     /// `hook.sock` and `hook.token` inside `dir`. Both must not exist yet. Every final decision, approval
-    /// change and pre-auth refusal is appended to `audit`; an append failure never changes an answer.
+    /// change and pre-auth refusal is appended to `audit`; a decision that cannot be recorded is answered deny; notices and refusals only log.
     pub fn start_hook_server(
         contract: &Path,
         workspace: &Path,
@@ -75,7 +75,7 @@ mod unix {
                     on_decision.record(&decision_event(&session_id, d))
                 })
                 .with_approval_notice_observer(move |n| {
-                    on_notice.record(&approval_event(
+                    let _ = on_notice.record(&approval_event(
                         &n.session_id,
                         &n.approval_id,
                         n.status,
@@ -91,7 +91,7 @@ mod unix {
                         }
                         Rejection::InvalidToken => "Hook request refused: invalid session token.",
                     };
-                    on_reject.record(&warning_event(
+                    let _ = on_reject.record(&warning_event(
                         EventCategory::Integration,
                         message,
                         &utc_now(),

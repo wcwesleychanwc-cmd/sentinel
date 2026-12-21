@@ -30,6 +30,13 @@ fn ask(socket: &Path, req: &sentinel_ipc::HookRequest) -> sentinel_ipc::HookResp
 
 /// A file-backed log in `<scratch>/data`, a running hook server and an `AppState` over both.
 fn start(scratch: &Scratch) -> (sentinel_desktop::Hook, AppState, String) {
+    let (hook, state, token, _) = start_with_store(scratch);
+    (hook, state, token)
+}
+
+fn start_with_store(
+    scratch: &Scratch,
+) -> (sentinel_desktop::Hook, AppState, String, Arc<AuditStore>) {
     let audit = Arc::new(AuditStore::open(&scratch.0.join("data")).unwrap());
     let hook = start_hook_server(
         &scratch.contract_file(),
@@ -40,8 +47,8 @@ fn start(scratch: &Scratch) -> (sentinel_desktop::Hook, AppState, String) {
     )
     .unwrap();
     let token = std::fs::read_to_string(&hook.token_file).unwrap();
-    let state = AppState::new(Some(hook.authorizer.clone())).with_audit(audit);
-    (hook, state, token)
+    let state = AppState::new(Some(hook.authorizer.clone())).with_audit(Arc::clone(&audit));
+    (hook, state, token, audit)
 }
 
 fn history(state: &AppState, req: Value) -> GetAuditHistoryResponse {
@@ -227,5 +234,32 @@ fn no_hook_server_starts_when_the_audit_log_cannot_open() {
     assert_eq!(
         code(state.get_audit_history(json!({}))),
         ErrorCode::TransportUnavailable
+    );
+}
+
+#[test]
+fn a_decision_that_cannot_be_recorded_is_denied_over_the_socket() {
+    let scratch = Scratch::new();
+    let (hook, state, token, audit) = start_with_store(&scratch);
+    let mut allowed = hook_request(&scratch.workspace(), "ls");
+    allowed.session_token = token.clone();
+    assert_eq!(ask(&hook.socket, &allowed).effect, Effect::Allow);
+    // The log breaks after startup: the same request must now deny, and say why.
+    audit.close_for_test();
+    let resp = ask(&hook.socket, &allowed);
+    assert_eq!(
+        (resp.effect, resp.reason.as_str()),
+        (Effect::Deny, "audit log unavailable")
+    );
+    // A request that was a deny anyway keeps its own reason.
+    let mut denied = hook_request(&scratch.workspace(), "rm -rf x");
+    denied.session_token = token;
+    let resp = ask(&hook.socket, &denied);
+    assert_eq!(resp.effect, Effect::Deny);
+    assert_ne!(resp.reason, "audit log unavailable");
+    // Reading history from the broken log is an error, not stale data.
+    assert_eq!(
+        code(state.get_audit_history(json!({}))),
+        ErrorCode::Internal
     );
 }

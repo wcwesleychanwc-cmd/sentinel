@@ -24,7 +24,8 @@ const POLL: Duration = Duration::from_millis(250);
 /// Called with (approval id, action kind, tool name) when an approval opens. Never gets the resource.
 type ApprovalObserver = Box<dyn Fn(&str, ActionKind, &str) + Send + Sync>;
 /// Called once per `authorize` that got past the version and token checks, with the final decision.
-type DecisionObserver = Box<dyn Fn(&PolicyDecision) + Send + Sync>;
+/// `Err` means it could not be recorded: an allow then becomes a deny.
+type DecisionObserver = Box<dyn Fn(&PolicyDecision) -> Result<(), ()> + Send + Sync>;
 /// Called when an approval opens (pending) and again when it ends (approved, denied or expired).
 type NoticeObserver = Box<dyn Fn(&ApprovalNotice) + Send + Sync>;
 /// Called for a request refused before it was authenticated.
@@ -105,9 +106,11 @@ impl Authorizer {
 
     /// Reports the final `PolicyDecision` of every authenticated request, exactly once, after any approval
     /// wait (approved allows; denied or expired denies). It carries no resource, command or token.
+    /// Fail closed: if `f` returns `Err` (the decision could not be recorded), an allow is answered as a deny
+    /// ("audit log unavailable"). A deny that fails to record stays a deny.
     pub fn with_decision_observer(
         mut self,
-        f: impl Fn(&PolicyDecision) + Send + Sync + 'static,
+        f: impl Fn(&PolicyDecision) -> Result<(), ()> + Send + Sync + 'static,
     ) -> Self {
         self.decision_observer = Some(Box::new(f));
         self
@@ -287,8 +290,11 @@ impl Authorizer {
         }
         let n = self.counter.fetch_add(1, Ordering::Relaxed);
         let (resp, decision) = self.decide(n, req);
-        if let Some(observer) = &self.decision_observer {
-            observer(&decision);
+        if let Some(observer) = &self.decision_observer
+            && observer(&decision).is_err()
+            && resp.effect == Effect::Allow
+        {
+            return HookResponse::deny("audit log unavailable");
         }
         resp
     }
@@ -781,7 +787,10 @@ mod tests {
         let (s2, n2, r2) = (seen.clone(), notices.clone(), Arc::clone(&rejected));
         let a = authorizer_with(&ws, TOKEN, &[(Effect::RequireApproval, "/**/*.pem")])
             .with_approval_window(window)
-            .with_decision_observer(move |d| s2.lock().unwrap().push(d.clone()))
+            .with_decision_observer(move |d| {
+                s2.lock().unwrap().push(d.clone());
+                Ok(())
+            })
             .with_approval_notice_observer(move |n| {
                 n2.lock().unwrap().push((n.approval_id.clone(), n.status));
             })
@@ -909,5 +918,27 @@ mod tests {
         let (a, b) = (authorizer(&ws, TOKEN), authorizer(&ws, TOKEN));
         assert!(a.counter.load(Ordering::Relaxed) > 1 << 40);
         assert!(b.counter.load(Ordering::Relaxed) >= a.counter.load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn a_decision_that_cannot_be_recorded_never_allows() {
+        let (ws, _) = dirs("recorder-fails");
+        let calls = Arc::new(Mutex::new(0u32));
+        let c2 = Arc::clone(&calls);
+        let a = authorizer(&ws, TOKEN).with_decision_observer(move |_| {
+            *c2.lock().unwrap() += 1;
+            Err(())
+        });
+        let f = format!("{}/a.txt", ws.display());
+        let r = a.authorize(&req(ActionKind::FileRead, &f));
+        assert_eq!(
+            (r.effect, r.reason.as_str()),
+            (Effect::Deny, "audit log unavailable")
+        );
+        // A deny stays a deny, with its own reason.
+        let r = a.authorize(&req(ActionKind::ShellExec, "rm"));
+        assert_eq!(r.effect, Effect::Deny);
+        assert_ne!(r.reason, "audit log unavailable");
+        assert_eq!(*calls.lock().unwrap(), 2);
     }
 }

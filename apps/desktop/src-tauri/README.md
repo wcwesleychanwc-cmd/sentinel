@@ -48,7 +48,7 @@ Every authenticated hook request's final decision (after any approval wait), and
 | Evidence reports | `evidence/<report id>.json` or `.md` in the same directory, mode 0600 |
 | Override | `SENTINEL_DATA_DIR=<dir>` replaces the app data directory (tests, demos) |
 
-If the log cannot be opened, the hook server does not start (decisions must be recorded) and stderr says why; `get_audit_history` and the approval commands then return `transport_unavailable`. If one append fails, stderr gets a line with no event content and the decision already made stands: a failed append never changes a deny into an allow. Reports are simulated while the session is simulated, say so in their header, and list every unverified capability.
+If the log cannot be opened, the hook server does not start (decisions must be recorded) and stderr says why; `get_audit_history` and the approval commands then return `transport_unavailable`. If a decision cannot be recorded (for example the database vanished after startup), stderr gets a line with no event content and the request is answered deny with reason "audit log unavailable"; a deny stays a deny. A failed approval notice or refusal warning is only logged, since neither grants anything. Reports are simulated while the session is simulated, say so in their header, and list every unverified capability.
 
 ## Approval list
 

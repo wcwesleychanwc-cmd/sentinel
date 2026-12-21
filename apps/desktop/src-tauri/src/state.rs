@@ -25,7 +25,8 @@ pub const EVIDENCE_DIR: &str = "evidence";
 
 /// The audit log and where evidence reports go. Shared by the hook observers and the commands.
 pub struct AuditStore {
-    log: Mutex<AuditLog>,
+    /// `None` after `close_for_test`: every append then fails.
+    log: Mutex<Option<AuditLog>>,
     evidence_dir: PathBuf,
 }
 
@@ -47,7 +48,7 @@ impl AuditStore {
         let log = AuditLog::open(&data_dir.join(AUDIT_FILE))
             .map_err(|e| format!("cannot open audit log in {}: {e}", data_dir.display()))?;
         Ok(Self {
-            log: Mutex::new(log),
+            log: Mutex::new(Some(log)),
             evidence_dir: data_dir.join(EVIDENCE_DIR),
         })
     }
@@ -56,21 +57,31 @@ impl AuditStore {
     pub fn in_memory(evidence_dir: PathBuf) -> Result<Self, String> {
         let log = AuditLog::open_in_memory().map_err(|e| e.to_string())?;
         Ok(Self {
-            log: Mutex::new(log),
+            log: Mutex::new(Some(log)),
             evidence_dir,
         })
     }
 
-    /// Appends one event. A failure prints a line that names no event content and returns: it never
-    /// changes the answer the hook already decided.
-    pub fn record(&self, event: &SecurityEvent) {
-        match self.log.lock() {
-            Ok(log) => {
-                if let Err(e) = log.append(event) {
-                    eprintln!("sentinel-desktop: audit append failed: {e}");
-                }
-            }
-            Err(_) => eprintln!("sentinel-desktop: audit append failed: log lock poisoned"),
+    /// Appends one event. `Err` means it was not stored. A failure prints a line that names no event
+    /// content. The decision observer turns that `Err` into a deny; other callers only log.
+    // The error carries nothing on purpose: the cause is printed here and must not travel with event data.
+    #[allow(clippy::result_unit_err)]
+    pub fn record(&self, event: &SecurityEvent) -> Result<(), ()> {
+        let stored = match self.log.lock() {
+            Ok(guard) => match guard.as_ref() {
+                Some(log) => log.append(event).map_err(|e| e.to_string()),
+                None => Err("log closed".to_owned()),
+            },
+            Err(_) => Err("log lock poisoned".to_owned()),
+        };
+        stored.map_err(|why| eprintln!("sentinel-desktop: audit append failed: {why}"))
+    }
+
+    /// Test seam: drops the log so later appends fail, as a vanished or broken database would.
+    #[doc(hidden)]
+    pub fn close_for_test(&self) {
+        if let Ok(mut guard) = self.log.lock() {
+            *guard = None;
         }
     }
 
@@ -78,11 +89,10 @@ impl AuditStore {
         &self,
         f: impl FnOnce(&AuditLog) -> Result<T, AuditError>,
     ) -> Result<T, ErrorEnvelope> {
-        let log = self
-            .log
-            .lock()
-            .map_err(|_| envelope(ErrorCode::Internal, "Unexpected error."))?;
-        f(&log).map_err(|e| match e.code() {
+        let internal = || envelope(ErrorCode::Internal, "Unexpected error.");
+        let guard = self.log.lock().map_err(|_| internal())?;
+        let log = guard.as_ref().ok_or_else(internal)?;
+        f(log).map_err(|e| match e.code() {
             ErrorCode::InvalidArgument => envelope(ErrorCode::InvalidArgument, &e.to_string()),
             ErrorCode::NotFound => envelope(ErrorCode::NotFound, "Session not found."),
             _ => envelope(ErrorCode::Internal, "Unexpected error."),

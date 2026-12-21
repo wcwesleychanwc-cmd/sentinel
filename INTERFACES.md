@@ -195,7 +195,7 @@ Rules: on expiry, status becomes `expired` and the action is denied. There is no
 | `approval` | `{ approvalId, status }`. One event when an approval opens (`pending`) and one when it ends (`approved`, `denied` or `expired`). The approval `summary` is not recorded |
 | `session`, `contract`, `enforcement`, `integration`, `local_model`, `system` | TBD. Events may omit `details`. A request refused before authentication (unsupported protocol version, bad session token) is an `integration` warning with no `details`; it is not a decision |
 
-Decision events have one source: the backend authorizer. Provenance on a decision event is the provenance of its session.
+Decision events have one source: the backend authorizer. A decision is recorded before its answer is returned; if it cannot be recorded, an `allow` is answered as `deny` ("audit log unavailable"). Provenance on a decision event is the provenance of its session.
 
 ### PermissionGraph
 
