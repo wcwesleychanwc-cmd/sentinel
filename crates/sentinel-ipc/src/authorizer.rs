@@ -416,6 +416,13 @@ impl Authorizer {
             let d = decision(&resp, ReasonCode::EvaluatorError, Vec::new(), cid, None);
             return (resp, d);
         };
+        // No contract can allow this: the hook is registered here, so a write could turn it off.
+        if req.action_kind == ActionKind::FileWrite && self.workspace.is_agent_settings(&normalized)
+        {
+            let resp = HookResponse::deny("Agent settings are protected.");
+            let d = decision(&resp, ReasonCode::ExplicitDeny, Vec::new(), cid, None);
+            return (resp, d);
+        }
         let action = ActionRequest {
             id: format!("act_{n:026}"),
             session_id: live.session.id.clone(),
@@ -569,6 +576,52 @@ mod tests {
             updated_at: "2026-12-20T00:00:00Z".into(),
         };
         Authorizer::new(session, contract, token.into(), Workspace::new(ws).unwrap())
+    }
+
+    /// Threat T27: a contract that allows every write in the workspace still cannot let the agent edit the
+    /// settings that register the hook, by any spelling or through a symlink.
+    #[cfg(unix)]
+    #[test]
+    fn agent_settings_cannot_be_written_even_when_the_contract_allows_it() {
+        // The workspace itself sits below a `.claude` directory: only the part below the root counts.
+        let (base, _) = dirs("settings");
+        let ws = base.join(".claude/ws");
+        std::fs::create_dir_all(ws.join("sub")).unwrap();
+        std::fs::create_dir_all(ws.join("real")).unwrap();
+        let old = authorizer(&ws, TOKEN);
+        let mut contract = old.contract().unwrap();
+        contract.rules[0].action_kind = ActionKind::FileWrite;
+        let a = Authorizer::new(
+            old.session().unwrap(),
+            contract,
+            TOKEN.into(),
+            Workspace::new(&ws).unwrap(),
+        );
+        let write = |p: &str| {
+            a.authorize(&req(
+                ActionKind::FileWrite,
+                &format!("{}/{p}", ws.display()),
+            ))
+        };
+        for p in [
+            ".claude/settings.json",
+            ".claude/settings.local.json",
+            ".CLAUDE/Settings.json",
+            "sub/../.claude/settings.json",
+            "sub/.claude/settings.json",
+            ".claude/hooks/x.sh",
+        ] {
+            let r = write(p);
+            assert_eq!(r.effect, Effect::Deny, "{p}");
+            assert_eq!(r.reason, "Agent settings are protected.", "{p}");
+        }
+        for p in ["ok.txt", "claude/x", ".claude.md", "real/settings.json"] {
+            assert_eq!(write(p).effect, Effect::Allow, "{p}");
+        }
+        std::os::unix::fs::symlink(ws.join("real"), ws.join(".claude")).unwrap();
+        for p in [".claude/settings.json", "real/settings.json"] {
+            assert_eq!(write(p).effect, Effect::Deny, "linked {p}");
+        }
     }
 
     fn req(kind: ActionKind, raw: &str) -> HookRequest {

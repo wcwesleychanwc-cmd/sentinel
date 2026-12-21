@@ -43,6 +43,10 @@
 | TodoWrite, Agent, Task | none | exit 0 without asking (no side effects of their own) |
 | anything else, including WebSearch | none | deny |
 
+## Protected settings
+
+The backend denies every write to a `.claude` directory in the workspace, whatever the contract says, because the hook is registered there. It also follows a symlinked `.claude` or settings file. This covers Write, Edit and NotebookEdit. A shell program your contract allows can still change these files.
+
 ## Protocol
 
 One connection, one line each way, newline-delimited JSON, at most 64 KiB, unknown fields rejected.

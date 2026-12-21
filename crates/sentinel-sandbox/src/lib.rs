@@ -146,6 +146,25 @@ impl Workspace {
         }
     }
 
+    /// True if `normalized` (from `normalize_file`) is in a `.claude` directory below the root, or in whatever the
+    /// root's `.claude` or its settings files link to. The hook is registered there, so a write could turn it off.
+    pub fn is_agent_settings(&self, normalized: &str) -> bool {
+        let path = Path::new(normalized);
+        let named = path.strip_prefix(&self.root).is_ok_and(|rel| {
+            rel.components()
+                .any(|c| c.as_os_str().eq_ignore_ascii_case(".claude"))
+        });
+        named
+            || [
+                ".claude",
+                ".claude/settings.json",
+                ".claude/settings.local.json",
+            ]
+            .iter()
+            .filter_map(|p| self.root.join(p).canonicalize().ok())
+            .any(|target| path.starts_with(target))
+    }
+
     /// Normalizes a file path for `normalizedResource`. Relative paths resolve against `cwd`,
     /// which must be absolute and inside the workspace. `~` is not expanded.
     ///
