@@ -5,6 +5,7 @@ import { unavailableTransport } from "./unavailable";
 
 afterEach(() => {
   vi.unstubAllEnvs();
+  vi.unstubAllGlobals();
 });
 
 // The mode is read once at module load, so each test reloads the selector after stubbing env.
@@ -29,6 +30,38 @@ describe("transport selection", () => {
     vi.stubEnv("VITE_SENTINEL_MOCK", "1");
     const { createTransport, isMockMode } = await loadSelector();
     expect(isMockMode()).toBe(true);
+    expect(await createTransport()).toHaveProperty("marker", MOCK_TRANSPORT_MARKER);
+  });
+});
+
+describe("transport selection inside Tauri", () => {
+  it("release mode inside the Tauri webview uses the Tauri transport", async () => {
+    vi.stubEnv("DEV", false);
+    vi.stubEnv("VITE_SENTINEL_MOCK", undefined);
+    vi.stubGlobal("window", { __TAURI_INTERNALS__: {} });
+    vi.doMock("@tauri-apps/api/core", () => ({ invoke: vi.fn() }));
+    const { createTransport } = await loadSelector();
+    const transport = await createTransport();
+    expect(transport).not.toHaveProperty("marker");
+    expect(transport.constructor.name).toBe("TauriTransport");
+  });
+
+  it("release mode in a plain browser stays unavailable, never the mock", async () => {
+    vi.stubEnv("DEV", false);
+    vi.stubEnv("VITE_SENTINEL_MOCK", undefined);
+    vi.stubGlobal("window", {});
+    const { createTransport } = await loadSelector();
+    const transport = await createTransport();
+    expect(transport).not.toHaveProperty("marker");
+    expect(transport.constructor.name).not.toBe("TauriTransport");
+    await expect(transport.getAppStatus({})).rejects.toMatchObject({ code: "transport_unavailable" });
+  });
+
+  it("mock mode wins over Tauri", async () => {
+    vi.stubEnv("DEV", false);
+    vi.stubEnv("VITE_SENTINEL_MOCK", "1");
+    vi.stubGlobal("window", { __TAURI_INTERNALS__: {} });
+    const { createTransport } = await loadSelector();
     expect(await createTransport()).toHaveProperty("marker", MOCK_TRANSPORT_MARKER);
   });
 });

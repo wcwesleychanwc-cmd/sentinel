@@ -24,6 +24,10 @@ Every dependency is listed here before it is added. Licences are verified before
 | axe-core (npm, dev) | 4.14.1 | MPL-2.0 | npm | `P1-D2-03` (PR pending). Dev-only accessibility checks, used unmodified. MPL-2.0 is file-level copyleft and is never shipped in the app bundle |
 | oxlint (npm, dev) | 1.98.0 | MIT | npm | R15 (PR pending). Linter for `apps/desktop` (TypeScript, react, jsx-a11y and import rules). Chosen over ESLint because typescript-eslint does not support TypeScript 7.1.2. Dev only, never shipped |
 | react-aria-components (npm) | 1.23.0 | Apache-2.0 | npm | `P2-D2-03` (PR pending). Dialog, trigger and modal for the revoke confirmation. Licence checked in `P0-D2-03` |
+| tauri | 2.13.1 | Apache-2.0 OR MIT | crates.io | `P3-D1-03` (PR pending). Desktop shell `apps/desktop/src-tauri`, no plugins. Pinned with `=` |
+| tauri-build | 2.8.1 | Apache-2.0 OR MIT | crates.io | `P3-D1-03` (PR pending). Build script and app-command permissions. Pinned with `=` |
+| @tauri-apps/api (npm) | 2.13.0 | Apache-2.0 OR MIT | npm | `P3-D1-03` (PR pending). `invoke` for the Tauri transport only |
+| @tauri-apps/cli (npm, dev) | 2.13.1 | Apache-2.0 OR MIT | npm | `P3-D1-03` (PR pending). `tauri dev` and `tauri build`. Dev only |
 
 ## Verified candidates (`P0-D1-03`, not yet added)
 
@@ -35,10 +39,6 @@ Checked on 2026-12-20 with a throwaway spike outside the repository: rustc and c
 | tokio | 1.54.2 | MIT | 1.85 | |
 | serde | 1.0.230 | MIT OR Apache-2.0 | 1.71 | |
 | serde_json | 1.0.157 | MIT OR Apache-2.0 | 1.71 | |
-| tauri | 2.13.1 | Apache-2.0 OR MIT | 1.92 | `cargo check` needs `tauri.conf.json`, the `frontendDist` directory and an RGBA icon |
-| tauri-build | 2.8.1 | Apache-2.0 OR MIT | 1.92 | |
-| @tauri-apps/api (npm) | 2.13.0 | Apache-2.0 OR MIT | - | Checked with `npm view` only |
-| @tauri-apps/cli (npm) | 2.13.1 | Apache-2.0 OR MIT | - | Checked with `npm view` only |
 | @modelcontextprotocol/sdk (npm) | 1.32.3 | MIT | - | Checked with `npm view` only. Node >= 18 |
 | @xyflow/react (React Flow, npm) | 13.1.0 | MIT | - | `P0-D2-03`. Stretch only: Blast Radius is a list view (R8) |
 | recharts (npm) | 3.11.3 | MIT | - | `P0-D2-03`. Stretch only: Live Lens is a summary table (R8) |

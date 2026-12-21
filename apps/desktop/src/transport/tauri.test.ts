@@ -1,0 +1,74 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { ApprovalRequest, Transport } from "@sentinel/shared-types";
+
+const invoke = vi.hoisted(() => vi.fn());
+vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+
+import { TauriTransport } from "./tauri";
+
+const approval: ApprovalRequest = {
+  id: "apr_1",
+  actionId: "act_1",
+  sessionId: "ses_1",
+  summary: "synthetic",
+  status: "pending",
+  requestedAt: "2026-12-20T00:00:00Z",
+  expiresAt: "2026-12-20T00:02:00Z",
+  provenance: "simulated",
+};
+
+beforeEach(() => invoke.mockReset());
+
+describe("TauriTransport", () => {
+  it("getAppStatus calls get_app_status and returns the value", async () => {
+    invoke.mockResolvedValue({ backendVersion: "x" });
+    await expect(new TauriTransport().getAppStatus({})).resolves.toEqual({ backendVersion: "x" });
+    expect(invoke).toHaveBeenCalledWith("get_app_status", undefined);
+  });
+
+  it("listApprovals passes the request object under `request`", async () => {
+    invoke.mockResolvedValue([approval]);
+    await expect(new TauriTransport().listApprovals({ status: "pending" })).resolves.toEqual([approval]);
+    expect(invoke).toHaveBeenCalledWith("list_approvals", { request: { status: "pending" } });
+  });
+
+  it("resolveApproval passes approvalId and resolution unchanged", async () => {
+    invoke.mockResolvedValue({ ...approval, status: "approved" });
+    const done = await new TauriTransport().resolveApproval({ approvalId: "apr_1", resolution: "approve" });
+    expect(done.status).toBe("approved");
+    expect(invoke).toHaveBeenCalledWith("resolve_approval", {
+      request: { approvalId: "apr_1", resolution: "approve" },
+    });
+  });
+
+  it("every other operation rejects transport_unavailable without calling the backend", async () => {
+    const transport = new TauriTransport();
+    const real = ["getAppStatus", "listApprovals", "resolveApproval"];
+    const names = (Object.getOwnPropertyNames(transport) as (keyof Transport)[]).filter(
+      (n) => !real.includes(n),
+    );
+    expect(names).toHaveLength(18);
+    for (const name of names) {
+      const method = transport[name] as unknown as (...args: unknown[]) => Promise<unknown>;
+      const error = await method({}, () => {}).catch((e: unknown) => e);
+      expect(error).toEqual({ code: "transport_unavailable", message: "Not available in this build yet." });
+    }
+    expect(invoke).not.toHaveBeenCalled();
+  });
+
+  it("keeps a backend ErrorEnvelope", async () => {
+    invoke.mockRejectedValueOnce({ code: "approval_expired", message: "Approval has expired." });
+    const error = await new TauriTransport()
+      .resolveApproval({ approvalId: "a", resolution: "deny" })
+      .catch((e: unknown) => e);
+    expect(error).toEqual({ code: "approval_expired", message: "Approval has expired." });
+  });
+
+  it("turns anything else into a generic internal error and never echoes it", async () => {
+    for (const raw of ["command not allowed: SECRET", new Error("SECRET"), { code: "weird", message: "SECRET" }, null, 42]) {
+      invoke.mockRejectedValueOnce(raw);
+      const error = await new TauriTransport().listApprovals({}).catch((e: unknown) => e);
+      expect(error).toEqual({ code: "internal", message: "Unexpected error" });
+    }
+  });
+});
