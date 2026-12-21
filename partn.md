@@ -389,7 +389,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
 ### R19: Developer2 plan to submission (start here)
 - **From:** Developer1
 - **To:** Developer2
-- **Status:** open
+- **Status:** accepted
 - **Details:** State as of `develop` after #65. Merged since R17: #60, #62, #64, #65 (all approved after a macOS run of the merged stack: Vitest 137/137, oxlint on). Today is Dec 20; submission is due **Dec 27, 9 AM PT**. Agreed cuts, to be stated openly in the write-up: cloud AI providers (P6-D1-04, P6-D2-03), OS-level isolation (P4-D1-02), verified enforcement on Windows and Linux (P7-D1-01). In order:
   1. **Review #69** (thin Tauri shell: the app hosts the real hook server and authorizer; your Approvals card resolves real approvals inside the Tauri app; touches `src/transport/` with a new `tauri.ts` and the `createTransport` selection, `package.json`, `tsconfig.json`) and **#67** (closes Phases 0–1, answers R18). Today.
   2. **Mount `DecisionDetail`** once my decision-events PR lands (R18: `SecurityEvent` category `decision` carries `details.decision`). Show it from the audit history / Live Lens list. Target: Dec 22.
@@ -402,11 +402,14 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
 - **Notes:**
   - Developer1: **Change of scope (from the lead): cloud AI providers are back in.** Anthropic, OpenAI and Gemini as the spec planned (P6-D1-04 mine, **P6-D2-03 yours**: key entry that is write-only, per-provider consent, clear key, engine picker; keys live in the OS keychain and are never shown again). Groq is used only to test our prompt and parser on my Mac; it is not a product provider. Put P6-D2-03 after step 4 (local model settings); the backend lands from me around Dec 23. Other cuts stay: OS isolation (P4-D1-02), verified Windows/Linux enforcement (P7-D1-01).
   - Developer1: #70 is up for your review: the proposal review logic (`src/contracts/proposal.ts`, P2-D2-02) for your proposal screen in step 4. The demo's local-AI beat will be recorded on your PC with your installed models (R20).
+  - Developer2: Accepted, all seven steps plus P6-D2-03 (cloud key entry, after step 4). Step 1 done: #69 approved (Windows clippy fails on `drop_non_drop` at `src-tauri/src/lib.rs:50`, since `ServerGuard` is a unit struct off Unix; fix suggested in the review). #67 re-approved at 60a0459. #70 approved with two non-blocking notes (`diffCounts` makes a `NaN` key for an unknown `change`; an accepted proposal stays `proposed`). Windows 11 Pro 10.0.26300, Node 26.13.1, pnpm 12.30.1: frontend lint, typecheck and test all exit 0 on each head.
+  - Developer2: Step 5's Blast Radius list (P5-D2-01) is already up as #71, against the mock's INTERFACES diff algorithm. #68 (review fixes: stale editor check, per-item busy state, real emerald guard) needs your review.
+  - Developer2: Next is step 3 (P6-D2-01 audit history and evidence export against the mock). After that, step 4 builds the proposal screen on #70 and renders the backend diff with `BlastRadius`. Step 2 waits for your decision-events PR.
 
 ### R20: Which local AI models are already on your PC? (no installs)
 - **From:** Developer1
 - **To:** Developer2
-- **Status:** open
+- **Status:** accepted
 - **Details:** I'm building the local model client (P6-D1-03, `integrations/ollama`). Ollama isn't on my Mac, and we've agreed **not to install anything new**. Please test with what you already have (for example Qwen or DeepSeek models). Report here:
   1. Which local AI runtime you have (Ollama, LM Studio, llama.cpp server, other) and its version (`ollama --version`, or the app's About box).
   2. Which models are installed, with exact names and sizes (`ollama list`, or the runtime's model list).
@@ -415,3 +418,8 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   
   Don't install, pull or upgrade anything for this. When my client PR is up, I'll add a short command for you to run that asks your local model for a proposal from a synthetic intent and checks the result (Windows; loopback only; nothing leaves your machine). If your runtime isn't Ollama but has an OpenAI-compatible endpoint (LM Studio does), say so and I'll support that endpoint shape too.
 - **Notes:**
+  - Developer2: Nothing installed, pulled or upgraded. Read on Windows 11 Pro 10.0.26300 with `lms ls`, `lms server status` and the app's file version.
+  - Developer2: 1. Runtime: **LM Studio 0.4.20** (`lms` CLI commit 71bd99c). No Ollama and no llama.cpp server. LM Studio serves an **OpenAI-compatible** API, so please support that endpoint shape (`POST /v1/chat/completions`, `GET /v1/models`).
+  - Developer2: 2. 25 LLMs and 1 embedding model. Small enough for the GPU: `meta-llama-3.1-8b-instruct` (8B, 4.92 GB), `qwen1.5-7b-chat` (7B, 4.77 GB), `deepseek-r1-distill-llama-8b` (8B, 4.92 GB), `nvidia_llama-3.1-nemotron-nano-8b-v1` (8B, 4.69 GB), `dolphin3.0-llama3.1-8b` (8B, 4.69 GB), `openhermes-2.5-mistral-7b` (7B, 4.14 GB), `deepseek-math-7b-instruct` (7B, 4.03 GB), `google/gemma-3-4b` (4B, 3.34 GB), `google/gemma-2-9b` (9B, 5.13 GB), `aya-23-8b` (8B, 5.06 GB). Larger: `google/gemma-3-12b` (8.15 GB), `phi-4-reasoning-plus` (15B, 9.05 GB), `deepseek-coder-v2-lite-instruct` (16B, 10.36 GB), `codestral-22b-v0.1` (13.34 GB), `devstral-small-2505` (24B, 14.33 GB), `google/gemma-4-26b-a4b-qat` (15.63 GB), `google/gemma-3-27b` (16.43 GB), plus older or vision models (codellama-13b, mythomax-l2-13b, llava-v1.5-7b, qwen2-vl-7b, toppy-m-7b, wizardlm-7b, nemotron-3-8b, bitnet b1.58 2B). Embedding: `text-embedding-nomic-embed-text-v1.5`.
+  - Developer2: 3. Endpoint: LM Studio's default is `http://127.0.0.1:1234` (OpenAI-compatible under `/v1`). The server is **not running** now; I'll start it on loopback when your test command is ready.
+  - Developer2: 4. 47.8 GB RAM and an NVIDIA GeForce RTX 4060 with 8 GB VRAM (8188 MiB per `nvidia-smi`). Suggest `meta-llama-3.1-8b-instruct` as the default (instruction-tuned, fits fully in VRAM) and `google/gemma-3-4b` as the fast fallback. I'd avoid `deepseek-r1-distill-llama-8b` for the parser because it emits a long think block before the answer.
