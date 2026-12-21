@@ -260,6 +260,15 @@ describe("MockTransport", () => {
     expect(seen).toEqual(all.map((e) => e.id));
   });
 
+  it("decision events carry their PolicyDecision in details.decision", async () => {
+    const { items } = await new MockTransport().getAuditHistory({ limit: 200 });
+    const decisions = items.filter((e) => e.category === "decision");
+    expect(decisions.length).toBeGreaterThan(0);
+    for (const event of decisions) {
+      expect(event.details?.decision).toMatchObject({ id: event.decisionId, provenance: "mock" });
+    }
+  });
+
   it("exportEvidenceReport echoes the requested format and checks session ids", async () => {
     const transport = new MockTransport();
     const report = await transport.exportEvidenceReport({ format: "markdown" });

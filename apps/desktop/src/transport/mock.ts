@@ -21,6 +21,7 @@ import type {
   ListContractsRequest,
   LocalModelStatus,
   PermissionGraph,
+  PolicyDecision,
   PolicyRule,
   PolicyRuleInput,
   ProtectedSession,
@@ -43,6 +44,7 @@ import appStatusFixtures from "../../../../tests/fixtures/AppStatus.json";
 import approvalFixtures from "../../../../tests/fixtures/ApprovalRequest.json";
 import contractFixtures from "../../../../tests/fixtures/SecurityContract.json";
 import eventFixtures from "../../../../tests/fixtures/SecurityEvent.json";
+import decisionFixtures from "../../../../tests/fixtures/PolicyDecision.json";
 import graphFixtures from "../../../../tests/fixtures/PermissionGraph.json";
 import reportFixtures from "../../../../tests/fixtures/EvidenceReport.json";
 import sessionFixtures from "../../../../tests/fixtures/ProtectedSession.json";
@@ -112,6 +114,12 @@ export class MockTransport implements Transport {
   private readonly report: EvidenceReport = (reportFixtures as EvidenceReport[])[0];
 
   constructor() {
+    // Decision events carry their PolicyDecision in details.decision (INTERFACES.md), as the real backend does.
+    const decisions = new Map((decisionFixtures as PolicyDecision[]).map((d) => [d.id, d]));
+    for (const event of this.events) {
+      const decision = event.category === "decision" && event.decisionId ? decisions.get(event.decisionId) : undefined;
+      if (decision) event.details = { ...event.details, decision: clone(decision) };
+    }
     // Demo clock: fixture times are static and long past, so re-time each pending window to open now, same length.
     const start = Date.now();
     for (const approval of this.approvals) {

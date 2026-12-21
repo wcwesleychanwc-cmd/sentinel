@@ -4,7 +4,11 @@ import type {
   ApprovalRequest,
   ErrorCode,
   ErrorEnvelope,
+  EvidenceReport,
+  ExportEvidenceReportRequest,
   GetAppStatusRequest,
+  GetAuditHistoryRequest,
+  GetAuditHistoryResponse,
   ListApprovalsRequest,
   ResolveApprovalRequest,
   Transport,
@@ -50,7 +54,7 @@ const notYet = (): Promise<never> =>
     message: "Not available in this build yet.",
   } satisfies ErrorEnvelope);
 
-/** The Tauri shell backs only status and approvals; every other operation is unavailable. */
+/** The Tauri shell backs status, approvals, audit history and evidence export; every other operation is unavailable. */
 export class TauriTransport implements Transport {
   getAppStatus(_req: GetAppStatusRequest): Promise<AppStatus> {
     return call("get_app_status");
@@ -60,6 +64,13 @@ export class TauriTransport implements Transport {
   }
   resolveApproval(req: ResolveApprovalRequest): Promise<ApprovalRequest> {
     return call("resolve_approval", { request: req });
+  }
+
+  getAuditHistory(req: GetAuditHistoryRequest): Promise<GetAuditHistoryResponse> {
+    return call("get_audit_history", { request: req });
+  }
+  exportEvidenceReport(req: ExportEvidenceReportRequest): Promise<EvidenceReport> {
+    return call("export_evidence_report", { request: req });
   }
 
   registerAgent = notYet;
@@ -72,8 +83,6 @@ export class TauriTransport implements Transport {
   startSession = notYet;
   stopSession = notYet;
   revokePermissions = notYet;
-  getAuditHistory = notYet;
-  exportEvidenceReport = notYet;
   configureLocalModel = notYet;
   getLocalModelStatus = notYet;
   configureCloudModel = notYet;

@@ -41,13 +41,26 @@ describe("TauriTransport", () => {
     });
   });
 
+  it("getAuditHistory and exportEvidenceReport pass the request under `request`", async () => {
+    invoke.mockResolvedValueOnce({ items: [], nextCursor: null });
+    const req = { sessionId: "ses_1", limit: 10 };
+    await expect(new TauriTransport().getAuditHistory(req)).resolves.toEqual({ items: [], nextCursor: null });
+    expect(invoke).toHaveBeenCalledWith("get_audit_history", { request: req });
+    invoke.mockResolvedValueOnce({ id: "rpt_1", redacted: true });
+    await new TauriTransport().exportEvidenceReport({ format: "markdown" });
+    expect(invoke).toHaveBeenCalledWith("export_evidence_report", { request: { format: "markdown" } });
+    invoke.mockRejectedValueOnce({ code: "not_found", message: "Session not found." });
+    const error = await new TauriTransport().exportEvidenceReport({ format: "json", sessionIds: ["x"] }).catch((e: unknown) => e);
+    expect(error).toEqual({ code: "not_found", message: "Session not found." });
+  });
+
   it("every other operation rejects transport_unavailable without calling the backend", async () => {
     const transport = new TauriTransport();
-    const real = ["getAppStatus", "listApprovals", "resolveApproval"];
+    const real = ["getAppStatus", "listApprovals", "resolveApproval", "getAuditHistory", "exportEvidenceReport"];
     const names = (Object.getOwnPropertyNames(transport) as (keyof Transport)[]).filter(
       (n) => !real.includes(n),
     );
-    expect(names).toHaveLength(18);
+    expect(names).toHaveLength(16);
     for (const name of names) {
       const method = transport[name] as unknown as (...args: unknown[]) => Promise<unknown>;
       const error = await method({}, () => {}).catch((e: unknown) => e);
