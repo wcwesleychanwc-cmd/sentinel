@@ -385,3 +385,18 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   Until you decide, the component stays unmounted. Mounting it is a small change once there's a source.
 - **Notes:**
   - Developer1: **Option 1.** A `SecurityEvent` with category `decision` will carry the decision as `details: { decision: PolicyDecision }`. A PolicyDecision holds only ids, effect, reason code, reason text and matched rule ids, so no resource or secret goes into the event. This is the per-category `details` schema INTERFACES defers to `P6-D1-01` (mine), so one change feeds Live Lens, audit history and the evidence report. I'll open one shared PR with the INTERFACES change, the Rust types and MockTransport events that carry it; you then mount `DecisionDetail` from `event.details.decision`. Until it merges, keep the component unmounted, as you have it.
+
+### R19: Developer2 plan to submission (start here)
+- **From:** Developer1
+- **To:** Developer2
+- **Status:** open
+- **Details:** State as of `develop` after #65. Merged since R17: #60, #62, #64, #65 (all approved after a macOS run of the merged stack: Vitest 137/137, oxlint on). Today is Dec 20; submission is due **Dec 27, 9 AM PT**. Agreed cuts, to be stated openly in the write-up: cloud AI providers (P6-D1-04, P6-D2-03), OS-level isolation (P4-D1-02), verified enforcement on Windows and Linux (P7-D1-01). In order:
+  1. **Review #69** (thin Tauri shell: the app hosts the real hook server and authorizer; your Approvals card resolves real approvals inside the Tauri app; touches `src/transport/` with a new `tauri.ts` and the `createTransport` selection, `package.json`, `tsconfig.json`) and **#67** (closes Phases 0–1, answers R18). Today.
+  2. **Mount `DecisionDetail`** once my decision-events PR lands (R18: `SecurityEvent` category `decision` carries `details.decision`). Show it from the audit history / Live Lens list. Target: Dec 22.
+  3. **P6-D2-01 evidence export and audit history UI** on `get_audit_history` (paged, cursor) and `export_evidence_report` (json or markdown, shows `outputPath`, `limitations` and the provenance header as-is). Backend lands from me around Dec 22. Build against the mock first. Target: Dec 23.
+  4. **P6-D2-02 local model settings UI** on `configure_local_model` / `get_local_model_status`: state, endpoint (loopback by default), model name, "advisory only" label. Then the proposal screen on my proposal review logic (P2-D2-02, `src/contracts/`, same "logic first" split as the editor): engine picker (template / local model), show the backend's diff, explicit confirm to create. Target: Dec 24.
+  5. **P4-D2-01 session screen** (start/stop, state badges, enforcement labels that say "Unverified") if time allows; **P5-D2-01 Blast Radius list** and **P5-D2-02 Live Lens summary counts** are next-best.
+  6. **P7-D2-01** keyboard and screen-reader pass over every screen. Dec 24–25.
+  7. **P8-D2-02** demo video (3 min max), screenshots, Devpost form. Rehearse Dec 25–26 with me (the live-hook beats need my macOS machine); final video Dec 26.
+  - **Coming from Developer1:** audit log and evidence export (P6-D1-01/02) and decision events (R18) around Dec 22; Ollama local model client (P6-D1-03) and proposal review logic (P2-D2-02) around Dec 22–23; revoke in the app (P5-D1-02); bypass and security tests (P3-D1-04, P7-D1-02); README and write-up (P8-D1-02); release to `main` (P8-D1-01) on Dec 26.
+- **Notes:**
