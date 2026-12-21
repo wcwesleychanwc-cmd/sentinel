@@ -1,0 +1,108 @@
+//! Builders for the `SecurityEvent`s the backend records. Every message and `details` here is made of ids,
+//! enum values and the evaluator's fixed reason text. Nothing takes a resource, command, prompt or token.
+//! Schemas are in INTERFACES.md (SecurityEvent `details`).
+
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+use sentinel_types::{
+    ApprovalStatus, Effect, EventCategory, PolicyDecision, Provenance, SecurityEvent, Severity,
+};
+use serde_json::{Map, Value, json};
+
+static SEQ: AtomicU64 = AtomicU64::new(0);
+
+/// `<prefix><12 hex ms><8 hex process counter><8 hex pid>`. Time first, so ids sort by creation, and unique
+/// across runs. Characters are `[a-z0-9_]`, as the audit cursor requires.
+pub fn new_id(prefix: &str) -> String {
+    let ms = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64);
+    let n = SEQ.fetch_add(1, Ordering::Relaxed) & 0xffff_ffff;
+    format!("{prefix}{ms:012x}{n:08x}{:08x}", std::process::id())
+}
+
+fn object(v: Value) -> Option<Map<String, Value>> {
+    match v {
+        Value::Object(m) => Some(m),
+        _ => None,
+    }
+}
+
+pub(crate) fn plain<T: serde::Serialize>(v: T) -> String {
+    match serde_json::to_value(v) {
+        Ok(Value::String(s)) => s,
+        _ => "unknown".to_owned(),
+    }
+}
+
+/// category `decision`. `details` is `{ "decision": PolicyDecision }`.
+pub fn decision_event(session_id: &str, d: &PolicyDecision) -> SecurityEvent {
+    SecurityEvent {
+        id: new_id("evt_"),
+        occurred_at: d.decided_at.clone(),
+        category: EventCategory::Decision,
+        severity: if d.effect == Effect::Deny {
+            Severity::Warning
+        } else {
+            Severity::Info
+        },
+        session_id: Some(session_id.to_owned()),
+        decision_id: Some(d.id.clone()),
+        message: format!(
+            "{} ({}): {}",
+            plain(d.effect),
+            plain(d.reason_code),
+            d.reason
+        ),
+        details: serde_json::to_value(d)
+            .ok()
+            .and_then(|v| object(json!({ "decision": v }))),
+        provenance: d.provenance,
+    }
+}
+
+/// category `approval`. `details` is `{ "approvalId", "status" }`; the approval summary is never recorded.
+pub fn approval_event(
+    session_id: &str,
+    approval_id: &str,
+    status: ApprovalStatus,
+    occurred_at: &str,
+    provenance: Provenance,
+) -> SecurityEvent {
+    let status_text = plain(status);
+    SecurityEvent {
+        id: new_id("evt_"),
+        occurred_at: occurred_at.to_owned(),
+        category: EventCategory::Approval,
+        severity: match status {
+            ApprovalStatus::Denied | ApprovalStatus::Expired => Severity::Warning,
+            _ => Severity::Info,
+        },
+        session_id: Some(session_id.to_owned()),
+        decision_id: None,
+        message: format!("Approval {status_text}."),
+        details: object(json!({ "approvalId": approval_id, "status": status_text })),
+        provenance,
+    }
+}
+
+/// A warning with a fixed message and no `details`. `message` must be a constant, never request data.
+pub fn warning_event(
+    category: EventCategory,
+    message: &'static str,
+    occurred_at: &str,
+    provenance: Provenance,
+) -> SecurityEvent {
+    SecurityEvent {
+        id: new_id("evt_"),
+        occurred_at: occurred_at.to_owned(),
+        category,
+        severity: Severity::Warning,
+        session_id: None,
+        decision_id: None,
+        message: message.to_owned(),
+        details: None,
+        provenance,
+    }
+}

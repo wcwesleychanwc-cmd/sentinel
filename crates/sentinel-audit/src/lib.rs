@@ -8,7 +8,14 @@ use std::fmt;
 use std::path::Path;
 
 use rusqlite::{Connection, params};
-use sentinel_types::{GetAuditHistoryRequest, GetAuditHistoryResponse, SecurityEvent};
+use sentinel_types::{
+    ErrorCode, GetAuditHistoryRequest, GetAuditHistoryResponse, ReportScope, SecurityEvent,
+};
+
+pub mod events;
+mod report;
+
+pub use report::{build_report, export_report, render_markdown};
 
 const DEFAULT_LIMIT: u32 = 50;
 const MAX_LIMIT: u32 = 200;
@@ -40,6 +47,10 @@ pub enum AuditError {
     InvalidRequest(&'static str),
     /// Event rejected before storage. The message names the rule, never the event content.
     InvalidEvent(&'static str),
+    /// A session id in a report scope that has no events in the log. Maps to `not_found`.
+    NotFound,
+    /// Writing a report file failed.
+    Io(std::io::Error),
     Storage(rusqlite::Error),
     Json(serde_json::Error),
 }
@@ -48,6 +59,8 @@ impl fmt::Display for AuditError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::InvalidRequest(reason) | Self::InvalidEvent(reason) => f.write_str(reason),
+            Self::NotFound => f.write_str("session not found in the audit log"),
+            Self::Io(_) => f.write_str("audit file error"),
             Self::Storage(_) => f.write_str("audit storage error"),
             Self::Json(_) => f.write_str("audit event encoding error"),
         }
@@ -59,8 +72,28 @@ impl std::error::Error for AuditError {
         match self {
             Self::Storage(e) => Some(e),
             Self::Json(e) => Some(e),
-            Self::InvalidRequest(_) | Self::InvalidEvent(_) => None,
+            Self::Io(e) => Some(e),
+            Self::InvalidRequest(_) | Self::InvalidEvent(_) | Self::NotFound => None,
         }
+    }
+}
+
+impl AuditError {
+    /// Wire error code (INTERFACES.md). Storage, encoding and file failures are `internal`.
+    pub fn code(&self) -> ErrorCode {
+        match self {
+            Self::InvalidRequest(_) => ErrorCode::InvalidArgument,
+            Self::NotFound => ErrorCode::NotFound,
+            Self::InvalidEvent(_) | Self::Io(_) | Self::Storage(_) | Self::Json(_) => {
+                ErrorCode::Internal
+            }
+        }
+    }
+}
+
+impl From<std::io::Error> for AuditError {
+    fn from(e: std::io::Error) -> Self {
+        Self::Io(e)
     }
 }
 
@@ -186,6 +219,53 @@ impl AuditLog {
             .map(|(json, _, _)| serde_json::from_str::<SecurityEvent>(json))
             .collect::<Result<Vec<_>, _>>()?;
         Ok(GetAuditHistoryResponse { items, next_cursor })
+    }
+
+    /// Every event in `scope`, newest first. An empty `sessionIds` means all sessions and sessionless events.
+    /// A listed session with no events at all gives `NotFound`, whatever the time bounds.
+    /// shortcut: loads the whole scope into memory; page it when logs outgrow a report.
+    pub(crate) fn events_in_scope(
+        &self,
+        scope: &ReportScope,
+    ) -> Result<Vec<SecurityEvent>, AuditError> {
+        let mut sessions: Vec<Option<&str>> = Vec::new();
+        for id in &scope.session_ids {
+            if sessions.contains(&Some(id.as_str())) {
+                continue;
+            }
+            let known: bool = self.conn.query_row(
+                "SELECT EXISTS (SELECT 1 FROM events WHERE session_id = ?1)",
+                params![id],
+                |r| r.get(0),
+            )?;
+            if !known {
+                return Err(AuditError::NotFound);
+            }
+            sessions.push(Some(id));
+        }
+        if sessions.is_empty() {
+            sessions.push(None);
+        }
+        let mut all = Vec::new();
+        for session in sessions {
+            let mut cursor = None;
+            loop {
+                let page = self.history(&GetAuditHistoryRequest {
+                    session_id: session.map(str::to_owned),
+                    from: scope.from.clone(),
+                    to: scope.to.clone(),
+                    cursor,
+                    limit: Some(MAX_LIMIT),
+                })?;
+                all.extend(page.items);
+                match page.next_cursor {
+                    Some(c) => cursor = Some(c),
+                    None => break,
+                }
+            }
+        }
+        all.sort_by(|a, b| (&b.occurred_at, &b.id).cmp(&(&a.occurred_at, &a.id)));
+        Ok(all)
     }
 }
 
