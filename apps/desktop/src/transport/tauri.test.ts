@@ -70,6 +70,45 @@ describe("TauriTransport", () => {
     expect(error).toEqual({ code: "invalid_argument", message: "Invalid request." });
   });
 
+  it("contract, proposal and local model methods call their command with the request", async () => {
+    const t = new TauriTransport();
+    const rules = [{ effect: "allow" as const, actionKind: "shell_exec" as const, resource: "ls", enabled: true }];
+    const cases: [string, () => Promise<unknown>, unknown][] = [
+      ["list_agents", () => t.listAgents({}), undefined],
+      ["get_local_model_status", () => t.getLocalModelStatus({}), undefined],
+    ];
+    const withRequest = <R>(command: string, method: (req: R) => Promise<unknown>, req: R): void => {
+      cases.push([command, () => method.call(t, req), { request: req }]);
+    };
+    withRequest("create_contract", t.createContract, { agentId: "agt_1", name: "n", rules, userConfirmed: true });
+    withRequest("validate_contract", t.validateContract, { agentId: "agt_1", name: "n", rules });
+    withRequest("generate_proposed_contract", t.generateProposedContract, { agentId: "agt_1", intent: "i" });
+    withRequest("calculate_permission_diff", t.calculatePermissionDiff, { targetContractId: "ctr_1" });
+    withRequest("configure_local_model", t.configureLocalModel, { enabled: true });
+    for (const [command, run, args] of cases) {
+      invoke.mockReset();
+      invoke.mockResolvedValue({ command });
+      await expect(run()).resolves.toEqual({ command });
+      expect(invoke).toHaveBeenCalledWith(command, args);
+    }
+  });
+
+  it("passes through details.errors of string triples and nothing else", async () => {
+    const entry = { path: "rules[0].resource", code: "contract_invalid", message: "bad" };
+    const rejected = async (details: unknown): Promise<unknown> => {
+      invoke.mockRejectedValueOnce({ code: "contract_invalid", message: "m", details });
+      return new TauriTransport().listContracts({}).catch((e: unknown) => e);
+    };
+    await expect(rejected({ errors: [{ ...entry, extra: "SECRET" }], other: "SECRET" })).resolves.toEqual({
+      code: "contract_invalid",
+      message: "m",
+      details: { errors: [entry] },
+    });
+    for (const details of [null, "SECRET", { errors: "SECRET" }, { errors: [entry, { path: 1 }] }, { errors: [null] }]) {
+      await expect(rejected(details)).resolves.toEqual({ code: "contract_invalid", message: "m" });
+    }
+  });
+
   it("every other operation rejects transport_unavailable without calling the backend", async () => {
     const transport = new TauriTransport();
     const real = [
@@ -80,11 +119,18 @@ describe("TauriTransport", () => {
       "exportEvidenceReport",
       "listContracts",
       "revokePermissions",
+      "listAgents",
+      "createContract",
+      "validateContract",
+      "generateProposedContract",
+      "calculatePermissionDiff",
+      "configureLocalModel",
+      "getLocalModelStatus",
     ];
     const names = (Object.getOwnPropertyNames(transport) as (keyof Transport)[]).filter(
       (n) => !real.includes(n),
     );
-    expect(names).toHaveLength(14);
+    expect(names).toHaveLength(7);
     for (const name of names) {
       const method = transport[name] as unknown as (...args: unknown[]) => Promise<unknown>;
       const error = await method({}, () => {}).catch((e: unknown) => e);

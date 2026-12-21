@@ -1,21 +1,33 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  Agent,
   AppStatus,
   ApprovalRequest,
+  CalculatePermissionDiffRequest,
+  ConfigureLocalModelRequest,
+  CreateContractRequest,
   ErrorCode,
   ErrorEnvelope,
   EvidenceReport,
   ExportEvidenceReportRequest,
   GetAppStatusRequest,
   GetAuditHistoryRequest,
+  GenerateProposedContractRequest,
   GetAuditHistoryResponse,
+  GetLocalModelStatusRequest,
+  ListAgentsRequest,
   ListApprovalsRequest,
   ListContractsRequest,
+  LocalModelStatus,
+  PermissionGraph,
   ResolveApprovalRequest,
   RevokePermissionsRequest,
   RevokePermissionsResponse,
   SecurityContract,
   Transport,
+  ValidateContractRequest,
+  ValidateContractResponse,
+  ValidationError,
 } from "@sentinel/shared-types";
 
 const CODES: ReadonlySet<string> = new Set<ErrorCode>([
@@ -33,12 +45,26 @@ const CODES: ReadonlySet<string> = new Set<ErrorCode>([
   "internal",
 ]);
 
+/** `details.errors` when every entry is a `{path,code,message}` of strings. Nothing else in `details` is kept. */
+function fieldErrors(details: unknown): ValidationError[] | undefined {
+  const errors = (details as { errors?: unknown } | null | undefined)?.errors;
+  if (!Array.isArray(errors)) return undefined;
+  const out: ValidationError[] = [];
+  for (const entry of errors) {
+    const { path, code, message } = (entry ?? {}) as { path?: unknown; code?: unknown; message?: unknown };
+    if (typeof path !== "string" || typeof code !== "string" || typeof message !== "string") return undefined;
+    out.push({ path, code: code as ErrorCode, message });
+  }
+  return out;
+}
+
 /** Keeps a real ErrorEnvelope from the backend; anything else becomes a generic error, never echoed. */
 function toEnvelope(error: unknown): ErrorEnvelope {
   if (typeof error === "object" && error !== null) {
-    const { code, message } = error as { code?: unknown; message?: unknown };
+    const { code, message, details } = error as { code?: unknown; message?: unknown; details?: unknown };
     if (typeof code === "string" && CODES.has(code) && typeof message === "string") {
-      return { code: code as ErrorCode, message };
+      const errors = fieldErrors(details);
+      return { code: code as ErrorCode, message, ...(errors === undefined ? {} : { details: { errors } }) };
     }
   }
   return { code: "internal", message: "Unexpected error" };
@@ -58,7 +84,7 @@ const notYet = (): Promise<never> =>
     message: "Not available in this build yet.",
   } satisfies ErrorEnvelope);
 
-/** The Tauri shell backs status, approvals, audit history, evidence export, the contract list and permission revoke; every other operation is unavailable. */
+/** The Tauri shell backs status, approvals, audit history, evidence export, contracts, proposals and the local model; every other operation is unavailable. */
 export class TauriTransport implements Transport {
   getAppStatus(_req: GetAppStatusRequest): Promise<AppStatus> {
     return call("get_app_status");
@@ -83,16 +109,31 @@ export class TauriTransport implements Transport {
     return call("revoke_permissions", { request: req });
   }
 
+  listAgents(_req: ListAgentsRequest): Promise<Agent[]> {
+    return call("list_agents");
+  }
+  createContract(req: CreateContractRequest): Promise<SecurityContract> {
+    return call("create_contract", { request: req });
+  }
+  validateContract(req: ValidateContractRequest): Promise<ValidateContractResponse> {
+    return call("validate_contract", { request: req });
+  }
+  generateProposedContract(req: GenerateProposedContractRequest): Promise<SecurityContract> {
+    return call("generate_proposed_contract", { request: req });
+  }
+  calculatePermissionDiff(req: CalculatePermissionDiffRequest): Promise<PermissionGraph> {
+    return call("calculate_permission_diff", { request: req });
+  }
+  configureLocalModel(req: ConfigureLocalModelRequest): Promise<LocalModelStatus> {
+    return call("configure_local_model", { request: req });
+  }
+  getLocalModelStatus(_req: GetLocalModelStatusRequest): Promise<LocalModelStatus> {
+    return call("get_local_model_status");
+  }
+
   registerAgent = notYet;
-  listAgents = notYet;
-  createContract = notYet;
-  validateContract = notYet;
-  generateProposedContract = notYet;
-  calculatePermissionDiff = notYet;
   startSession = notYet;
   stopSession = notYet;
-  configureLocalModel = notYet;
-  getLocalModelStatus = notYet;
   configureCloudModel = notYet;
   getCloudModelStatus = notYet;
   clearCloudKey = notYet;
