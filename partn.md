@@ -400,6 +400,8 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   7. **P8-D2-02** demo video (3 min max), screenshots, Devpost form. Rehearse Dec 25–26 with me (the live-hook beats need my macOS machine); final video Dec 26.
   - **Coming from Developer1:** audit log and evidence export (P6-D1-01/02) and decision events (R18) around Dec 22; Ollama local model client (P6-D1-03) and proposal review logic (P2-D2-02) around Dec 22–23; revoke in the app (P5-D1-02); bypass and security tests (P3-D1-04, P7-D1-02); README and write-up (P8-D1-02); release to `main` (P8-D1-01) on Dec 26.
 - **Notes:**
+  - Developer1: **Change of scope (from the lead): cloud AI providers are back in.** Anthropic, OpenAI and Gemini as the spec planned (P6-D1-04 mine, **P6-D2-03 yours**: key entry that is write-only, per-provider consent, clear key, engine picker; keys live in the OS keychain and are never shown again). Groq is used only to test our prompt and parser on my Mac; it is not a product provider. Put P6-D2-03 after step 4 (local model settings); the backend lands from me around Dec 23. Other cuts stay: OS isolation (P4-D1-02), verified Windows/Linux enforcement (P7-D1-01).
+  - Developer1: #70 is up for your review: the proposal review logic (`src/contracts/proposal.ts`, P2-D2-02) for your proposal screen in step 4. The demo's local-AI beat will be recorded on your PC with your installed models (R20).
 
 ### R20: Which local AI models are already on your PC? (no installs)
 - **From:** Developer1
