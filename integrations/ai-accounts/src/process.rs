@@ -1,0 +1,541 @@
+//! Finding and running the provider tools.
+
+#[cfg(unix)]
+pub(crate) use unix::{draft, state};
+#[cfg(not(unix))]
+pub(crate) use unsupported::{draft, state};
+
+// shortcut: Unix only. Windows needs job objects to kill the whole process tree.
+#[cfg(not(unix))]
+mod unsupported {
+    use std::time::Duration;
+
+    use sentinel_types::{
+        AiAccountState, ErrorCode, ErrorEnvelope, GenerateProposedContractRequest,
+    };
+
+    use crate::{Account, error};
+
+    pub(crate) fn state(_: &Account, _: Option<&str>) -> AiAccountState {
+        AiAccountState::Error
+    }
+
+    pub(crate) fn draft(
+        _: &Account,
+        _: &GenerateProposedContractRequest,
+        _: &str,
+        _: Duration,
+    ) -> Result<String, ErrorEnvelope> {
+        Err(error(
+            ErrorCode::UnsupportedPlatform,
+            "AI accounts are not supported on this platform yet",
+        ))
+    }
+}
+
+#[cfg(unix)]
+mod unix {
+    use std::ffi::{OsStr, OsString};
+    use std::fs::{self, DirBuilder, File};
+    use std::io::{Read, Write};
+    use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
+    use std::os::unix::process::CommandExt;
+    use std::path::{Path, PathBuf};
+    use std::process::{Child, Command, ExitStatus, Stdio};
+    use std::sync::atomic::{AtomicU64, Ordering};
+    use std::sync::mpsc;
+    use std::thread;
+    use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+
+    use sentinel_ollama::{SYSTEM_PROMPT, proposal_schema, user_message};
+    use sentinel_types::{
+        AiAccountProvider, AiAccountState, ErrorCode, ErrorEnvelope,
+        GenerateProposedContractRequest,
+    };
+    use serde::Deserialize;
+    use serde_json::{Value, json};
+
+    use crate::{Account, error};
+
+    const MAX_OUTPUT: usize = 256 * 1024;
+
+    /// The only variables a tool inherits. `PATH` is rebuilt. No API key is ever passed, so the
+    /// signed-in account is used and no key is billed.
+    // shortcut: no custom CA variables, add them if someone behind an inspecting proxy needs them.
+    const ENV: [&str; 15] = [
+        "HOME",
+        "USER",
+        "LOGNAME",
+        "LANG",
+        "LC_ALL",
+        "TMPDIR",
+        "HTTP_PROXY",
+        "HTTPS_PROXY",
+        "NO_PROXY",
+        "ALL_PROXY",
+        "http_proxy",
+        "https_proxy",
+        "no_proxy",
+        // Where each tool keeps its own settings and sign-in, when the user moved it.
+        "CLAUDE_CONFIG_DIR",
+        "CODEX_HOME",
+    ];
+
+    /// Codex features that give the model a tool or pull in the user's setup.
+    const CODEX_DISABLED: [&str; 18] = [
+        "shell_tool",
+        "unified_exec",
+        "code_mode_host",
+        "apps",
+        "plugins",
+        "hooks",
+        "multi_agent",
+        "multi_agent_v2",
+        "browser_use",
+        "browser_use_external",
+        "in_app_browser",
+        "computer_use",
+        "image_generation",
+        "view_image",
+        "goals",
+        "sleep_tool",
+        "tool_suggest",
+        "workspace_dependencies",
+    ];
+
+    const CODEX_CONFIG: [&str; 11] = [
+        "web_search=\"disabled\"",
+        "approval_policy=\"never\"",
+        "agents.enabled=false",
+        "tools.update_plan.enabled=false",
+        "tools.experimental_request_user_input.enabled=false",
+        "project_doc_max_bytes=0",
+        "skills.include_instructions=false",
+        "include_apps_instructions=false",
+        "include_permissions_instructions=false",
+        "include_collaboration_mode_instructions=false",
+        "include_environment_context=false",
+    ];
+
+    unsafe extern "C" {
+        fn kill(pid: i32, signal: i32) -> i32;
+    }
+
+    #[derive(Debug, PartialEq)]
+    enum Failure {
+        Start,
+        Timeout,
+        TooLarge,
+    }
+
+    pub(crate) fn state(account: &Account, workspace: Option<&str>) -> AiAccountState {
+        let Some(binary) = binary(account, workspace) else {
+            return AiAccountState::NotInstalled;
+        };
+        let Ok(dir) = TempDir::new() else {
+            return AiAccountState::Error;
+        };
+        let mut command = command(&binary, &dir.0, workspace);
+        let claude = account.provider == AiAccountProvider::ClaudeCode;
+        if claude {
+            command.args(["--setting-sources", "", "auth", "status"]);
+        } else {
+            command.args(["login", "status"]);
+        }
+        // Codex prints its answer on stderr, Claude on stdout.
+        let Ok((exit, out)) = run(command, Vec::new(), account.status_timeout, !claude) else {
+            return AiAccountState::Error;
+        };
+        if claude {
+            // Only `loggedIn` is read. The rest of the answer names the account.
+            #[derive(Deserialize)]
+            struct Auth {
+                #[serde(rename = "loggedIn")]
+                logged_in: bool,
+            }
+            match serde_json::from_slice::<Auth>(&out) {
+                Ok(Auth { logged_in: false }) => AiAccountState::SignedOut,
+                Ok(_) if exit.success() => AiAccountState::Ready,
+                _ => AiAccountState::Error,
+            }
+        } else {
+            let text = String::from_utf8_lossy(&out);
+            if exit.success() && text.contains("Logged in using ChatGPT") {
+                AiAccountState::Ready
+            } else if exit.success() || text.contains("Not logged in") {
+                // Success without ChatGPT means an API key sign-in, which would bill the key.
+                AiAccountState::SignedOut
+            } else {
+                AiAccountState::Error
+            }
+        }
+    }
+
+    /// Runs one draft in an empty temporary directory and returns the model's proposal text.
+    pub(crate) fn draft(
+        account: &Account,
+        req: &GenerateProposedContractRequest,
+        workspace_root: &str,
+        timeout: Duration,
+    ) -> Result<String, ErrorEnvelope> {
+        let binary = binary(account, Some(workspace_root)).ok_or_else(failed)?;
+        let dir = TempDir::new().map_err(|_| failed())?;
+        let mut command = command(&binary, &dir.0, Some(workspace_root));
+        let prompt = user_message(workspace_root, &req.intent).into_bytes();
+        match account.provider {
+            AiAccountProvider::ClaudeCode => {
+                command.args([
+                    "-p",
+                    "--safe-mode",
+                    "--setting-sources",
+                    "",
+                    "--tools",
+                    "",
+                    "--strict-mcp-config",
+                    "--disable-slash-commands",
+                    "--no-session-persistence",
+                    "--system-prompt",
+                    SYSTEM_PROMPT,
+                    "--json-schema",
+                    &proposal_schema().to_string(),
+                    "--output-format",
+                    "json",
+                ]);
+                let (exit, out) = run(command, prompt, timeout, false).map_err(run_error)?;
+                if !exit.success() {
+                    return Err(failed());
+                }
+                claude_answer(&out).ok_or_else(failed)
+            }
+            AiAccountProvider::Codex => {
+                let schema = dir.0.join("schema.json");
+                let system = dir.0.join("system.txt");
+                let answer = dir.0.join("answer.json");
+                fs::write(&schema, strict_schema().to_string()).map_err(|_| failed())?;
+                fs::write(&system, SYSTEM_PROMPT).map_err(|_| failed())?;
+                command.args([
+                    "exec",
+                    "--ephemeral",
+                    "--ignore-user-config",
+                    "--ignore-rules",
+                    "--skip-git-repo-check",
+                    "-s",
+                    "read-only",
+                ]);
+                for feature in CODEX_DISABLED {
+                    command.args(["--disable", feature]);
+                }
+                for config in CODEX_CONFIG {
+                    command.args(["-c", config]);
+                }
+                // A JSON string is also a TOML string.
+                let system = Value::from(system.to_string_lossy().into_owned());
+                command.args(["-c", &format!("model_instructions_file={system}")]);
+                command.arg("--output-schema").arg(&schema);
+                command.arg("-o").arg(&answer).arg("-");
+                let (exit, _) = run(command, prompt, timeout, false).map_err(run_error)?;
+                if !exit.success() {
+                    return Err(failed());
+                }
+                let mut text = Vec::new();
+                File::open(&answer)
+                    .and_then(|file| file.take(MAX_OUTPUT as u64 + 1).read_to_end(&mut text))
+                    .map_err(|_| failed())?;
+                if text.len() > MAX_OUTPUT {
+                    return Err(run_error(Failure::TooLarge));
+                }
+                String::from_utf8(text).map_err(|_| failed())
+            }
+        }
+    }
+
+    /// The result object, or the last element of an array of messages.
+    fn claude_answer(out: &[u8]) -> Option<String> {
+        let mut value: Value = serde_json::from_slice(out).ok()?;
+        if let Value::Array(items) = &mut value {
+            value = items.pop()?;
+        }
+        if value.get("is_error")?.as_bool()? {
+            return None;
+        }
+        let answer = value.get("structured_output")?;
+        answer.is_object().then(|| answer.to_string())
+    }
+
+    /// The shared schema in OpenAI's strict form, where every property is required.
+    fn strict_schema() -> Value {
+        let mut schema = proposal_schema();
+        let rule = &mut schema["properties"]["rules"]["items"];
+        rule["properties"]["description"] = json!({"type": ["string", "null"]});
+        rule["required"] = json!(["effect", "actionKind", "resource", "description"]);
+        schema
+    }
+
+    fn binary(account: &Account, workspace: Option<&str>) -> Option<PathBuf> {
+        if let Some(path) = &account.binary {
+            return executable(path).then(|| path.clone());
+        }
+        let name = match account.provider {
+            AiAccountProvider::ClaudeCode => "claude",
+            AiAccountProvider::Codex => "codex",
+        };
+        find(name, &search_dirs(workspace), workspace.map(Path::new))
+    }
+
+    fn search_dirs(workspace: Option<&str>) -> Vec<PathBuf> {
+        dirs_from(
+            std::env::var_os("PATH").as_deref(),
+            std::env::var_os("HOME").as_deref(),
+            std::env::current_dir().ok().as_deref(),
+            workspace.map(Path::new),
+        )
+    }
+
+    /// `PATH`, then the usual install folders (apps opened from Finder have a short `PATH`).
+    /// Only absolute folders, never the current one or one inside the workspace.
+    fn dirs_from(
+        path: Option<&OsStr>,
+        home: Option<&OsStr>,
+        cwd: Option<&Path>,
+        workspace: Option<&Path>,
+    ) -> Vec<PathBuf> {
+        let mut dirs: Vec<PathBuf> = path
+            .map(|p| std::env::split_paths(p).collect())
+            .unwrap_or_default();
+        dirs.extend(home.map(|h| Path::new(h).join(".local/bin")));
+        dirs.extend(["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from));
+        dirs.retain(|dir| {
+            dir.is_absolute()
+                && Some(dir.as_path()) != cwd
+                && !workspace.is_some_and(|root| dir.starts_with(root))
+        });
+        dirs
+    }
+
+    /// The first executable called `name`. A link that leads into the workspace is refused, since
+    /// the agent can write there.
+    fn find(name: &str, dirs: &[PathBuf], workspace: Option<&Path>) -> Option<PathBuf> {
+        let root = workspace.map(|w| w.canonicalize().unwrap_or_else(|_| w.to_owned()));
+        dirs.iter().map(|dir| dir.join(name)).find(|path| {
+            executable(path)
+                && path
+                    .canonicalize()
+                    .is_ok_and(|real| !root.as_ref().is_some_and(|root| real.starts_with(root)))
+        })
+    }
+
+    fn executable(path: &Path) -> bool {
+        path.is_absolute()
+            && fs::metadata(path).is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+    }
+
+    fn child_env(
+        vars: impl Iterator<Item = (OsString, OsString)>,
+    ) -> impl Iterator<Item = (OsString, OsString)> {
+        vars.filter(|(name, _)| ENV.iter().any(|allowed| name == allowed))
+    }
+
+    fn command(binary: &Path, cwd: &Path, workspace: Option<&str>) -> Command {
+        let mut dirs = search_dirs(workspace);
+        // An npm install is a script that needs `node`, usually next to it.
+        dirs.extend(binary.parent().map(Path::to_owned));
+        dirs.extend(["/usr/bin", "/bin"].map(PathBuf::from));
+        let mut command = Command::new(binary);
+        command
+            .env_clear()
+            .envs(child_env(std::env::vars_os()))
+            .env("PATH", std::env::join_paths(dirs).unwrap_or_default())
+            .current_dir(cwd)
+            .process_group(0);
+        command
+    }
+
+    /// Runs a tool with `input` on stdin and returns its exit status and one output stream. The
+    /// whole process group is killed on timeout, on too much output and after the tool exits.
+    fn run(
+        mut command: Command,
+        input: Vec<u8>,
+        timeout: Duration,
+        stderr: bool,
+    ) -> Result<(ExitStatus, Vec<u8>), Failure> {
+        let deadline = Instant::now() + timeout;
+        command.stdin(Stdio::piped());
+        command.stdout(if stderr {
+            Stdio::null()
+        } else {
+            Stdio::piped()
+        });
+        command.stderr(if stderr {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        });
+        let mut group = Group(command.spawn().map_err(|_| Failure::Start)?);
+        let child = &mut group.0;
+        let output: Box<dyn Read + Send> = if stderr {
+            Box::new(child.stderr.take().ok_or(Failure::Start)?)
+        } else {
+            Box::new(child.stdout.take().ok_or(Failure::Start)?)
+        };
+        let mut stdin = child.stdin.take().ok_or(Failure::Start)?;
+        // Threads, so a full pipe in either direction cannot block the timeout.
+        thread::spawn(move || {
+            let _ = stdin.write_all(&input);
+        });
+        let (send, receive) = mpsc::channel();
+        thread::spawn(move || {
+            let mut bytes = Vec::new();
+            let read = output.take(MAX_OUTPUT as u64 + 1).read_to_end(&mut bytes);
+            let _ = send.send(read.map(|_| bytes));
+        });
+
+        let mut bytes = None;
+        let mut exit = None;
+        let mut grace = deadline;
+        loop {
+            if bytes.is_none() {
+                bytes = receive.try_recv().ok();
+                if let Some(Ok(read)) = &bytes
+                    && read.len() > MAX_OUTPUT
+                {
+                    return Err(Failure::TooLarge);
+                }
+            }
+            if exit.is_none() {
+                exit = group.0.try_wait().map_err(|_| Failure::Start)?;
+                if exit.is_some() {
+                    grace = deadline.min(Instant::now() + Duration::from_secs(1));
+                }
+            }
+            if let (Some(status), Some(read)) = (exit, &mut bytes) {
+                let read = std::mem::replace(read, Ok(Vec::new())).map_err(|_| Failure::Start)?;
+                return Ok((status, read));
+            }
+            if Instant::now() >= grace {
+                let Some(status) = exit else {
+                    return Err(Failure::Timeout);
+                };
+                // The tool finished but a helper it started still holds the pipe.
+                group.kill();
+                return match receive.recv_timeout(Duration::from_secs(1)) {
+                    Ok(Ok(read)) if read.len() <= MAX_OUTPUT => Ok((status, read)),
+                    _ => Err(Failure::Timeout),
+                };
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    /// A child that leads its own process group. Dropping it kills the group and reaps the child.
+    struct Group(Child);
+
+    impl Group {
+        fn kill(&self) {
+            if let Ok(pid) = i32::try_from(self.0.id())
+                && pid > 1
+            {
+                // SAFETY: `kill` takes two integers. A negative pid names the group we created.
+                unsafe { kill(-pid, 9) };
+            }
+        }
+    }
+
+    impl Drop for Group {
+        fn drop(&mut self) {
+            self.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    /// A new private directory, removed on drop.
+    struct TempDir(PathBuf);
+
+    impl TempDir {
+        fn new() -> std::io::Result<Self> {
+            static NEXT: AtomicU64 = AtomicU64::new(0);
+            let nanos = SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .map_or(0, |d| d.as_nanos());
+            let path = std::env::temp_dir().join(format!(
+                "sentinel-ai-{}-{nanos}-{}",
+                std::process::id(),
+                NEXT.fetch_add(1, Ordering::Relaxed)
+            ));
+            DirBuilder::new().mode(0o700).create(&path)?;
+            Ok(Self(path))
+        }
+    }
+
+    impl Drop for TempDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn run_error(failure: Failure) -> ErrorEnvelope {
+        match failure {
+            Failure::TooLarge => error(ErrorCode::ContractInvalid, "the AI answer is too large"),
+            Failure::Timeout => error(ErrorCode::Internal, "the AI tool took too long"),
+            Failure::Start => failed(),
+        }
+    }
+
+    fn failed() -> ErrorEnvelope {
+        error(ErrorCode::Internal, "the AI tool failed")
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn child_env_drops_keys_and_sentinel_values() {
+            let vars = [
+                "HOME",
+                "HTTPS_PROXY",
+                "ANTHROPIC_API_KEY",
+                "ANTHROPIC_AUTH_TOKEN",
+                "ANTHROPIC_BASE_URL",
+                "OPENAI_API_KEY",
+                "CODEX_API_KEY",
+                "SENTINEL_HOOK_SECRET",
+                "PATH",
+            ]
+            .map(|name| (OsString::from(name), OsString::from("synthetic")));
+            let kept: Vec<_> = child_env(vars.into_iter()).map(|(name, _)| name).collect();
+            assert_eq!(kept, ["HOME", "HTTPS_PROXY"]);
+        }
+
+        #[test]
+        fn search_skips_relative_current_and_workspace_folders() {
+            let dirs = dirs_from(
+                Some(OsStr::new("bin:.::/ws/p/node_modules/.bin:/cwd:/ok")),
+                Some(OsStr::new("/home/u")),
+                Some(Path::new("/cwd")),
+                Some(Path::new("/ws/p")),
+            );
+            let expected = [
+                "/ok",
+                "/home/u/.local/bin",
+                "/opt/homebrew/bin",
+                "/usr/local/bin",
+            ];
+            assert_eq!(dirs, expected.map(PathBuf::from));
+        }
+
+        #[test]
+        fn search_refuses_a_link_into_the_workspace() {
+            let temp = TempDir::new().unwrap();
+            let (workspace, outside) = (temp.0.join("ws"), temp.0.join("bin"));
+            fs::create_dir(&workspace).unwrap();
+            fs::create_dir(&outside).unwrap();
+            let planted = workspace.join("tool");
+            fs::write(&planted, "#!/bin/sh\n").unwrap();
+            fs::set_permissions(&planted, fs::Permissions::from_mode(0o755)).unwrap();
+            std::os::unix::fs::symlink(&planted, outside.join("tool")).unwrap();
+            let dirs = [outside.clone()];
+            assert_eq!(find("tool", &dirs, Some(&workspace)), None);
+            assert_eq!(find("tool", &dirs, None), Some(outside.join("tool")));
+        }
+    }
+}

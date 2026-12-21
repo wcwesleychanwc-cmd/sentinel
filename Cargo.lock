@@ -2391,6 +2391,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "sentinel-ai-accounts"
+version = "0.1.0"
+dependencies = [
+ "sentinel-ollama",
+ "sentinel-types",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "sentinel-audit"
 version = "0.1.0"
 dependencies = [
