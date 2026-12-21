@@ -14,6 +14,7 @@ custom-protocol = ["tauri/custom-protocol"]
 tauri-build = "=2.8.1"
 
 [dependencies]
+sentinel-audit = { path = "../../../crates/sentinel-audit" }
 sentinel-core = { path = "../../../crates/sentinel-core" }
 sentinel-ipc = { path = "../../../crates/sentinel-ipc" }
 sentinel-sandbox = { path = "../../../crates/sentinel-sandbox" }

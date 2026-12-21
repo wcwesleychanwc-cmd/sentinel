@@ -8,9 +8,13 @@ mod unix {
     use std::path::{Path, PathBuf};
     use std::sync::Arc;
 
+    use sentinel_audit::events::{approval_event, decision_event, warning_event};
     use sentinel_ipc::server::{ServerHandle, bind, load_active_contract, simulated_session};
-    use sentinel_ipc::{Authorizer, DEFAULT_APPROVAL_WINDOW_SECS};
+    use sentinel_ipc::{Authorizer, DEFAULT_APPROVAL_WINDOW_SECS, Rejection, utc_now};
     use sentinel_sandbox::Workspace;
+    use sentinel_types::EventCategory;
+
+    use crate::AuditStore;
 
     unsafe extern "C" {
         safe fn geteuid() -> u32;
@@ -43,12 +47,14 @@ mod unix {
     }
 
     /// Loads the active contract, builds a simulated session over `workspace` and serves
-    /// `hook.sock` and `hook.token` inside `dir`. Both must not exist yet.
+    /// `hook.sock` and `hook.token` inside `dir`. Both must not exist yet. Every final decision, approval
+    /// change and pre-auth refusal is appended to `audit`; an append failure never changes an answer.
     pub fn start_hook_server(
         contract: &Path,
         workspace: &Path,
         dir: &Path,
         window_secs: u32,
+        audit: Arc<AuditStore>,
     ) -> Result<Hook, String> {
         let contract = load_active_contract(contract)?;
         let workspace_root = workspace
@@ -60,9 +66,38 @@ mod unix {
             Workspace::new(workspace).map_err(|e| format!("cannot open workspace: {e:?}"))?;
         let (socket, token_file) = (dir.join("hook.sock"), dir.join("hook.token"));
         let bound = bind(&socket, &token_file)?;
+        let (session_id, provenance) = (session.id.clone(), session.provenance);
+        let (on_decision, on_notice, on_reject) = (Arc::clone(&audit), Arc::clone(&audit), audit);
         let authorizer = Arc::new(
             Authorizer::new(session, contract, bound.token.clone(), workspace)
-                .with_approval_window(window_secs),
+                .with_approval_window(window_secs)
+                .with_decision_observer(move |d| {
+                    on_decision.record(&decision_event(&session_id, d))
+                })
+                .with_approval_notice_observer(move |n| {
+                    on_notice.record(&approval_event(
+                        &n.session_id,
+                        &n.approval_id,
+                        n.status,
+                        &utc_now(),
+                        provenance,
+                    ));
+                })
+                // Anyone who can reach the socket can add these, so they are plain warnings, not decisions.
+                .with_rejection_observer(move |why| {
+                    let message = match why {
+                        Rejection::UnsupportedVersion => {
+                            "Hook request refused: unsupported protocol version."
+                        }
+                        Rejection::InvalidToken => "Hook request refused: invalid session token.",
+                    };
+                    on_reject.record(&warning_event(
+                        EventCategory::Integration,
+                        message,
+                        &utc_now(),
+                        provenance,
+                    ));
+                }),
         );
         let server = bound.serve(Arc::clone(&authorizer), |_, _| {});
         Ok(Hook {
@@ -73,7 +108,7 @@ mod unix {
         })
     }
 
-    pub fn from_env() -> Result<Hook, String> {
+    pub fn from_env(audit: Arc<AuditStore>) -> Result<Hook, String> {
         let var = |name: &str| {
             std::env::var_os(name)
                 .map(PathBuf::from)
@@ -85,6 +120,7 @@ mod unix {
             &workspace,
             &runtime_dir()?,
             DEFAULT_APPROVAL_WINDOW_SECS,
+            audit,
         )
     }
 }
@@ -98,11 +134,25 @@ pub type ServerGuard = sentinel_ipc::server::ServerHandle;
 #[cfg(not(unix))]
 pub struct ServerGuard;
 
-/// Starts the hook server when `SENTINEL_CONTRACT` and `SENTINEL_WORKSPACE` allow it.
+/// Opens the audit log in `data_dir`, then starts the hook server when `SENTINEL_CONTRACT` and
+/// `SENTINEL_WORKSPACE` allow it. Decisions must be recorded, so the server does not start without the log.
 /// Prints the socket and token-file paths to stderr, never the token.
-pub fn start_from_env() -> (crate::AppState, Option<ServerGuard>) {
+pub fn start_from_env(data_dir: &std::path::Path) -> (crate::AppState, Option<ServerGuard>) {
+    use std::sync::Arc;
+
+    let audit = match crate::AuditStore::open(data_dir) {
+        Ok(audit) => Arc::new(audit),
+        Err(reason) => {
+            eprintln!("sentinel-desktop: hook server not started: audit log unavailable: {reason}");
+            return (crate::AppState::new(None), None);
+        }
+    };
+    eprintln!(
+        "sentinel-desktop: audit log {}",
+        data_dir.join(crate::AUDIT_FILE).display()
+    );
     #[cfg(unix)]
-    match unix::from_env() {
+    match unix::from_env(Arc::clone(&audit)) {
         Ok(hook) => {
             eprintln!(
                 "sentinel-desktop: hook socket {} (token file {}); simulated session, not protection",
@@ -110,7 +160,7 @@ pub fn start_from_env() -> (crate::AppState, Option<ServerGuard>) {
                 hook.token_file.display()
             );
             return (
-                crate::AppState::new(Some(hook.authorizer)),
+                crate::AppState::new(Some(hook.authorizer)).with_audit(audit),
                 Some(hook.server),
             );
         }
@@ -118,5 +168,5 @@ pub fn start_from_env() -> (crate::AppState, Option<ServerGuard>) {
     }
     #[cfg(not(unix))]
     eprintln!("sentinel-desktop: hook server not started: unsupported platform");
-    (crate::AppState::new(None), None)
+    (crate::AppState::new(None).with_audit(audit), None)
 }

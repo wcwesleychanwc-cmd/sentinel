@@ -7,9 +7,10 @@ use std::io::{BufRead, BufReader, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
+use std::sync::Arc;
 
 use common::*;
-use sentinel_desktop::{AppState, start_hook_server};
+use sentinel_desktop::{AppState, AuditStore, start_hook_server};
 use sentinel_ipc::{HookRequest, HookResponse};
 use sentinel_types::{ApprovalStatus, Effect, Provenance};
 use serde_json::json;
@@ -30,6 +31,7 @@ fn start(scratch: &Scratch, window: u32) -> (sentinel_desktop::Hook, AppState, S
         &scratch.workspace(),
         &scratch.0,
         window,
+        Arc::new(AuditStore::in_memory(scratch.0.join("evidence")).unwrap()),
     )
     .unwrap();
     let token = std::fs::read_to_string(&hook.token_file).unwrap();
@@ -91,6 +93,7 @@ fn refuses_existing_files_and_removes_its_own_on_drop() {
         &scratch.workspace(),
         &scratch.0,
         30,
+        Arc::new(AuditStore::in_memory(scratch.0.join("evidence")).unwrap()),
     );
     assert!(again.is_err());
     let (socket, token_file) = (hook.socket.clone(), hook.token_file.clone());
@@ -105,13 +108,15 @@ fn bad_contract_does_not_start_a_server() {
     contract["status"] = "proposed".into();
     let path = scratch.0.join("c.json");
     std::fs::write(&path, contract.to_string()).unwrap();
-    assert!(start_hook_server(&path, &scratch.workspace(), &scratch.0, 30).is_err());
+    let audit = || Arc::new(AuditStore::in_memory(scratch.0.join("evidence")).unwrap());
+    assert!(start_hook_server(&path, &scratch.workspace(), &scratch.0, 30, audit()).is_err());
     assert!(
         start_hook_server(
             &scratch.0.join("missing.json"),
             &scratch.workspace(),
             &scratch.0,
-            30
+            30,
+            audit()
         )
         .is_err()
     );

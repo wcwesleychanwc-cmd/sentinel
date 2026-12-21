@@ -1,13 +1,16 @@
 //! The three approval commands as plain functions, so tests need no webview. The Rust backend decides;
 //! the frontend only asks. Every failure is an `ErrorEnvelope` whose message never echoes the input.
 
-use std::sync::Arc;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
-use sentinel_ipc::Authorizer;
+use sentinel_audit::{AuditError, AuditLog};
+use sentinel_ipc::{Authorizer, utc_now};
 use sentinel_sessions::ApprovalError;
 use sentinel_types::{
-    AppStatus, ApprovalRequest, ApprovalStatus, ErrorCode, ErrorEnvelope, ListApprovalsRequest,
-    Resolution, ResolveApprovalRequest,
+    AppStatus, ApprovalRequest, ApprovalStatus, ErrorCode, ErrorEnvelope, EvidenceReport,
+    ExportEvidenceReportRequest, GetAuditHistoryRequest, GetAuditHistoryResponse,
+    ListApprovalsRequest, ReportScope, Resolution, ResolveApprovalRequest, SecurityEvent,
 };
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -15,9 +18,83 @@ use serde_json::Value;
 /// Newest resolved or expired approvals kept in a listing. Pending ones are never dropped.
 pub const HISTORY_LIMIT: usize = 50;
 
+/// The audit log file in the app data directory.
+pub const AUDIT_FILE: &str = "audit.sqlite";
+/// Evidence reports are written to this directory inside the app data directory.
+pub const EVIDENCE_DIR: &str = "evidence";
+
+/// The audit log and where evidence reports go. Shared by the hook observers and the commands.
+pub struct AuditStore {
+    log: Mutex<AuditLog>,
+    evidence_dir: PathBuf,
+}
+
+impl AuditStore {
+    /// Opens `<data_dir>/audit.sqlite`, creating the directory if missing (mode 0700 on Unix). Reports go to `<data_dir>/evidence`.
+    pub fn open(data_dir: &Path) -> Result<Self, String> {
+        let created = !data_dir.exists();
+        std::fs::create_dir_all(data_dir)
+            .map_err(|e| format!("cannot create data directory {}: {e}", data_dir.display()))?;
+        // Only a directory this call created is restricted; a user-chosen existing one is left alone.
+        #[cfg(unix)]
+        if created {
+            std::fs::set_permissions(
+                data_dir,
+                std::os::unix::fs::PermissionsExt::from_mode(0o700),
+            )
+            .map_err(|e| format!("cannot restrict data directory: {e}"))?;
+        }
+        let log = AuditLog::open(&data_dir.join(AUDIT_FILE))
+            .map_err(|e| format!("cannot open audit log in {}: {e}", data_dir.display()))?;
+        Ok(Self {
+            log: Mutex::new(log),
+            evidence_dir: data_dir.join(EVIDENCE_DIR),
+        })
+    }
+
+    /// For tests: an in-memory log, reports under `evidence_dir`.
+    pub fn in_memory(evidence_dir: PathBuf) -> Result<Self, String> {
+        let log = AuditLog::open_in_memory().map_err(|e| e.to_string())?;
+        Ok(Self {
+            log: Mutex::new(log),
+            evidence_dir,
+        })
+    }
+
+    /// Appends one event. A failure prints a line that names no event content and returns: it never
+    /// changes the answer the hook already decided.
+    pub fn record(&self, event: &SecurityEvent) {
+        match self.log.lock() {
+            Ok(log) => {
+                if let Err(e) = log.append(event) {
+                    eprintln!("sentinel-desktop: audit append failed: {e}");
+                }
+            }
+            Err(_) => eprintln!("sentinel-desktop: audit append failed: log lock poisoned"),
+        }
+    }
+
+    fn with_log<T>(
+        &self,
+        f: impl FnOnce(&AuditLog) -> Result<T, AuditError>,
+    ) -> Result<T, ErrorEnvelope> {
+        let log = self
+            .log
+            .lock()
+            .map_err(|_| envelope(ErrorCode::Internal, "Unexpected error."))?;
+        f(&log).map_err(|e| match e.code() {
+            ErrorCode::InvalidArgument => envelope(ErrorCode::InvalidArgument, &e.to_string()),
+            ErrorCode::NotFound => envelope(ErrorCode::NotFound, "Session not found."),
+            _ => envelope(ErrorCode::Internal, "Unexpected error."),
+        })
+    }
+}
+
 pub struct AppState {
     /// `None` when the hook server is not running: approval commands then fail closed.
     authorizer: Option<Arc<Authorizer>>,
+    /// `None` when the audit log is not open: audit commands then fail closed.
+    audit: Option<Arc<AuditStore>>,
 }
 
 pub fn envelope(code: ErrorCode, message: &str) -> ErrorEnvelope {
@@ -35,7 +112,24 @@ fn parse<T: DeserializeOwned>(request: Value) -> Result<T, ErrorEnvelope> {
 
 impl AppState {
     pub fn new(authorizer: Option<Arc<Authorizer>>) -> Self {
-        Self { authorizer }
+        Self {
+            authorizer,
+            audit: None,
+        }
+    }
+
+    pub fn with_audit(mut self, audit: Arc<AuditStore>) -> Self {
+        self.audit = Some(audit);
+        self
+    }
+
+    fn audit(&self) -> Result<&AuditStore, ErrorEnvelope> {
+        self.audit.as_deref().ok_or_else(|| {
+            envelope(
+                ErrorCode::TransportUnavailable,
+                "The audit log is not available.",
+            )
+        })
     }
 
     fn authorizer(&self) -> Result<&Authorizer, ErrorEnvelope> {
@@ -79,6 +173,37 @@ impl AppState {
         authorizer
             .resolve_approval_request(&req.approval_id, req.resolution == Resolution::Approve)
             .map_err(map_error)
+    }
+
+    /// One page of recorded events, newest first. Limit, cursor and time bounds are checked by the log.
+    pub fn get_audit_history(
+        &self,
+        request: Value,
+    ) -> Result<GetAuditHistoryResponse, ErrorEnvelope> {
+        let req: GetAuditHistoryRequest = parse(request)?;
+        self.audit()?.with_log(|log| log.history(&req))
+    }
+
+    /// Writes a redacted evidence report to the evidence directory and returns it with `outputPath` set.
+    pub fn export_evidence_report(&self, request: Value) -> Result<EvidenceReport, ErrorEnvelope> {
+        let req: ExportEvidenceReportRequest = parse(request)?;
+        let audit = self.audit()?;
+        let scope = ReportScope {
+            session_ids: req.session_ids.unwrap_or_default(),
+            from: req.from,
+            to: req.to,
+        };
+        let capabilities = sentinel_core::app_status_now().enforcement;
+        audit.with_log(|log| {
+            sentinel_audit::export_report(
+                log,
+                scope,
+                req.format,
+                &capabilities,
+                &utc_now(),
+                &audit.evidence_dir,
+            )
+        })
     }
 }
 

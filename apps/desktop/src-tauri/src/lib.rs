@@ -5,11 +5,13 @@ mod startup;
 mod state;
 
 pub use startup::*;
-pub use state::{AppState, HISTORY_LIMIT, envelope};
+pub use state::{AUDIT_FILE, AppState, AuditStore, EVIDENCE_DIR, HISTORY_LIMIT, envelope};
 
-use sentinel_types::{AppStatus, ApprovalRequest, ErrorEnvelope};
+use sentinel_types::{
+    AppStatus, ApprovalRequest, ErrorEnvelope, EvidenceReport, GetAuditHistoryResponse,
+};
 use serde_json::Value;
-use tauri::RunEvent;
+use tauri::{Manager, RunEvent};
 
 #[tauri::command]
 fn get_app_status(state: tauri::State<'_, AppState>) -> AppStatus {
@@ -32,18 +34,48 @@ fn resolve_approval(
     state.resolve_approval(request)
 }
 
+#[tauri::command]
+fn get_audit_history(
+    state: tauri::State<'_, AppState>,
+    request: Value,
+) -> Result<GetAuditHistoryResponse, ErrorEnvelope> {
+    state.get_audit_history(request)
+}
+
+#[tauri::command]
+fn export_evidence_report(
+    state: tauri::State<'_, AppState>,
+    request: Value,
+) -> Result<EvidenceReport, ErrorEnvelope> {
+    state.export_evidence_report(request)
+}
+
+/// `SENTINEL_DATA_DIR` if set (tests, demos), else the OS app data directory. Never inside the repository.
+fn data_dir(app: &tauri::App) -> Option<std::path::PathBuf> {
+    std::env::var_os("SENTINEL_DATA_DIR")
+        .map(std::path::PathBuf::from)
+        .or_else(|| app.path().app_data_dir().ok())
+}
+
 pub fn run() {
-    let (state, server) = start_from_env();
-    let mut server = server;
     let app = tauri::Builder::default()
-        .manage(state)
         .invoke_handler(tauri::generate_handler![
             get_app_status,
             list_approvals,
-            resolve_approval
+            resolve_approval,
+            get_audit_history,
+            export_evidence_report
         ])
         .build(tauri::generate_context!())
         .expect("failed to build the SENTINEL desktop app");
+    let (state, mut server) = match data_dir(&app) {
+        Some(dir) => start_from_env(&dir),
+        None => {
+            eprintln!("sentinel-desktop: hook server not started: no app data directory");
+            (AppState::new(None), None)
+        }
+    };
+    app.manage(state);
     app.run(move |_, event| {
         // Dropping the handle removes the socket and token file. A killed process leaves them behind.
         if matches!(event, RunEvent::Exit) {
