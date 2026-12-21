@@ -72,7 +72,7 @@ SENTINEL replaces a stream of permission prompts with one decision you make up f
 
 - There is no operating-system isolation. An allowed program runs with your full rights.
 - Shell rules look at the program name, not its arguments. If you allow `cat`, it can read any file you can.
-- If a contract allows writing to `.claude/settings.json`, the agent can switch the hook off.
+- The agent's file tools can't change the settings that turn SENTINEL on, but a shell program you allow could.
 - Some Claude Code features, such as `@` file mentions, don't go through the hook.
 - Windows is not supported yet: the hook denies everything there.
 - The session is simulated, and we don't claim verified protection on any platform.

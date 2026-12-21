@@ -108,8 +108,8 @@ If the app says the socket or token file already exists, an earlier run did not 
 
 ## Known limits
 
-- **Shell rules match the program, not its arguments.** The example contract blocks reading `secret.txt`, but it also allows `cat`, so `cat secret.txt` gets through. Only allow programs you trust with every file they can reach.
-- **An agent can switch the hook off if your contract lets it.** The hook is registered in `.claude/settings.json`. The example contract allows writing anywhere in the workspace, and that includes this file. Add a deny rule for it in your own contracts.
+- **Shell rules match the program, not its arguments.** If a contract blocks reading a file but allows `cat`, then `cat` can still read it. Only allow programs you trust with every file they can reach.
+- **An allowed shell program can switch the hook off.** SENTINEL always blocks the agent's file tools from changing `.claude/`, where the hook is registered. A shell program you allow could still change it.
 - **The hook is the only gate.** An allowed program runs with your full user rights, and some Claude Code features, such as `@` file mentions, never reach the hook.
 - **A file can change between the check and the action.** This includes swapping a folder for a symlink.
 - **Revokes last until the app restarts.** The contract file is not changed.
