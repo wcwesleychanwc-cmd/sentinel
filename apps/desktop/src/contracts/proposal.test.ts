@@ -122,6 +122,19 @@ describe("diffForProposal and diffCounts", () => {
 });
 
 describe("acceptProposal", () => {
+  it("refuses a contract that is not a proposal and never validates or creates", async () => {
+    const transport = new MockTransport();
+    const proposal = await mockProposal(transport);
+    const validateSpy = vi.spyOn(transport, "validateContract");
+    const createSpy = vi.spyOn(transport, "createContract");
+    await expect(acceptProposal(transport, { ...proposal, status: "active" }, true)).resolves.toMatchObject({
+      ok: false,
+      code: "invalid_argument",
+    });
+    expect(validateSpy).not.toHaveBeenCalled();
+    expect(createSpy).not.toHaveBeenCalled();
+  });
+
   it("validates before creating and creates a labelled mock contract for a valid proposal", async () => {
     const transport = new MockTransport();
     const proposal = await mockProposal(transport);

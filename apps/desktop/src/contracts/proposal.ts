@@ -65,6 +65,8 @@ export async function acceptProposal(
   proposal: SecurityContract,
   confirmed: true,
 ): Promise<SubmitResult> {
+  // Only a proposal can be accepted here; anything else is never re-created as a new active contract.
+  if (proposal.status !== "proposed") return { ok: false, code: "invalid_argument", message: "Only a proposed contract can be accepted." };
   try {
     return await submitDraft(t, draftFromContract(proposal), confirmed);
   } catch (e) {
