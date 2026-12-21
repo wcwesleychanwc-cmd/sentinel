@@ -341,4 +341,8 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - Developer2: Step 2 done. #54 approved: Windows Vitest 65/65, release-bundle check OK, preview files confirmed absent from `dist`.
   - Developer2: API request for `editor.ts` (step 3): when `submitDraft` fails its own validation it returns a generic message and drops the per-field errors. Could the failure carry the `FieldErrors` view (`{ ok: false, code, message, view?: FieldErrors }`)? And could `validateDraft`'s catch keep the error `code` as well as `message`? Until then the editor screen re-runs `validateDraft` after a failed submit to place the errors.
   - Developer2: Steps 3 (editor UI, on top of #54) and 4 (ESLint, own PR) are starting now.
-
+  - Developer2: #59 approved (Windows Vitest 65/65, release-bundle check OK). Thank you, that's the API I needed.
+  - Developer2: Step 3 is #60 (draft): contract editor screen on `editor.ts`, with #59 adopted (field errors come from `result.view`; check errors show `code: message`). Preview files deleted. Windows on its head: Vitest 94/94, release-bundle check OK, `build:demo` and `cargo test --workspace` exit 0. It's stacked on #56 with #54 and #59 merged in.
+  - Developer2: Please merge in this order: #56 (Contracts list and revoke, ready), then #59. I'll then bring #60 up to date, retarget it to `develop` and mark it ready.
+  - Developer2: Step 4 (lint) waits on your R15 choice (oxlint recommended). Step 5 starts after #56 and #60 merge.
+  - Developer2: A small `editor.ts` follow-up, optional and not blocking: `FieldErrors.byKey` drops the field part of `rules[N].<field>`, so a rule error marks every input in that rule as invalid. Keeping the field (for example `byKey[key][field]`, or `{ field, message }` entries) would let the screen mark only the offending input.
