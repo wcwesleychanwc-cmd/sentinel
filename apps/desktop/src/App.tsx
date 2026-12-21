@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import type { AppStatus } from "@sentinel/shared-types";
+import type { AppStatus, Transport } from "@sentinel/shared-types";
 import { ProvenanceBadge } from "./components/ProvenanceBadge";
+import { Contracts } from "./screens/Contracts";
 import { createTransport, isMockMode } from "./transport";
 
 export const SECTIONS = ["Status", "Contracts", "Approvals", "Live Lens", "Sessions", "Evidence", "Settings"] as const;
@@ -11,30 +12,32 @@ type Load = { state: "loading" } | { state: "ready"; status: AppStatus } | { sta
 const DEMO_TITLE = "SENTINEL (DEMO: mock data)";
 const MOCK_BANNER = "Demo mode: mock data. This is not real protection.";
 
-const loadAppStatus = async (): Promise<AppStatus> => (await createTransport()).getAppStatus({});
-
 const errorCode = (err: unknown): string =>
   typeof err === "object" && err !== null && "code" in err ? String(err.code) : "internal";
 
-export function App({ loadStatus = loadAppStatus }: { loadStatus?: () => Promise<AppStatus> }) {
+export function App({ transport: injected }: { transport?: Transport }) {
   const [section, setSection] = useState<Section>("Status");
   const [load, setLoad] = useState<Load>({ state: "loading" });
+  const [transport, setTransport] = useState<Transport | undefined>(injected);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     let active = true;
-    loadStatus().then(
-      (status) => {
+    (async () => {
+      try {
+        const resolved = injected ?? (await createTransport());
+        if (!active) return;
+        setTransport(resolved);
+        const status = await resolved.getAppStatus({});
         if (active) setLoad({ state: "ready", status });
-      },
-      (err: unknown) => {
+      } catch (err: unknown) {
         if (active) setLoad({ state: "error", code: errorCode(err) });
-      },
-    );
+      }
+    })();
     return () => {
       active = false;
     };
-  }, [loadStatus]);
+  }, [injected]);
 
   const status = load.state === "ready" ? load.status : undefined;
   const showMock = isMockMode() || (status !== undefined && status.provenance !== "real");
@@ -91,7 +94,8 @@ export function App({ loadStatus = loadAppStatus }: { loadStatus?: () => Promise
           <h1 ref={headingRef} tabIndex={-1}>
             {section}
           </h1>
-          <p>Not built yet.</p>
+          {section !== "Contracts" && <p>Not built yet.</p>}
+          {section === "Contracts" && (transport === undefined ? <p>Loading…</p> : <Contracts transport={transport} />)}
         </main>
       </div>
     </div>

@@ -22,6 +22,7 @@ Every dependency is listed here before it is added. Licences are verified before
 | @types/react (npm, dev) | 19.3.4 | MIT | npm | `P1-D2-03` (PR pending). Types for React 19 |
 | @types/react-dom (npm, dev) | 19.3.0 | MIT | npm | `P1-D2-03` (PR pending). Types for React DOM 19 |
 | axe-core (npm, dev) | 4.14.1 | MPL-2.0 | npm | `P1-D2-03` (PR pending). Dev-only accessibility checks, used unmodified. MPL-2.0 is file-level copyleft and is never shipped in the app bundle |
+| react-aria-components (npm) | 1.23.0 | Apache-2.0 | npm | `P2-D2-03` (PR pending). Dialog, trigger and modal for the revoke confirmation. Licence checked in `P0-D2-03` |
 
 ## Verified candidates (`P0-D1-03`, not yet added)
 
@@ -42,7 +43,6 @@ Checked on 2026-12-20 with a throwaway spike outside the repository: rustc and c
 | recharts (npm) | 3.11.3 | MIT | - | `P0-D2-03`. Stretch only: Live Lens is a summary table (R8) |
 | tailwindcss (npm, dev) | 4.3.5 | MIT | - | `P0-D2-03` |
 | @tailwindcss/vite (npm, dev) | 4.3.5 | MIT | - | `P0-D2-03`. Tailwind 4 Vite plugin |
-| react-aria-components (npm) | 1.23.0 | Apache-2.0 | - | `P0-D2-03`. **Chosen accessible-primitives library** over Radix UI (MIT): it handles keyboard, focus and ARIA behaviour for every component we need, including dialogs, lists, tabs and live announcements, and its licence matches ours |
 
 Transitive licence review (from `cargo metadata`, checked by script and by hand): no GPL or AGPL packages. Outside the plain permissive set: `ar_archive_writer` 0.5.5 and `target-lexicon` 0.13.5 (Apache-2.0 WITH LLVM-exception), MPL-2.0 in the Tauri tree (`cssparser`, `cssparser-macros`, `dtoa-short`, `option-ext`, `selectors`), and `r-efi` (LGPL-2.1-or-later only as one option in an OR expression that also offers MIT and Apache-2.0).
 
