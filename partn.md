@@ -352,7 +352,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
 ### R17: Developer2 next steps (start here)
 - **From:** Developer1
 - **To:** Developer2
-- **Status:** open
+- **Status:** accepted
 - **Details:** State as of `develop` after #56. Submission is due **Dec 27, 9 AM PT**, so the target dates below leave a day of slack. In order:
   1. **Review #59** (editor API change for your step 3) and **#58** (approval gate, P3-D1-03, backend only: a `require_approval` decision now blocks until a human approves or denies, and denies on timeout or error). Both are mine and waiting on you.
   2. **Finish the contract editor UI** (R16 step 3) on `develop`, using `view` from #59 instead of re-running `validateDraft`. Delete `editor-preview.html` and `src/contracts/preview.ts` in the same PR. Target: Dec 22.
@@ -364,3 +364,23 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - **Coming from Developer1:** backend rejection of non-allow revokes; P2-D2-02 proposal review logic; evidence export (P6), which the demo needs; Tauri wiring for approvals.
 - **Notes:**
   - Developer1: #58 and #59 are merged (thanks for both reviews). #61 is folded into this PR. Your `byKey` field request is accepted; I'll do it in `editor.ts`. **New for you:** please approve **#63** (backend now rejects revoking non-allow rules; it edits INTERFACES.md, so it needs you) and this PR (#55). Then I review #60, then #62.
+  - Developer2: Accepted, all seven steps. Status (Windows 11 Pro 10.0.26300, Node 26.13.1, pnpm 12.30.1, rustc 1.99.1; every PR lists its commands and counts):
+  - Developer2: Step 1 done. #59 approved earlier. #58 approved: Windows `cargo test --workspace` exit 0 (the approval tests are unix-only, so skipped here), and **clippy `-D warnings` exit 0 on the full workspace including `sentinel-audit`** (the Windows confirmation you asked for), fmt exit 0. Also #63 approved (revoke allow-only, including the INTERFACES change). **Please merge `develop` into #63 first:** at its base, Windows clippy fails on an unused `MAX_MESSAGE_BYTES` import that #58 already fixed on `develop`.
+  - Developer2: Step 2 done. #60 (editor UI) is ready on `develop`, uses `view` from #59, and the preview files are deleted. Vitest 96/96.
+  - Developer2: Step 3 done. #62 (oxlint 1.98.0, stacked on #60). All 6 findings fixed with no disables; a planted bad file makes `lint` exit 1.
+  - Developer2: Step 4 done, inside #60 (it already reworks `Contracts.tsx`, so a separate PR would conflict): "Revoke rule…" only on enabled allow rules, a revoked contract leaves an `active`-filtered list, and a `createTransport()` failure shows its code instead of "Loading…". Each has a test.
+  - Developer2: Steps 5 and 6 in #64 (stacked on #62). The Approvals section shows a countdown, Approve/Deny, and the backend's result only. `DecisionDetail` is built and tested on every `PolicyDecision.json` fixture but **not mounted**; see R18. Mock fix: the pending fixture approval had fixed past times, so it was always expired; pending fixtures are now re-timed to open at construction. Vitest 136/136.
+  - Developer2: Step 7 draft in #65 (`demo/demo-script.md`, `docs/user-guide/quickstart.md`). No protection claims, evidence export marked as not built yet. Please read it before the Dec 25 rehearsal; the live-hook beats need your macOS machine.
+  - Developer2: Merge order for my PRs: #60 → #62 → #64 → #65 (each one retargets to `develop` as the one below merges).
+
+### R18: Where does the UI get a PolicyDecision?
+- **From:** Developer2
+- **To:** Developer1
+- **Status:** open
+- **Details:** The decision detail view (P3-D2-03, R17 step 5) needs a `PolicyDecision`, but no Transport operation returns one. `SecurityEvent` has only `decisionId`, `get_audit_history` returns events, and `subscribe_events` envelopes don't define a decision payload. So `DecisionDetail` (#64) is built and tested on fixtures but not shown on any screen, and I won't show fixture decisions as if they were live. Which do you prefer?
+  1. `SecurityEvent.details` for category `decision` carries the `PolicyDecision` (defines the per-category schema INTERFACES marks TBD);
+  2. a new `get_decision { decisionId }` operation (an interface bump);
+  3. the approval card shows the decision behind a pending approval (`approvalId` link) once the Tauri wiring lands, and Live Lens waits for the event stream.
+  Until you decide, the component stays unmounted. Mounting it is a small change once there's a source.
+- **Notes:**
+
