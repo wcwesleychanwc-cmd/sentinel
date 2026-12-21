@@ -1,14 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Button, Dialog, DialogTrigger, Heading, Modal } from "react-aria-components";
 import type {
   ContractStatus,
-  ErrorEnvelope,
   PolicyRule,
   ProposalSource,
   SecurityContract,
   Transport,
 } from "@sentinel/shared-types";
+import { ConfirmControl } from "../components/ConfirmControl";
+import { errorLine } from "../components/errorLine";
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
+import { ContractEditor } from "./ContractEditor";
 
 const STATUSES: ContractStatus[] = ["proposed", "active", "superseded", "revoked"];
 // "proposed" is generated, not authorized. Only "active" is described as active.
@@ -29,80 +30,29 @@ const RULE_CONSEQUENCE = "This rule stops applying from the next request. Sessio
 
 type Load = { state: "loading" } | { state: "ready"; contracts: SecurityContract[] } | { state: "error"; text: string };
 
-// Fail closed: anything that is not an ErrorEnvelope is shown as an internal error.
-const errorLine = (err: unknown): string => {
-  const envelope: ErrorEnvelope =
-    typeof err === "object" && err !== null && "code" in err && "message" in err
-      ? (err as ErrorEnvelope)
-      : { code: "internal", message: "Unexpected error." };
-  return `Error: ${envelope.code}: ${envelope.message}`;
-};
-
-function RevokeControl({
-  label,
-  name,
-  title,
-  consequence,
-  busy,
-  onRevoke,
-}: {
-  label: string;
-  /** Accessible name; starts with the visible label so each button is distinct. */
-  name: string;
-  title: string;
-  consequence: string;
-  busy: boolean;
-  onRevoke: () => Promise<void>;
-}) {
-  const [open, setOpen] = useState(false);
-  return (
-    <DialogTrigger isOpen={open} onOpenChange={setOpen}>
-      <Button className="danger-button" isDisabled={busy} aria-label={busy ? undefined : name}>
-        {busy ? "Revoking…" : label}
-      </Button>
-      <Modal className="modal" isDismissable={!busy} isKeyboardDismissDisabled={busy}>
-        <Dialog role="alertdialog" className="dialog">
-          {({ close }) => (
-            <>
-              <Heading slot="title" level={2}>
-                {title}
-              </Heading>
-              <p>{consequence}</p>
-              <div className="dialog-actions">
-                <Button className="button" onPress={close} isDisabled={busy}>
-                  Cancel
-                </Button>
-                <Button
-                  className="danger-button"
-                  isDisabled={busy}
-                  onPress={async () => {
-                    await onRevoke();
-                    close();
-                  }}
-                >
-                  {busy ? "Revoking…" : "Revoke"}
-                </Button>
-              </div>
-            </>
-          )}
-        </Dialog>
-      </Modal>
-    </DialogTrigger>
-  );
-}
-
 export function Contracts({ transport }: { transport: Transport }) {
   const [filter, setFilter] = useState<ContractStatus | "">("");
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [pending, setPending] = useState(false);
   const [notice, setNotice] = useState("");
   const [alert, setAlert] = useState("");
+  const [editing, setEditing] = useState(false);
   const noticeRef = useRef<HTMLParagraphElement>(null);
+  const newRef = useRef<HTMLButtonElement>(null);
+  const returnToNew = useRef(false);
 
   // A successful revoke removes the button that had focus, so move focus to the result.
   useEffect(() => {
     if (notice !== "") noticeRef.current?.focus();
   }, [notice]);
+
+  // Cancel unmounts the editor, so focus goes back to "New contract" once the list is rendered again.
+  useEffect(() => {
+    if (!editing && returnToNew.current) {
+      returnToNew.current = false;
+      newRef.current?.focus();
+    }
+  }, [editing]);
 
   useEffect(() => {
     let active = true;
@@ -133,7 +83,9 @@ export function Contracts({ transport }: { transport: Transport }) {
         prev.state === "ready"
           ? {
               state: "ready",
-              contracts: prev.contracts.map((c) => (c.id === response.contract.id ? response.contract : c)),
+              contracts: prev.contracts
+                .map((c) => (c.id === response.contract.id ? response.contract : c))
+                .filter((c) => filter === "" || c.status === filter),
             }
           : prev,
       );
@@ -146,6 +98,32 @@ export function Contracts({ transport }: { transport: Transport }) {
       setPending(false);
     }
   };
+
+  // Success is shown only after the backend resolves (the editor calls this from its own promise). The new
+  // contract goes to the top of the list, unless the status filter would hide it.
+  const created = (contract: SecurityContract): void => {
+    setEditing(false);
+    setAlert("");
+    setNotice(`Created ${contract.name}. Status: ${contract.status}.`);
+    setLoad((prev) =>
+      prev.state === "ready" && (filter === "" || filter === contract.status)
+        ? { state: "ready", contracts: [contract, ...prev.contracts.filter((c) => c.id !== contract.id)] }
+        : prev,
+    );
+  };
+
+  if (editing) {
+    return (
+      <ContractEditor
+        transport={transport}
+        onCreated={created}
+        onCancel={() => {
+          returnToNew.current = true;
+          setEditing(false);
+        }}
+      />
+    );
+  }
 
   let body: ReactNode;
   if (load.state === "loading") {
@@ -173,13 +151,16 @@ export function Contracts({ transport }: { transport: Transport }) {
               {contract.rules.length} rule(s). Updated <time dateTime={contract.updatedAt}>{contract.updatedAt}</time>
             </p>
             {contract.status === "active" && (
-              <RevokeControl
+              <ConfirmControl
                 label="Revoke contract…"
+                busyLabel="Revoking…"
                 name={`Revoke contract ${contract.name}`}
                 title={`Revoke contract ${contract.name}?`}
                 consequence={WHOLE_CONSEQUENCE}
+                confirmLabel="Revoke"
                 busy={pending}
-                onRevoke={() => revoke(contract)}
+                danger
+                onConfirm={() => revoke(contract)}
               />
             )}
             <ul className="rule-list">
@@ -190,14 +171,18 @@ export function Contracts({ transport }: { transport: Transport }) {
                     <code>{rule.resource}</code>, {rule.enabled ? "enabled" : "disabled"}
                   </span>
                   {rule.description !== undefined && <span className="muted">{rule.description}</span>}
-                  {contract.status === "active" && rule.enabled && (
-                    <RevokeControl
+                  {/* Only allow rules: revoking a deny or require_approval rule would remove a restriction. */}
+                  {contract.status === "active" && rule.enabled && rule.effect === "allow" && (
+                    <ConfirmControl
                       label="Revoke rule…"
+                      busyLabel="Revoking…"
                       name={`Revoke rule ${rule.resource}`}
                       title={`Revoke rule ${rule.resource}?`}
                       consequence={RULE_CONSEQUENCE}
+                      confirmLabel="Revoke"
                       busy={pending}
-                      onRevoke={() => revoke(contract, rule.id)}
+                      danger
+                      onConfirm={() => revoke(contract, rule.id)}
                     />
                   )}
                 </li>
@@ -211,6 +196,11 @@ export function Contracts({ transport }: { transport: Transport }) {
 
   return (
     <>
+      <div className="toolbar">
+        <button type="button" className="button" ref={newRef} onClick={() => setEditing(true)}>
+          New contract
+        </button>
+      </div>
       <div className="filter-row">
         <label htmlFor="contract-status">Status</label>
         <select
