@@ -213,15 +213,21 @@ export function ContractEditor({
     };
   }, [transport]);
 
+  // Bumped on every edit; a check answer for an older draft is dropped, never shown as current.
+  const draftVersion = useRef(0);
+
   // Any edit makes earlier backend results stale, so they are cleared until the next check.
   const edit = (change: (d: ContractDraft) => ContractDraft): void => {
+    draftVersion.current += 1;
     setDraft(change);
     setCheck({ state: "idle" });
   };
 
   const runCheck = async (): Promise<void> => {
     setCheck({ state: "checking" });
+    const version = draftVersion.current;
     const result = await validateDraft(transport, draft);
+    if (version !== draftVersion.current) return;
     // A transport failure carries a code; show it as "code: message", like the other screens.
     if (result.code !== undefined) result.view.form = result.view.form.map((m) => `${result.code}: ${m}`);
     if (!result.valid && messagesIn(result.view).length === 0) result.view.form.push(NOT_ACCEPTED);

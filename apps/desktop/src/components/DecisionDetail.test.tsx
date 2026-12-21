@@ -4,6 +4,7 @@ import type { Effect, PolicyDecision, PolicyRule } from "@sentinel/shared-types"
 import { afterEach, describe, expect, it } from "vitest";
 import decisionFixtures from "../../../../tests/fixtures/PolicyDecision.json";
 import { expectNoAxeViolations } from "../test/axe";
+import styles from "../styles.css?raw";
 import { DecisionDetail } from "./DecisionDetail";
 
 afterEach(cleanup);
@@ -96,10 +97,13 @@ describe("DecisionDetail", () => {
   });
 
   it("never uses the emerald verified colour for any effect", () => {
+    // The colour lives in the stylesheet, so check the CSS rule behind each rendered effect class.
     for (const decision of decisions) {
       const { container, unmount } = render(<DecisionDetail decision={decision} />);
-      expect(container.innerHTML.toLowerCase()).not.toContain("emerald");
-      expect(container.innerHTML.toLowerCase()).not.toContain("34d399");
+      const tone = container.querySelector('dd[class^="decision-"]')?.className ?? "";
+      const rule = new RegExp(String.raw`\.${tone}\s*\{([^}]*)\}`).exec(styles)?.[1];
+      expect(rule, `CSS rule for .${tone}`).toBeDefined();
+      expect(rule).not.toMatch(/emerald|#34d399/i);
       unmount();
     }
   });

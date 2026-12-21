@@ -26,11 +26,14 @@ function ApprovalCard({
   approval,
   clock,
   sending,
+  locked,
   onResolve,
 }: {
   approval: ApprovalRequest;
   clock: number;
   sending: boolean;
+  /** True while any resolve is in flight, so no approval gets a second request. */
+  locked: boolean;
   onResolve: (approval: ApprovalRequest, resolution: Resolution) => void;
 }) {
   // Display only: the backend stays authoritative, and a refresh shows its status.
@@ -66,7 +69,7 @@ function ApprovalCard({
               type="button"
               className="button"
               aria-label={`Approve: ${approval.summary}`}
-              disabled={sending}
+              disabled={locked}
               onClick={() => onResolve(approval, "approve")}
             >
               Approve
@@ -75,7 +78,7 @@ function ApprovalCard({
               type="button"
               className="danger-button"
               aria-label={`Deny: ${approval.summary}`}
-              disabled={sending}
+              disabled={locked}
               onClick={() => onResolve(approval, "deny")}
             >
               Deny
@@ -162,6 +165,7 @@ export function Approvals({ transport, now = Date.now }: { transport: Transport;
         approval={approval}
         clock={clock}
         sending={sendingId === approval.id}
+        locked={sendingId !== undefined}
         onResolve={resolve}
       />
     );

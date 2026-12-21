@@ -169,6 +169,24 @@ describe("Approvals resolution", () => {
     await act(async () => finish({ ...PENDING, status: "approved", resolvedAt: iso(START + 5_000) }));
   });
 
+  it("disables every card's buttons while any resolve is in flight", async () => {
+    useDemoClock();
+    const SECOND: ApprovalRequest = { ...PENDING, id: "apr_01J9Z3K8V0XQ7T5R2M4NAPR103", summary: "Run git push" };
+    let finish!: (approval: ApprovalRequest) => void;
+    const resolveApproval = vi.fn(() => new Promise<ApprovalRequest>((resolve) => (finish = resolve)));
+    await renderApprovals(fakeTransport({ listApprovals: vi.fn(async () => [PENDING, SECOND]), resolveApproval }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Approve: Run git status" }));
+    const other = cardFor("Run git push");
+    expect((within(other).getByRole("button", { name: "Deny: Run git push" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(within(other).queryByText("Sending…")).toBeNull();
+    fireEvent.click(within(other).getByRole("button", { name: "Deny: Run git push" }));
+    expect(resolveApproval).toHaveBeenCalledTimes(1);
+
+    await act(async () => finish({ ...PENDING, status: "approved", resolvedAt: iso(START + 5_000) }));
+    expect((within(cardFor("Run git push")).getByRole("button", { name: "Deny: Run git push" }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it("on success moves the card to Resolved with the backend copy and focuses the notice", async () => {
     useDemoClock();
     const backendCopy: ApprovalRequest = { ...PENDING, status: "approved", resolvedAt: iso(START + 5_000) };
