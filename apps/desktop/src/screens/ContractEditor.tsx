@@ -222,6 +222,8 @@ export function ContractEditor({
   const runCheck = async (): Promise<void> => {
     setCheck({ state: "checking" });
     const result = await validateDraft(transport, draft);
+    // A transport failure carries a code; show it as "code: message", like the other screens.
+    if (result.code !== undefined) result.view.form = result.view.form.map((m) => `${result.code}: ${m}`);
     if (!result.valid && messagesIn(result.view).length === 0) result.view.form.push(NOT_ACCEPTED);
     setCheck({ state: "done", valid: result.valid, view: result.view });
   };
@@ -237,8 +239,8 @@ export function ContractEditor({
     }
     setPending(false);
     setCreateError(`Error: ${result.code}: ${result.message}`);
-    // submitDraft's validation failure carries no field errors, so re-check to place them next to the fields.
-    if (result.code === "contract_invalid") await runCheck();
+    // submitDraft's own validation failure carries the field errors; place them next to the fields.
+    if (result.view !== undefined) setCheck({ state: "done", valid: false, view: result.view });
   };
 
   const addRuleToDraft = (): void => {

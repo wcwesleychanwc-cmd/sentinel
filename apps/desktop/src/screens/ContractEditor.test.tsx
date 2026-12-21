@@ -235,7 +235,7 @@ describe("Contract editor: check with backend", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Check with backend" }));
 
-    expect(await screen.findByText("Error: backend crashed")).toBeTruthy();
+    expect(await screen.findByText("Error: internal: backend crashed")).toBeTruthy();
     expect(screen.queryByText("The backend found no problems.")).toBeNull();
   });
 });
@@ -306,7 +306,7 @@ describe("Contract editor: create", () => {
     expect(await screen.findByText("Created Synthetic ops contract. Status: active.")).toBeTruthy();
   });
 
-  it("a contract_invalid failure keeps the draft, shows the alert and places field errors by re-checking", async () => {
+  it("a contract_invalid failure keeps the draft, shows the alert and places field errors from the submit result", async () => {
     const nameError = { path: "name", code: "invalid_argument" as const, message: "Name is required" };
     const transport = fakeTransport({
       validateContract: vi.fn(async () => ({ valid: false, errors: [nameError] })),
@@ -328,6 +328,8 @@ describe("Contract editor: create", () => {
       expect(screen.getByLabelText("Name").getAttribute("aria-invalid")).toBe("true"),
     );
     expect(screen.getByText("Error: Name is required")).toBeTruthy();
+    // The errors come from submitDraft's own validation, with no second check.
+    expect(transport.validateContract).toHaveBeenCalledTimes(1);
   });
 
   it("another failure code shows the alert and keeps the draft", async () => {
