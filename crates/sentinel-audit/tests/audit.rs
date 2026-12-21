@@ -308,3 +308,33 @@ fn file_backed_log_persists_across_reopen_in_wal_mode() {
     let expected: Vec<SecurityEvent> = (0..3).rev().map(|n| event(n, None)).collect();
     assert_eq!(page.items, expected);
 }
+
+/// Threat T23: the database and its WAL sidecars are owner-only, both when new and when an existing file is looser.
+#[cfg(unix)]
+#[test]
+fn database_files_are_owner_only() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let db = TempDb::new("mode");
+    let mode = |suffix: &str| {
+        let path = format!("{}{suffix}", db.0.display());
+        std::fs::metadata(path)
+            .expect("metadata")
+            .permissions()
+            .mode()
+            & 0o777
+    };
+    {
+        let log = AuditLog::open(&db.0).expect("open");
+        log.append(&event(1, None)).expect("append");
+        for suffix in ["", "-wal", "-shm"] {
+            assert_eq!(mode(suffix), 0o600, "new file {suffix:?}");
+        }
+    }
+    std::fs::set_permissions(&db.0, std::fs::Permissions::from_mode(0o644)).expect("loosen");
+    let log = AuditLog::open(&db.0).expect("reopen");
+    log.append(&event(2, None)).expect("append");
+    for suffix in ["", "-wal", "-shm"] {
+        assert_eq!(mode(suffix), 0o600, "existing file {suffix:?}");
+    }
+}
