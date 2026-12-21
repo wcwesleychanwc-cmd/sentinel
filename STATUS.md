@@ -1,8 +1,8 @@
 # Status
 
-Last updated: 2026-12-20. Update this file in every PR that changes project state.
+Last updated: 2026-12-21. Update this file in every PR that changes project state.
 
-**Current phase:** P0, Foundation and repository. **Nothing is enforced yet.** No capability below is verified.
+**Current phase:** P0 and P1 are complete (P0-D1-02, P0-D1-06, P1-D1-03 and P1-D2-03 closed 2026-12-21); work continues in P2 to P6. **Nothing is enforced as product protection yet.** No capability below is verified, and every cell of the [TESTING.md](TESTING.md) platform matrix is Unverified.
 
 **Workload split (2026-12-20):** Developer 1 takes backend and heavy work; Developer 2 takes lightweight frontend work. See [TASKS.md](TASKS.md).
 CI: generated TS drift check; detect gates removed; actions pinned by SHA; develop requires 1 approving review and secrets-scan.
@@ -11,7 +11,7 @@ CI: generated TS drift check; detect gates removed; actions pinned by SHA; devel
 
 - Repository created on GitHub, with Apache-2.0 licence (`LICENSE`).
 - `main` and `develop` exist. `main` is protected against force-push and deletion (`P0-D1-01`, done).
-- Foundation documentation in progress on branch `docs/foundation` (`P0-D1-02`).
+- Foundation documentation set complete (`P0-D1-02`, done): every file present, 0 broken relative links across the tracked `.md` files.
 - Session state machine (`P4-D1-03`, in progress): `crates/sentinel-sessions` follows the INTERFACES.md ProtectedSession transitions, with tests. Environment and secret scrubbing not started. Nothing enforced; no session runs yet.
 - Approval gate backend logic (`P3-D1-03`, in progress): `crates/sentinel-sessions` `ApprovalQueue` with a finite expiry (120 s default, 600 s max), default deny and `approval_expired` for late resolutions, with tests. The hook wait, the approval UI and bypass tests are not started. Nothing enforced.
 - Approval wait wired (`P3-D1-03`, in progress on `feat/d1-approval-gate`): `Authorizer` blocks a `require_approval` call until the backend resolves it or the 120 s window ends (deny on expiry or error), the hook waits up to 130 s, and the dev server takes `approve <id>` or `deny <id>` on stdin. The socket cannot resolve approvals. Dev server only; nothing enforced.
@@ -28,7 +28,7 @@ CI: generated TS drift check; detect gates removed; actions pinned by SHA; devel
 - Deadline confirmed by Developer 2 from the Devpost rules (partn.md R6): submissions close December 27, 2026, 12:00 PM ET (9:00 AM PT). The video must be 3 minutes or less, and the repository needs a clear README.
 - INTERFACES.md v0.2.0 approved by both developers (PR #7, `P1-D1-01`). The shared types match it (`P1-D1-02`).
 - `get_app_status` backend logic (`P1-D1-04`): `crates/sentinel-core` reports schema version, platform, and every capability as `unsupported` and unverified. Not yet exposed through Tauri (needs the `apps/desktop` scaffold).
-- Threat model draft v1 (`P0-D1-06`): 17 threats; 14 mapped to SEC tests. Hook and OS isolation rows updated from documentation research (`docs/architecture/claude-code-hooks.md`, `docs/architecture/os-isolation.md`). Live hook tests and OS spikes have not run, so nothing is enforced yet.
+- Threat model v2 (`P0-D1-06`, done, 2026-12-21): 22 threats, each linked to existing tests or a task id, with a residual-risk list (no OS isolation, uncovered hook paths, Windows unverified, dev server is not a release component). Added approval fatigue, self-approval, approval DoS, stale approval reuse and rule-revoke widening (#63, open). Earlier v1 note: 17 threats; 14 mapped to SEC tests. Hook and OS isolation rows updated from documentation research (`docs/architecture/claude-code-hooks.md`, `docs/architecture/os-isolation.md`). Live hook tests and OS spikes have not run, so nothing is enforced yet.
 - First live Claude Code run (`P3-D1-01`, macOS, Claude Code 2.1.352) against the dev-only server (`crates/sentinel-ipc/examples/dev_server.rs`): allow, deny, require_approval (denied), shell chaining and backend-down cases all behaved as designed; the synthetic secret never reached the model. One manual run, simulated session, not protection. See [integrations/claude-code/live/RESULTS-2026-12-20.md](integrations/claude-code/live/RESULTS-2026-12-20.md).
 - Docs research for `P3-D1-01` (hook coverage) and `P4-D1-02` (OS isolation) is done. Both stay `in-progress` until live hook tests and per-platform spikes run.
 - Toolchain pinned (`P0-D1-04`): Rust 1.99.1, Node 26.13.1, pnpm 12.30.1. Check commands are in [CONTRIBUTING.md](CONTRIBUTING.md) and pass on a clean clone (macOS).
