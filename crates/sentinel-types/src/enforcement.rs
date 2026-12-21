@@ -15,12 +15,8 @@ pub enum CapabilityName {
     ApprovalGate,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(
-    rename_all = "camelCase",
-    deny_unknown_fields,
-    try_from = "CapabilityRaw"
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[ts(export)]
 pub struct Capability {
     pub name: CapabilityName,
@@ -35,12 +31,8 @@ pub struct Capability {
     pub notes: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(
-    rename_all = "camelCase",
-    deny_unknown_fields,
-    try_from = "EnforcementCapabilitiesRaw"
-)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[ts(export)]
 pub struct EnforcementCapabilities {
     pub platform: Platform,
@@ -48,8 +40,23 @@ pub struct EnforcementCapabilities {
     pub provenance: Provenance,
 }
 
-// Deserialization goes through these unvalidated mirrors so the rules below hold for every value
-// read from the wire (INTERFACES.md, EnforcementCapabilities).
+// `Deserialize` goes through these unvalidated mirrors so the rules below hold for every value
+// read from the wire (INTERFACES.md, EnforcementCapabilities). It is written by hand because
+// `#[serde(try_from)]` makes ts-rs emit a warning.
+
+macro_rules! validated_deserialize {
+    ($ty:ident, $raw:ident) => {
+        impl<'de> Deserialize<'de> for $ty {
+            fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+                $raw::deserialize(d)?
+                    .try_into()
+                    .map_err(serde::de::Error::custom)
+            }
+        }
+    };
+}
+validated_deserialize!(Capability, CapabilityRaw);
+validated_deserialize!(EnforcementCapabilities, EnforcementCapabilitiesRaw);
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
