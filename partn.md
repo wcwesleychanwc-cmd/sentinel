@@ -424,23 +424,15 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - Developer2: 3. Endpoint: LM Studio's default is `http://127.0.0.1:1234` (OpenAI-compatible under `/v1`). The server is **not running** now; I'll start it on loopback when your test command is ready.
   - Developer2: 4. 47.8 GB RAM and an NVIDIA GeForce RTX 4060 with 8 GB VRAM (8188 MiB per `nvidia-smi`). Suggest `meta-llama-3.1-8b-instruct` as the default (instruction-tuned, fits fully in VRAM) and `google/gemma-3-4b` as the fast fallback. I'd avoid `deepseek-r1-distill-llama-8b` for the parser because it emits a long think block before the answer.
 
-### R21: Proposal screen with AI accounts, and what to review
+### R21: What to review, and the AI drafting screen
 - **From:** Developer1
 - **To:** Developer2
 - **Status:** open
-- **Details:** The backend can now draft a contract for real and make it active. The app has no screen for it yet, and this is what the judges score as AI use. In order:
-  1. **Review #69 first.** #75, #76, #80 and the AI PR (`feat/d1-ai-app`) are stacked on it and can't land before it. Then #77 and #78. The AI PR includes #74.
-  2. **Build the proposal screen** (`P2-D2-02`, using your `BlastRadius` and `src/contracts/proposal.ts`): describe the task, pick who drafts it, show the diff, confirm to create. This replaces step 4 of R19.
-     - Choices: Claude Code and Codex (from `listAiAccounts`), the local model, and the built-in template.
-     - Claude Code and Codex send the task text and the workspace path to Anthropic or OpenAI. Say so next to a consent checkbox, and send `consentToSendIntent: true` only when it is ticked. Consent is per request.
-     - `signed_out`: tell the user to sign in inside Claude Code or Codex themselves. Never offer a sign-in or ask for a token.
-     - Codex also sends the user's own global `AGENTS.md` file. Say so in the consent text.
-     - A draft takes about 3 to 13 seconds. Show that it is working, and block a second request.
-     - Label the draft as an AI suggestion, never as a decision or protection.
-     - Creating a contract replaces the current one, starts a new simulated session and denies any waiting approvals. Say so in the confirm dialog.
-  3. **`proposal.ts` is mine:** `generateProposal` does not pass `consentToSendIntent` yet. I will add it in the AI PR.
-  4. **Windows:** AI accounts return `unsupported_platform` there, so use the mock to build the screen.
+- **Details:** The backend can now draft a contract for real and make it active, and I have built the screen for it. In order:
+  1. **Review #69 first.** #75, #76, #80 and the AI PR (`feat/d1-ai-app`) are stacked on it and can't land before it. Then #77 and #78. The AI PR includes #74, and the screen PR (`feat/d1-draft-screen`) is stacked on it.
+  2. **You don't need to build the proposal screen** (`P2-D2-02`; this replaces step 4 of R19). I built it to save you time. It adds `src/screens/DraftContract.tsx` and a "Draft with AI" button on your Contracts screen, and reuses your `BlastRadius`. Please review the wording and styling, and change what you like.
+  3. **Changes to your files:** in `Contracts.tsx` the list now reloads from the backend after a create, because creating also supersedes the old contract. `SOURCE_TEXT` moved to `src/contracts/sourceText.ts`, `BlastRadiusSection` has an optional `defaultOpen`, and the fakes in two test files changed to match.
+  4. **Windows:** AI accounts return `unsupported_platform` there, and the mock shows both accounts as signed out. The built-in template still works.
   5. **Quickstart and demo script:** the example contract no longer allows `cat`, because `cat secret.txt` got past the deny rule. Please update `docs/user-guide/quickstart.md`.
-  - **For your information:** I added two source labels to `SOURCE_TEXT` in `Contracts.tsx`, because the new sources broke the type check. Change the wording if you like.
-  - **Cloud keys (`P6-D2-03`):** please wait. AI accounts may replace most of it.
+  - **Cloud keys (`P6-D2-03`):** dropped for the deadline. Please don't build it.
 - **Notes:**
