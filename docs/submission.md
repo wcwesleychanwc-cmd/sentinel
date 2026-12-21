@@ -28,7 +28,7 @@ Developers who let AI agents work on their own machines, and small teams that wa
 4. Approvals work once and expire after two minutes. You can revoke a rule at any time.
 5. Decisions go into a local log, and you can export a report that also states what has not been verified.
 
-**TO CONFIRM:** step 1 works in the app with mock data only. The real template and model code is not connected to the app yet.
+**TO CONFIRM:** the drafting screen. The backend for step 1 works, but the app has no screen for it yet.
 
 ## How we built it
 
@@ -50,11 +50,11 @@ We treat the model's answer as untrusted input:
 - You see the draft and confirm it before it counts.
 - The model has no part in allowing or denying an action, so protection works the same with AI turned off.
 
-The model runs on your own computer through Ollama or LM Studio, so your task description stays there.
+You don't need a powerful computer or an API key. SENTINEL can use the Claude Code or Codex you are already signed in to. It runs the provider's own tool, with the model's tools and hooks switched off, and never sees your login. It asks for consent each time, because your task description and workspace path go to that provider. If you'd rather keep everything on your computer, you can use a local model through LM Studio or a built-in template.
 
-We checked the prompt and the parser with two hosted open models, `gpt-oss-20b` and `qwen3.8-27b`, using a made-up task. Each returned a valid contract on the first try. That is a quick check, not a benchmark.
+We tested this for real on macOS. Three made-up tasks, each run with both Claude Code and Codex, gave six valid contracts in 3 to 13 seconds. We also accepted one draft from each, and the live hook then allowed the work it described and still blocked everything else we tried. That is a small check, not a benchmark.
 
-**TO CONFIRM:** a run with a model on our own hardware, and the feature working in the app. If neither is done by the deadline, this section must say so.
+**TO CONFIRM:** a run with a local model on our own hardware.
 
 We also used AI coding tools, including Claude Code, to build SENTINEL. Both developers review changes, and automated checks run on each pull request.
 

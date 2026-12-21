@@ -38,7 +38,7 @@ flowchart LR
 | Approvals, revoking and audit log in the desktop app | Connected to the real backend, with a simulated session |
 | Evidence reports (JSON or Markdown) | Work, and list everything that is not verified |
 | Contract editor and Blast Radius view | Built, but still use labelled mock data |
-| Contract drafts from a local AI model | The model client is built and tested against fake servers. Not yet connected to the app |
+| Contract drafts from AI | The app's backend can draft with your own Claude Code or Codex sign-in (tested for real on macOS) or a local model (tested against a fake server). No screen for it yet |
 | Operating-system isolation | Not built |
 | Windows | The app opens, but the hook denies everything |
 
@@ -132,6 +132,7 @@ The [security suite](tests/security) sends about 500 bypass attempts through the
 |------|----------|
 | `crates/` | Rust backend: contracts, rule evaluation, approvals, audit log |
 | `integrations/claude-code/` | The hook Claude Code calls |
+| `integrations/ai-accounts/` | Drafting with your own Claude Code or Codex sign-in |
 | `integrations/ollama/` | Local AI model client |
 | `apps/desktop/` | Desktop app: React in `src/`, Tauri in `src-tauri/` |
 | `tests/security/` | Security suite |
