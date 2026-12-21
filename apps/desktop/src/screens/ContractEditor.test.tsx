@@ -238,6 +238,23 @@ describe("Contract editor: check with backend", () => {
     expect(await screen.findByText("Error: internal: backend crashed")).toBeTruthy();
     expect(screen.queryByText("The backend found no problems.")).toBeNull();
   });
+
+  it("drops a check answer when the draft was edited while it was running", async () => {
+    let answer: (value: ValidateContractResponse) => void = () => {};
+    const transport = fakeTransport({
+      validateContract: vi.fn(() => new Promise<ValidateContractResponse>((resolve) => (answer = resolve))),
+    });
+    await renderContracts(transport);
+    await openEditor();
+    fillBasics();
+
+    fireEvent.click(screen.getByRole("button", { name: "Check with backend" }));
+    type("Resource", "/ws/other/**");
+    answer({ valid: true, errors: [] });
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Check with backend" })).toHaveProperty("disabled", false));
+    expect(screen.queryByText("The backend found no problems.")).toBeNull();
+  });
 });
 
 describe("Contract editor: create", () => {

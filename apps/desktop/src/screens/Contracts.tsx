@@ -33,7 +33,8 @@ type Load = { state: "loading" } | { state: "ready"; contracts: SecurityContract
 export function Contracts({ transport }: { transport: Transport }) {
   const [filter, setFilter] = useState<ContractStatus | "">("");
   const [load, setLoad] = useState<Load>({ state: "loading" });
-  const [pending, setPending] = useState(false);
+  // The contract or rule id being revoked; every revoke control is disabled while one is in flight.
+  const [pendingKey, setPendingKey] = useState<string | undefined>(undefined);
   const [notice, setNotice] = useState("");
   const [alert, setAlert] = useState("");
   const [editing, setEditing] = useState(false);
@@ -71,7 +72,7 @@ export function Contracts({ transport }: { transport: Transport }) {
 
   // Success is shown only after the backend resolves, and the list takes the backend's copy of the contract.
   const revoke = async (contract: SecurityContract, ruleId?: string): Promise<void> => {
-    setPending(true);
+    setPendingKey(ruleId ?? contract.id);
     setNotice("");
     setAlert("");
     try {
@@ -94,7 +95,7 @@ export function Contracts({ transport }: { transport: Transport }) {
     } catch (err) {
       setAlert(errorLine(err));
     } finally {
-      setPending(false);
+      setPendingKey(undefined);
     }
   };
 
@@ -157,7 +158,8 @@ export function Contracts({ transport }: { transport: Transport }) {
                 title={`Revoke contract ${contract.name}?`}
                 consequence={WHOLE_CONSEQUENCE}
                 confirmLabel="Revoke"
-                busy={pending}
+                busy={pendingKey === contract.id}
+                disabled={pendingKey !== undefined}
                 danger
                 onConfirm={() => revoke(contract)}
               />
@@ -179,7 +181,8 @@ export function Contracts({ transport }: { transport: Transport }) {
                       title={`Revoke rule ${rule.resource}?`}
                       consequence={RULE_CONSEQUENCE}
                       confirmLabel="Revoke"
-                      busy={pending}
+                      busy={pendingKey === rule.id}
+                      disabled={pendingKey !== undefined}
                       danger
                       onConfirm={() => revoke(contract, rule.id)}
                     />
