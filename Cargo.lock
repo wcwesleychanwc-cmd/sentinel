@@ -199,6 +199,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "sentinel-security-tests"
+version = "0.1.0"
+dependencies = [
+ "sentinel-core",
+ "sentinel-ipc",
+ "sentinel-policy",
+ "sentinel-sandbox",
+ "sentinel-sessions",
+ "sentinel-types",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "sentinel-sessions"
 version = "0.1.0"
 dependencies = [
