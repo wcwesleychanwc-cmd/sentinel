@@ -36,6 +36,15 @@ describe("generateProposal", () => {
     }
   });
 
+  it("sends consent only when it was given", async () => {
+    const transport = new MockTransport();
+    const spy = vi.spyOn(transport, "generateProposedContract");
+    const req = { agentId: AGENT, intent: "read docs", engine: "claude_code" as const };
+    await generateProposal(transport, { ...req, consentToSendIntent: true });
+    await generateProposal(transport, { ...req, consentToSendIntent: false });
+    expect(spy.mock.calls).toEqual([[{ ...req, consentToSendIntent: true }], [req]]);
+  });
+
   it("passes an explicit engine through", async () => {
     const transport = new MockTransport();
     const spy = vi.spyOn(transport, "generateProposedContract");
