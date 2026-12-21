@@ -58,12 +58,13 @@ describe("App shell", () => {
     render(<App transport={mockTransport} />);
     await screen.findByText("Mock data", { selector: ".badge" });
 
-    const approvals = screen.getByRole("button", { name: "Approvals" });
-    fireEvent.click(approvals);
+    // Live Lens is still a placeholder; Approvals is built and needs listApprovals (covered below).
+    const liveLens = screen.getByRole("button", { name: "Live Lens" });
+    fireEvent.click(liveLens);
 
-    expect(approvals.getAttribute("aria-current")).toBe("page");
+    expect(liveLens.getAttribute("aria-current")).toBe("page");
     expect(screen.getByRole("button", { name: "Status" }).getAttribute("aria-current")).toBeNull();
-    const heading = screen.getByRole("heading", { level: 1, name: "Approvals" });
+    const heading = screen.getByRole("heading", { level: 1, name: "Live Lens" });
     expect(within(screen.getByRole("main")).getByText("Not built yet.")).toBeTruthy();
     expect(document.activeElement).toBe(heading);
   });
@@ -100,5 +101,15 @@ describe("App shell", () => {
     fireEvent.click(screen.getByRole("button", { name: "Contracts" }));
     expect(await screen.findByText("No contracts yet.")).toBeTruthy();
     expect(listContracts).toHaveBeenCalledWith({});
+  });
+
+  it("gives the injected transport to the Approvals section", async () => {
+    const listApprovals = vi.fn(async () => []);
+    render(<App transport={transportWith(async () => mockStatus, { listApprovals })} />);
+    await screen.findByText("Mock data", { selector: ".badge" });
+    fireEvent.click(screen.getByRole("button", { name: "Approvals" }));
+    expect(await screen.findByText("No approval requests.")).toBeTruthy();
+    expect(listApprovals).toHaveBeenCalledWith({});
+    expect(screen.queryByText("Not built yet.")).toBeNull();
   });
 });

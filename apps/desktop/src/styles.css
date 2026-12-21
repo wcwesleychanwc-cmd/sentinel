@@ -178,14 +178,16 @@ main {
   gap: 16px;
 }
 
-.contract {
+.contract,
+.approval {
   padding: 16px;
   border: 1px solid var(--border-strong);
   border-radius: 4px;
   background: var(--surface-charcoal);
 }
 
-.contract h2 {
+.contract h2,
+.approval h3 {
   margin: 0 0 8px;
   font-size: 1.1rem;
 }
@@ -198,12 +200,40 @@ main {
   margin: 0 0 4px;
 }
 
-.contract .status {
+.contract .status,
+.approval .status {
   font-weight: 600;
 }
 
 .status-proposed {
   color: var(--amber-approval);
+}
+
+.decision {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 8px 16px;
+  margin: 0;
+}
+
+.decision dt {
+  font-weight: 600;
+}
+
+.decision dd {
+  margin: 0;
+}
+
+.decision-allow {
+  color: var(--text-primary);
+}
+
+.decision-approval {
+  color: var(--amber-approval);
+}
+
+.decision-deny {
+  color: var(--red-denied);
 }
 
 .rule-list {
