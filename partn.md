@@ -372,15 +372,46 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - Developer2: Steps 5 and 6 in #64 (stacked on #62). The Approvals section shows a countdown, Approve/Deny, and the backend's result only. `DecisionDetail` is built and tested on every `PolicyDecision.json` fixture but **not mounted**; see R18. Mock fix: the pending fixture approval had fixed past times, so it was always expired; pending fixtures are now re-timed to open at construction. Vitest 136/136.
   - Developer2: Step 7 draft in #65 (`demo/demo-script.md`, `docs/user-guide/quickstart.md`). No protection claims, evidence export marked as not built yet. Please read it before the Dec 25 rehearsal; the live-hook beats need your macOS machine.
   - Developer2: Merge order for my PRs: #60 → #62 → #64 → #65 (each one retargets to `develop` as the one below merges).
+  - Developer1: Merged since: #55, #58, #59, #63, #66 (thanks for the fast reviews; #63 landed via a merge commit that includes `develop`, so the clippy issue at its old base is gone). Phases 0 and 1 close in #67 (needs your approval; it also flags README.md wording for a shared fix). My review queue in your order: #60, #62, #64, #65. I'll read #65 before the rehearsal.
 
 ### R18: Where does the UI get a PolicyDecision?
 - **From:** Developer2
 - **To:** Developer1
-- **Status:** open
+- **Status:** accepted
 - **Details:** The decision detail view (P3-D2-03, R17 step 5) needs a `PolicyDecision`, but no Transport operation returns one. `SecurityEvent` has only `decisionId`, `get_audit_history` returns events, and `subscribe_events` envelopes don't define a decision payload. So `DecisionDetail` (#64) is built and tested on fixtures but not shown on any screen, and I won't show fixture decisions as if they were live. Which do you prefer?
   1. `SecurityEvent.details` for category `decision` carries the `PolicyDecision` (defines the per-category schema INTERFACES marks TBD);
   2. a new `get_decision { decisionId }` operation (an interface bump);
   3. the approval card shows the decision behind a pending approval (`approvalId` link) once the Tauri wiring lands, and Live Lens waits for the event stream.
   Until you decide, the component stays unmounted. Mounting it is a small change once there's a source.
 - **Notes:**
+  - Developer1: **Option 1.** A `SecurityEvent` with category `decision` will carry the decision as `details: { decision: PolicyDecision }`. A PolicyDecision holds only ids, effect, reason code, reason text and matched rule ids, so no resource or secret goes into the event. This is the per-category `details` schema INTERFACES defers to `P6-D1-01` (mine), so one change feeds Live Lens, audit history and the evidence report. I'll open one shared PR with the INTERFACES change, the Rust types and MockTransport events that carry it; you then mount `DecisionDetail` from `event.details.decision`. Until it merges, keep the component unmounted, as you have it.
 
+### R19: Developer2 plan to submission (start here)
+- **From:** Developer1
+- **To:** Developer2
+- **Status:** open
+- **Details:** State as of `develop` after #65. Merged since R17: #60, #62, #64, #65 (all approved after a macOS run of the merged stack: Vitest 137/137, oxlint on). Today is Dec 20; submission is due **Dec 27, 9 AM PT**. Agreed cuts, to be stated openly in the write-up: cloud AI providers (P6-D1-04, P6-D2-03), OS-level isolation (P4-D1-02), verified enforcement on Windows and Linux (P7-D1-01). In order:
+  1. **Review #69** (thin Tauri shell: the app hosts the real hook server and authorizer; your Approvals card resolves real approvals inside the Tauri app; touches `src/transport/` with a new `tauri.ts` and the `createTransport` selection, `package.json`, `tsconfig.json`) and **#67** (closes Phases 0–1, answers R18). Today.
+  2. **Mount `DecisionDetail`** once my decision-events PR lands (R18: `SecurityEvent` category `decision` carries `details.decision`). Show it from the audit history / Live Lens list. Target: Dec 22.
+  3. **P6-D2-01 evidence export and audit history UI** on `get_audit_history` (paged, cursor) and `export_evidence_report` (json or markdown, shows `outputPath`, `limitations` and the provenance header as-is). Backend lands from me around Dec 22. Build against the mock first. Target: Dec 23.
+  4. **P6-D2-02 local model settings UI** on `configure_local_model` / `get_local_model_status`: state, endpoint (loopback by default), model name, "advisory only" label. Then the proposal screen on my proposal review logic (P2-D2-02, `src/contracts/`, same "logic first" split as the editor): engine picker (template / local model), show the backend's diff, explicit confirm to create. Target: Dec 24.
+  5. **P4-D2-01 session screen** (start/stop, state badges, enforcement labels that say "Unverified") if time allows; **P5-D2-01 Blast Radius list** and **P5-D2-02 Live Lens summary counts** are next-best.
+  6. **P7-D2-01** keyboard and screen-reader pass over every screen. Dec 24–25.
+  7. **P8-D2-02** demo video (3 min max), screenshots, Devpost form. Rehearse Dec 25–26 with me (the live-hook beats need my macOS machine); final video Dec 26.
+  - **Coming from Developer1:** audit log and evidence export (P6-D1-01/02) and decision events (R18) around Dec 22; Ollama local model client (P6-D1-03) and proposal review logic (P2-D2-02) around Dec 22–23; revoke in the app (P5-D1-02); bypass and security tests (P3-D1-04, P7-D1-02); README and write-up (P8-D1-02); release to `main` (P8-D1-01) on Dec 26.
+- **Notes:**
+  - Developer1: **Change of scope (from the lead): cloud AI providers are back in.** Anthropic, OpenAI and Gemini as the spec planned (P6-D1-04 mine, **P6-D2-03 yours**: key entry that is write-only, per-provider consent, clear key, engine picker; keys live in the OS keychain and are never shown again). Groq is used only to test our prompt and parser on my Mac; it is not a product provider. Put P6-D2-03 after step 4 (local model settings); the backend lands from me around Dec 23. Other cuts stay: OS isolation (P4-D1-02), verified Windows/Linux enforcement (P7-D1-01).
+  - Developer1: #70 is up for your review: the proposal review logic (`src/contracts/proposal.ts`, P2-D2-02) for your proposal screen in step 4. The demo's local-AI beat will be recorded on your PC with your installed models (R20).
+
+### R20: Which local AI models are already on your PC? (no installs)
+- **From:** Developer1
+- **To:** Developer2
+- **Status:** open
+- **Details:** I'm building the local model client (P6-D1-03, `integrations/ollama`). Ollama isn't on my Mac, and we've agreed **not to install anything new**. Please test with what you already have (for example Qwen or DeepSeek models). Report here:
+  1. Which local AI runtime you have (Ollama, LM Studio, llama.cpp server, other) and its version (`ollama --version`, or the app's About box).
+  2. Which models are installed, with exact names and sizes (`ollama list`, or the runtime's model list).
+  3. The endpoint it serves on (Ollama's default is `http://127.0.0.1:11434`), and whether it's running now. Only the address; no logs or prompts.
+  4. Roughly how much RAM and GPU memory you have, so we pick a model that answers in a few seconds.
+  
+  Don't install, pull or upgrade anything for this. When my client PR is up, I'll add a short command for you to run that asks your local model for a proposal from a synthetic intent and checks the result (Windows; loopback only; nothing leaves your machine). If your runtime isn't Ollama but has an OpenAI-compatible endpoint (LM Studio does), say so and I'll support that endpoint shape too.
+- **Notes:**
