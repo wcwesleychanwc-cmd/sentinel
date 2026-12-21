@@ -42,6 +42,7 @@ CI: generated TS drift check; detect gates removed; actions pinned by SHA; devel
 - `P4-D1-03` (environment part) in progress on `feat/d1-env-scrub`: `sentinel-sandbox` env scrubbing library done (SEC-06 tests pass), not yet applied to a launched session. The session state machine is not started.
 - `feat/d1-wire-sandbox` (stacked on the two fixes above): `Authorizer` now takes a `sentinel_sandbox::Workspace` and normalizes hook resources with the sandbox (symlink and `..` escapes denied). MCP names pass through to the evaluator; delete and secret kinds stay denied. Tests only; still nothing enforced.
 - `fix/d1-search-root-globs` (stacked on #37 and #49): Grep and Glob search roots now also hit a deny or approval glob rule whose literal prefix is above the root (`/ws/**/.env` vs Grep `/ws/src`), via `sentinel_policy::search_root_verdict` in the authorizer. `evaluate` stays tool-agnostic. Tests only; still nothing enforced.
+- Developer 1: P2-D2-01 foundation: framework-free contract editor logic in apps/desktop/src/contracts/editor.ts (draft state, request builders, backend error mapping, validate-then-create with explicit confirm). UI components are left to Developer 2.
 
 ## Blockers
 
