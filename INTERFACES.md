@@ -184,8 +184,18 @@ Rules: on expiry, status becomes `expired` and the action is denied. There is no
 | sessionId | string (`ses_`) | no | |
 | decisionId | string (`dec_`) | no | |
 | message | string | yes | Redacted |
-| details | object | no | Redacted. Per-category schema TBD |
+| details | object | no | Redacted. Per-category schema below; categories not listed there are TBD |
 | provenance | Provenance | yes | |
+
+`details` by category. It is always a JSON object, and never holds a resource, command line, prompt, token or secret:
+
+| Category | `details` |
+|----------|-----------|
+| `decision` | `{ decision: PolicyDecision }`. The final decision for one request: after any approval wait it is `allow` (approved) or `deny` (denied or expired), never `require_approval`. `decisionId` on the event equals `decision.id`. `decision.approvalId` is set when the request went through the approval gate. A PolicyDecision has no resource and no prompt, so this is all the UI needs for the decision detail view |
+| `approval` | `{ approvalId, status }`. One event when an approval opens (`pending`) and one when it ends (`approved`, `denied` or `expired`). The approval `summary` is not recorded |
+| `session`, `contract`, `enforcement`, `integration`, `local_model`, `system` | TBD. Events may omit `details`. A request refused before authentication (unsupported protocol version, bad session token) is an `integration` warning with no `details`; it is not a decision |
+
+Decision events have one source: the backend authorizer. Provenance on a decision event is the provenance of its session.
 
 ### PermissionGraph
 
@@ -240,13 +250,13 @@ The UI shows `enforced` as protection only when `verified` is true. Otherwise it
 | generatedAt | timestamp | yes | |
 | scope | object `{ sessionIds, from?, to? }` | yes | |
 | contractIds | string[] (`ctr_`) | yes | |
-| summary | object `{ decisionsTotal, allowed, denied, requireApproval, approvalsExpired, eventsTotal }` | yes | Counts |
+| summary | object `{ decisionsTotal, allowed, denied, requireApproval, approvalsExpired, eventsTotal }` | yes | Counts over the events in scope. `decisionsTotal` is the `decision` events, split into `allowed` and `denied` by final effect. `requireApproval` is the decisions that went through the approval gate (they are also counted in `allowed` or `denied`). `approvalsExpired` is the `approval` events with status `expired`. `eventsTotal` is every event in scope |
 | enforcementSnapshot | EnforcementCapabilities | yes | Capabilities at generation time |
-| limitations | string[] | yes | Must list every unverified capability in scope |
+| limitations | string[] | yes | Must list every unverified capability in scope, plus `simulated session` when any event in scope is simulated |
 | redacted | boolean | yes | Must be `true`. Export is refused otherwise |
 | format | enum: json, markdown | yes | |
 | outputPath | string | no | Local file written |
-| provenance | Provenance | yes | Any non-real data is marked in the report header |
+| provenance | Provenance | yes | The weakest provenance among the events in scope and the enforcement snapshot: any simulated gives `simulated`, else any mock gives `mock`. Any non-real data is marked in the report header |
 
 ### LocalModelStatus
 
@@ -328,7 +338,7 @@ No operation accepts a PolicyDecision, an EnforcementCapabilities change, or a `
 
 ## Open decisions (TBD)
 
-- Required `details` schema per SecurityEvent category. Deferred to `P6-D1-01`.
+- Required `details` schema for the SecurityEvent categories other than `decision` and `approval`.
 
 ## Change log
 
@@ -337,7 +347,7 @@ No operation accepts a PolicyDecision, an EnforcementCapabilities change, or a `
 | 0.1.0 | 2026-12-20 | Initial draft | #1 | merged |
 | 0.2.0 | 2026-12-20 | Approval window 2 min default, 10 min max. Revoking a whole contract stops its sessions. Audit page limit 50 default, 200 max. Fixed `PolicyRuleInput` wording (PolicyRule has no provenance field). Resource pattern syntax per `actionKind`. No wire shape changes | #7 | approved: both developers |
 | 0.3.0 | 2026-12-20 | Local AI is a required feature (still never required for protection). Optional cloud providers (Anthropic, OpenAI, Gemini) with write-only API keys in the OS keychain: CloudModelStatus, configure_cloud_model, get_cloud_model_status, clear_cloud_key. `generate_proposed_contract` gains optional `engine` and `cloudProvider`. SecurityContract gains optional `proposalSource`. Additive only. ProposalEngine merged into ProposalSource; engine/cloudProvider consistency rule added (mismatch is `invalid_argument`). Explicit `engine` never falls back; a not-ready local model gives `local_model_unavailable`, missing cloud consent gives `approval_required`. `consentToSendIntent: false` revokes consent immediately; the API key is write-only and never returned | pending | pending: both developers |
-| 0.4.0 | 2026-12-20 | File glob forms for deny and `require_approval` rules (`**` segments, `*` inside a segment). Allow rules unchanged. Documented the network rule behavior, PermissionGraph node ids, edge direction and change marking. Removed Cedar mentions (the evaluator is plain Rust). Added `list_contracts` (new `ListContractsRequest`; `Transport` gains `listContracts`). `revoke_permissions` `ruleIds` must name `allow` rules (`invalid_argument` otherwise) | - | proposed |
+| 0.4.0 | 2026-12-20 | File glob forms for deny and `require_approval` rules (`**` segments, `*` inside a segment). Allow rules unchanged. Documented the network rule behavior, PermissionGraph node ids, edge direction and change marking. Removed Cedar mentions (the evaluator is plain Rust). Added `list_contracts` (new `ListContractsRequest`; `Transport` gains `listContracts`). `revoke_permissions` `ruleIds` must name `allow` rules (`invalid_argument` otherwise) | - | proposed. Also: SecurityEvent `details` schema for `decision` (`{ decision: PolicyDecision }`) and `approval` (`{ approvalId, status }`), answering R18; `EvidenceReport` summary, limitations and provenance rules made precise. No wire shape change, no `schemaVersion` bump |
 
 ## 0.3.0 notes
 

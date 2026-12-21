@@ -9,6 +9,7 @@ export type SecurityEvent = { id: string, occurredAt: string, category: EventCat
  */
 message: string, 
 /**
- * Redacted. Per-category schema TBD.
+ * Redacted. Per-category schema in INTERFACES.md: `{ decision: PolicyDecision }` for `decision`,
+ * `{ approvalId, status }` for `approval`.
  */
 details?: Record<string, unknown>, provenance: Provenance, };

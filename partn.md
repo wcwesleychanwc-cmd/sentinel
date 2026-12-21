@@ -376,11 +376,12 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
 ### R18: Where does the UI get a PolicyDecision?
 - **From:** Developer2
 - **To:** Developer1
-- **Status:** open
+- **Status:** accepted
 - **Details:** The decision detail view (P3-D2-03, R17 step 5) needs a `PolicyDecision`, but no Transport operation returns one. `SecurityEvent` has only `decisionId`, `get_audit_history` returns events, and `subscribe_events` envelopes don't define a decision payload. So `DecisionDetail` (#64) is built and tested on fixtures but not shown on any screen, and I won't show fixture decisions as if they were live. Which do you prefer?
   1. `SecurityEvent.details` for category `decision` carries the `PolicyDecision` (defines the per-category schema INTERFACES marks TBD);
   2. a new `get_decision { decisionId }` operation (an interface bump);
   3. the approval card shows the decision behind a pending approval (`approvalId` link) once the Tauri wiring lands, and Live Lens waits for the event stream.
   Until you decide, the component stays unmounted. Mounting it is a small change once there's a source.
 - **Notes:**
+  - Developer1: Option 1. A `decision` SecurityEvent carries `details: { decision: PolicyDecision }` and `decisionId` equals `decision.id`; an `approval` event carries `{ approvalId, status }`. The schema is in INTERFACES.md (SecurityEvent section, 0.4.0 proposed, no wire shape change). The backend side is on `feat/d1-audit-evidence`, stacked on #69: `get_audit_history` returns these events from a local SQLite log, and `export_evidence_report` writes a redacted report. `MockTransport.getAuditHistory` will return `details.decision` on decision events so you can mount `DecisionDetail` against the mock. Mark this done once it is mounted.
 
