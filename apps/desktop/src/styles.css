@@ -264,6 +264,114 @@ main {
   margin-top: 16px;
 }
 
+.toolbar {
+  margin-bottom: 16px;
+}
+
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  max-width: 720px;
+}
+
+.editor h2 {
+  margin: 0;
+  font-size: 1.2rem;
+}
+
+.editor h3 {
+  margin: 8px 0 0;
+  font-size: 1.05rem;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.field-inline {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+}
+
+.field label {
+  font-weight: 600;
+}
+
+.field input[type="text"],
+.field select,
+.field textarea {
+  font: inherit;
+  padding: 4px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--surface-raised);
+  color: var(--text-primary);
+}
+
+.field textarea {
+  resize: vertical;
+}
+
+.field [aria-invalid="true"] {
+  border-color: var(--red-denied);
+}
+
+.field-errors,
+.form-errors {
+  color: var(--red-denied);
+}
+
+.field-error {
+  margin: 0;
+}
+
+.form-errors {
+  padding: 8px 12px;
+  border: 1px solid var(--red-denied);
+  border-radius: 4px;
+}
+
+.form-errors .field-error + .field-error {
+  margin-top: 4px;
+}
+
+.hint {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+}
+
+.rule {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--surface-charcoal);
+}
+
+.rule legend {
+  padding: 0 4px;
+  font-weight: 600;
+}
+
+.editor-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.check-status {
+  margin: 0;
+  min-height: 1.5em;
+}
+
 @media (max-width: 640px) {
   .body {
     grid-template-columns: 1fr;
