@@ -9,6 +9,7 @@ pub use state::{AUDIT_FILE, AppState, AuditStore, EVIDENCE_DIR, HISTORY_LIMIT, e
 
 use sentinel_types::{
     AppStatus, ApprovalRequest, ErrorEnvelope, EvidenceReport, GetAuditHistoryResponse,
+    RevokePermissionsResponse, SecurityContract,
 };
 use serde_json::Value;
 use tauri::{Manager, RunEvent};
@@ -50,6 +51,22 @@ fn export_evidence_report(
     state.export_evidence_report(request)
 }
 
+#[tauri::command]
+fn list_contracts(
+    state: tauri::State<'_, AppState>,
+    request: Value,
+) -> Result<Vec<SecurityContract>, ErrorEnvelope> {
+    state.list_contracts(request)
+}
+
+#[tauri::command]
+fn revoke_permissions(
+    state: tauri::State<'_, AppState>,
+    request: Value,
+) -> Result<RevokePermissionsResponse, ErrorEnvelope> {
+    state.revoke_permissions(request)
+}
+
 /// `SENTINEL_DATA_DIR` if set (tests, demos), else the OS app data directory. Never inside the repository.
 fn data_dir(app: &tauri::App) -> Option<std::path::PathBuf> {
     std::env::var_os("SENTINEL_DATA_DIR")
@@ -64,7 +81,9 @@ pub fn run() {
             list_approvals,
             resolve_approval,
             get_audit_history,
-            export_evidence_report
+            export_evidence_report,
+            list_contracts,
+            revoke_permissions
         ])
         .build(tauri::generate_context!())
         .expect("failed to build the SENTINEL desktop app");

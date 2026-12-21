@@ -9,6 +9,7 @@
 | Approvals from the Claude Code hook (`sentinel-hook`) | Real code path. `require_approval` blocks the hook until you resolve it here or the window (120 s) ends. Provenance is `simulated` because there is no session lifecycle yet |
 | `get_app_status`, `list_approvals`, `resolve_approval` | Backed by `sentinel-core` and `sentinel-ipc` |
 | `get_audit_history`, `export_evidence_report` | Backed by `sentinel-audit` (see Audit log below) |
+| `list_contracts`, `revoke_permissions` | Backed by the loaded contract in `sentinel-ipc` (see Revoke below) |
 | Every other operation | `transport_unavailable` ("Not available in this build yet.") |
 | Windows | The hook server does not start. Approval commands return `transport_unavailable` |
 
@@ -49,6 +50,12 @@ Every authenticated hook request's final decision (after any approval wait), and
 | Override | `SENTINEL_DATA_DIR=<dir>` replaces the app data directory (tests, demos) |
 
 If the log cannot be opened, the hook server does not start (decisions must be recorded) and stderr says why; `get_audit_history` and the approval commands then return `transport_unavailable`. If a decision cannot be recorded (for example the database vanished after startup), stderr gets a line with no event content and the request is answered deny with reason "audit log unavailable"; a deny stays a deny. A failed approval notice or refusal warning is only logged, since neither grants anything. Reports are simulated while the session is simulated, say so in their header, and list every unverified capability.
+
+## Revoke
+
+This host holds exactly one contract (the one loaded at start), so `list_contracts` returns it when it matches the `status` and `agentId` filters. `revoke_permissions` takes `{ contractId, ruleIds? }`: an unknown contract id is `not_found`, and the rule checks (allow rules only, no empty list, already revoked is `conflict`) come from `sentinel-contracts`. A successful revoke replaces the contract the hook server judges against before the command returns, so the next hook request sees it: a revoked allow rule denies with reason code `revoked`. A whole-contract revoke also moves the simulated session to `stopping` (every later request is denied) and denies any waiting approval at once. A request that already has its verdict is not changed. The revoke is in memory: the contract file is not edited, so a restart loads the original contract again.
+
+Each revoke appends a `contract` event (`{ contractId, revokedRuleIds, status }`), and a whole revoke also a `session` event. If recording fails the revoke still stands (it only narrows access) and stderr gets a line without content. Without the hook server or the audit log, both commands return `transport_unavailable`.
 
 ## Approval list
 

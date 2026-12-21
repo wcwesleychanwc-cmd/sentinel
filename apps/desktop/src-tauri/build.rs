@@ -11,6 +11,8 @@ fn main() {
         "resolve_approval",
         "get_audit_history",
         "export_evidence_report",
+        "list_contracts",
+        "revoke_permissions",
     ];
     tauri_build::try_build(Attributes::new().app_manifest(AppManifest::new().commands(commands)))
         .expect("tauri build failed");

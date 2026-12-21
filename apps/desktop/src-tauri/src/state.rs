@@ -4,13 +4,15 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use sentinel_audit::events::{contract_revoked_event, session_stopped_event};
 use sentinel_audit::{AuditError, AuditLog};
 use sentinel_ipc::{Authorizer, utc_now};
 use sentinel_sessions::ApprovalError;
 use sentinel_types::{
     AppStatus, ApprovalRequest, ApprovalStatus, ErrorCode, ErrorEnvelope, EvidenceReport,
     ExportEvidenceReportRequest, GetAuditHistoryRequest, GetAuditHistoryResponse,
-    ListApprovalsRequest, ReportScope, Resolution, ResolveApprovalRequest, SecurityEvent,
+    ListApprovalsRequest, ListContractsRequest, ReportScope, Resolution, ResolveApprovalRequest,
+    RevokePermissionsRequest, RevokePermissionsResponse, SecurityContract, SecurityEvent,
 };
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -115,6 +117,10 @@ pub fn envelope(code: ErrorCode, message: &str) -> ErrorEnvelope {
     }
 }
 
+fn internal() -> ErrorEnvelope {
+    envelope(ErrorCode::Internal, "Unexpected error.")
+}
+
 fn parse<T: DeserializeOwned>(request: Value) -> Result<T, ErrorEnvelope> {
     serde_json::from_value(request)
         .map_err(|_| envelope(ErrorCode::InvalidArgument, "Invalid request."))
@@ -183,6 +189,48 @@ impl AppState {
         authorizer
             .resolve_approval_request(&req.approval_id, req.resolution == Resolution::Approve)
             .map_err(map_error)
+    }
+
+    /// The contracts this host holds: exactly one, returned when it matches the filter.
+    pub fn list_contracts(&self, request: Value) -> Result<Vec<SecurityContract>, ErrorEnvelope> {
+        let authorizer = self.authorizer()?;
+        let filter: ListContractsRequest = parse(request)?;
+        let contract = authorizer.contract().ok_or_else(internal)?;
+        Ok(std::iter::once(contract)
+            .filter(|c| filter.status.is_none_or(|s| s == c.status))
+            .filter(|c| filter.agent_id.as_ref().is_none_or(|a| *a == c.agent_id))
+            .collect())
+    }
+
+    /// Revokes allow rules or the whole contract. It applies from the next ActionRequest. A whole revoke also
+    /// stops the simulated session and denies its waiting approvals. The result is recorded as a `contract` event
+    /// (and a `session` event for a whole revoke). Revoking only narrows access, so if recording fails the
+    /// revoke still stands and a line without content goes to stderr.
+    pub fn revoke_permissions(
+        &self,
+        request: Value,
+    ) -> Result<RevokePermissionsResponse, ErrorEnvelope> {
+        let authorizer = self.authorizer()?;
+        let audit = self.audit()?;
+        let req: RevokePermissionsRequest = parse(request)?;
+        let current = authorizer.contract().ok_or_else(internal)?;
+        if req.contract_id != current.id {
+            return Err(envelope(ErrorCode::NotFound, "Contract not found."));
+        }
+        let response = authorizer.revoke(req.rule_ids.as_deref())?;
+        let session = authorizer.session().ok_or_else(internal)?;
+        let now = utc_now();
+        let _ = audit.record(&contract_revoked_event(
+            &session.id,
+            &response.contract,
+            &response.revoked_rule_ids,
+            &now,
+            session.provenance,
+        ));
+        if req.rule_ids.is_none() {
+            let _ = audit.record(&session_stopped_event(&session, &now));
+        }
+        Ok(response)
     }
 
     /// One page of recorded events, newest first. Limit, cursor and time bounds are checked by the log.

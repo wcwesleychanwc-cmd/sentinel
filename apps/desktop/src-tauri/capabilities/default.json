@@ -1,13 +1,15 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The main window may call the approval and audit commands and nothing else. No plugins.",
+  "description": "The main window may call the approval, audit and contract commands and nothing else. No plugins.",
   "windows": ["main"],
   "permissions": [
     "allow-get-app-status",
     "allow-list-approvals",
     "allow-resolve-approval",
     "allow-get-audit-history",
-    "allow-export-evidence-report"
+    "allow-export-evidence-report",
+    "allow-list-contracts",
+    "allow-revoke-permissions"
   ]
 }
