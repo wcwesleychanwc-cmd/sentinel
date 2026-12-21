@@ -11,7 +11,7 @@ import type {
 export type RuleDraft = PolicyRuleInput & { key: string };
 export type ContractDraft = { agentId: string; name: string; intent: string; rules: RuleDraft[] };
 export type FieldErrors = { form: string[]; byKey: Record<string, string[]>; byField: Record<string, string[]> };
-export type SubmitResult = { ok: true; contract: SecurityContract } | { ok: false; code: string; message: string };
+export type SubmitResult = { ok: true; contract: SecurityContract } | { ok: false; code: string; message: string; view?: FieldErrors };
 
 // Keys are module-local and never sent to the backend. The counter keeps them unique across drafts.
 let keyCounter = 0;
@@ -120,12 +120,13 @@ export function envelopeMessage(e: unknown): { code: string; message: string } {
 export async function validateDraft(
   t: Transport,
   d: ContractDraft,
-): Promise<{ valid: boolean; view: FieldErrors }> {
+): Promise<{ valid: boolean; view: FieldErrors; code?: string }> {
   try {
     const res = await t.validateContract(toValidateRequest(d));
     return { valid: res.valid === true && res.errors.length === 0, view: errorsByField(d, res.errors) };
   } catch (e) {
-    return { valid: false, view: { form: [envelopeMessage(e).message], byKey: {}, byField: {} } };
+    const { code, message } = envelopeMessage(e);
+    return { valid: false, code, view: { form: [message], byKey: {}, byField: {} } };
   }
 }
 
@@ -134,7 +135,12 @@ export async function submitDraft(t: Transport, d: ContractDraft, confirmed: tru
   try {
     const check = await t.validateContract(toValidateRequest(d));
     if (check.valid !== true || check.errors.length > 0) {
-      return { ok: false, code: "contract_invalid", message: "The contract failed validation." };
+      return {
+        ok: false,
+        code: "contract_invalid",
+        message: "The contract failed validation.",
+        view: errorsByField(d, check.errors),
+      };
     }
   } catch (e) {
     return { ok: false, ...envelopeMessage(e) };

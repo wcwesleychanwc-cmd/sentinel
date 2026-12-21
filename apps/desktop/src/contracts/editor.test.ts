@@ -167,6 +167,7 @@ describe("validateDraft", () => {
     vi.spyOn(transport, "validateContract").mockRejectedValue({ code: "transport_unavailable", message: "down" });
     const result = await validateDraft(transport, { ...emptyDraft(AGENT), name: "Synthetic" });
     expect(result.valid).toBe(false);
+    expect(result.code).toBe("transport_unavailable");
     expect(result.view.form).toEqual(["down"]);
   });
 });
@@ -176,11 +177,11 @@ describe("submitDraft", () => {
     const transport = new MockTransport();
     const createSpy = vi.spyOn(transport, "createContract");
     const d = { ...emptyDraft(AGENT), name: INVALID_CONTRACT_NAME };
-    await expect(submitDraft(transport, d, true)).resolves.toEqual({
-      ok: false,
-      code: "contract_invalid",
-      message: "The contract failed validation.",
-    });
+    const result = await submitDraft(transport, d, true);
+    expect(result).toMatchObject({ ok: false, code: "contract_invalid", message: "The contract failed validation." });
+    // The per-field errors survive, matching what validateDraft shows for the same draft.
+    if (!result.ok) expect(result.view).toEqual((await validateDraft(transport, d)).view);
+    if (!result.ok) expect(result.view?.byField.name?.length).toBeGreaterThan(0);
     expect(createSpy).not.toHaveBeenCalled();
   });
 
