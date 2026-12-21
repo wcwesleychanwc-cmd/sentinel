@@ -8,6 +8,7 @@
 |--|--|
 | Approvals from the Claude Code hook (`sentinel-hook`) | Real code path. `require_approval` blocks the hook until you resolve it here or the window (120 s) ends. Provenance is `simulated` because there is no session lifecycle yet |
 | `get_app_status`, `list_approvals`, `resolve_approval` | Backed by `sentinel-core` and `sentinel-ipc` |
+| `get_audit_history`, `export_evidence_report` | Backed by `sentinel-audit` (see Audit log below) |
 | Every other operation | `transport_unavailable` ("Not available in this build yet.") |
 | Windows | The hook server does not start. Approval commands return `transport_unavailable` |
 
@@ -36,6 +37,18 @@ Without both variables, or with an invalid or non-`active` contract, the hook se
 The socket and token file are created in `<temp dir>/sentinel-<uid>/` as `hook.sock` and `hook.token`. The directory is created with mode 0700 and refused if another user owns it or others can read it. Both files are mode 0600. The app refuses to start the server if either file already exists, and prints the two paths (never the token) to stderr. It removes the files it created on a clean exit. After a crash or `kill -9` they stay, so delete them before the next start.
 
 Point the hook at it with the paths printed on stderr: `SENTINEL_SOCKET=<socket path>` and `SENTINEL_SESSION_TOKEN="$(cat <token file>)"`. Then register `sentinel-hook` as in [integrations/claude-code/README.md](../../../integrations/claude-code/README.md).
+
+## Audit log and evidence reports
+
+Every authenticated hook request's final decision (after any approval wait), and every approval opening and ending, is appended to a local SQLite log as a SecurityEvent. The event schema is in [INTERFACES.md](../../../INTERFACES.md): a `decision` event carries `details.decision` (a PolicyDecision), an `approval` event carries `{ approvalId, status }`. Events hold ids and enum values only: never the resource, command, prompt or token. A request refused for a bad protocol version or token is an `integration` warning with no details, not a decision; anyone who can reach the socket can add these.
+
+| | Location |
+|--|--|
+| Audit log | `audit.sqlite` in the app data directory (macOS: `~/Library/Application Support/dev.sentinel.desktop/`), mode 0700 directory. Never in the repository |
+| Evidence reports | `evidence/<report id>.json` or `.md` in the same directory, mode 0600 |
+| Override | `SENTINEL_DATA_DIR=<dir>` replaces the app data directory (tests, demos) |
+
+If the log cannot be opened, the hook server does not start (decisions must be recorded) and stderr says why; `get_audit_history` and the approval commands then return `transport_unavailable`. If one append fails, stderr gets a line with no event content and the decision already made stands: a failed append never changes a deny into an allow. Reports are simulated while the session is simulated, say so in their header, and list every unverified capability.
 
 ## Approval list
 
