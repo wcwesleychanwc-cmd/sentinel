@@ -6,6 +6,7 @@ import type {
   SecurityContract,
   Transport,
 } from "@sentinel/shared-types";
+import { BlastRadiusSection, type BlastRadiusEntry } from "../components/BlastRadius";
 import { ConfirmControl } from "../components/ConfirmControl";
 import { errorLine } from "../components/errorLine";
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
@@ -35,13 +36,17 @@ type Load = { state: "loading" } | { state: "ready"; contracts: SecurityContract
 export function Contracts({ transport }: { transport: Transport }) {
   const [filter, setFilter] = useState<ContractStatus | "">("");
   const [load, setLoad] = useState<Load>({ state: "loading" });
-  const [pending, setPending] = useState(false);
+  // The contract or rule id being revoked; every revoke control is disabled while one is in flight.
+  const [pendingKey, setPendingKey] = useState<string | undefined>(undefined);
   const [notice, setNotice] = useState("");
   const [alert, setAlert] = useState("");
   const [editing, setEditing] = useState(false);
   const noticeRef = useRef<HTMLOutputElement>(null);
   const newRef = useRef<HTMLButtonElement>(null);
   const returnToNew = useRef(false);
+  // Diffs per contract id, kept while this screen is mounted. Cleared when contracts change (see revoke and created).
+  const [blastCache] = useState(() => new Map<string, BlastRadiusEntry>());
+  const [blastRevision, setBlastRevision] = useState(0);
 
   // A successful revoke removes the button that had focus, so move focus to the result.
   useEffect(() => {
@@ -73,7 +78,7 @@ export function Contracts({ transport }: { transport: Transport }) {
 
   // Success is shown only after the backend resolves, and the list takes the backend's copy of the contract.
   const revoke = async (contract: SecurityContract, ruleId?: string): Promise<void> => {
-    setPending(true);
+    setPendingKey(ruleId ?? contract.id);
     setNotice("");
     setAlert("");
     try {
@@ -90,13 +95,16 @@ export function Contracts({ transport }: { transport: Transport }) {
             }
           : prev,
       );
+      // A revoke changes the rules, and possibly which contract a proposal is compared with, so drop every cached diff.
+      blastCache.clear();
+      setBlastRevision((n) => n + 1);
       setNotice(
         `Revoked ${response.revokedRuleIds.length} rule(s) of ${response.contract.name}. Status: ${response.contract.status}.`,
       );
     } catch (err) {
       setAlert(errorLine(err));
     } finally {
-      setPending(false);
+      setPendingKey(undefined);
     }
   };
 
@@ -105,6 +113,7 @@ export function Contracts({ transport }: { transport: Transport }) {
   const created = (contract: SecurityContract): void => {
     setEditing(false);
     setAlert("");
+    blastCache.clear();
     setNotice(`Created ${contract.name}. Status: ${contract.status}.`);
     setLoad((prev) =>
       prev.state === "ready" && (filter === "" || filter === contract.status)
@@ -159,7 +168,8 @@ export function Contracts({ transport }: { transport: Transport }) {
                 title={`Revoke contract ${contract.name}?`}
                 consequence={WHOLE_CONSEQUENCE}
                 confirmLabel="Revoke"
-                busy={pending}
+                busy={pendingKey === contract.id}
+                disabled={pendingKey !== undefined}
                 danger
                 onConfirm={() => revoke(contract)}
               />
@@ -181,7 +191,8 @@ export function Contracts({ transport }: { transport: Transport }) {
                       title={`Revoke rule ${rule.resource}?`}
                       consequence={RULE_CONSEQUENCE}
                       confirmLabel="Revoke"
-                      busy={pending}
+                      busy={pendingKey === rule.id}
+                      disabled={pendingKey !== undefined}
                       danger
                       onConfirm={() => revoke(contract, rule.id)}
                     />
@@ -189,6 +200,12 @@ export function Contracts({ transport }: { transport: Transport }) {
                 </li>
               ))}
             </ul>
+            <BlastRadiusSection
+              transport={transport}
+              contract={contract}
+              cache={blastCache}
+              revision={blastRevision}
+            />
           </li>
         ))}
       </ul>

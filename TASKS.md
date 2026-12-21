@@ -41,7 +41,7 @@ Work one task ID per branch. Update this file in the same PR. Status values: `to
 | P2-D1-04 | `generate_proposed_contract` using deterministic templates first | D1 | P2-D1-02 | in-progress | Output has status `proposed` and is never active. Creating an active contract requires `userConfirmed` | `apps/desktop/src-tauri/tests/contracts.rs` (branch `feat/d1-ai-app`) |
 | P2-D2-01 | Contract editor against MockTransport | D1 | P1-D2-01 | in-progress | Editor creates and edits inputs matching INTERFACES.md. Shows validation errors from the error envelope | - |
 | P2-D2-02 | Proposal review flow with explicit confirm. The diff comes from the backend (`calculate_permission_diff`); the UI only displays it | D1 | P1-D2-01, P5-D1-01 | in-progress | Proposals cannot be applied without an explicit confirm action. Shows `proposalSource` (needs interface v0.3.0, PR #14). Verified with mock data | - |
-| P2-D2-03 | Contract list and revoke action | D2 | P1-D2-01 | in-progress | Revoke calls `revoke_permissions` and shows the returned state. Keyboard operable | - |
+| P2-D2-03 | Contract list and revoke action | D2 | P1-D2-01 | done | Revoke calls `revoke_permissions` and shows the returned state. Keyboard operable | - |
 
 ## P3: Claude Code integration and authorization hook
 
@@ -71,7 +71,7 @@ Work one task ID per branch. Update this file in the same PR. Status values: `to
 |----|-------------|-------|------------|--------|---------------------|----|
 | P5-D1-01 | `calculate_permission_diff` and PermissionGraph builder | D1 | P2-D1-02 | in-progress | Graph matches expected added, removed and unchanged sets in tests | - |
 | P5-D1-02 | `revoke_permissions` with audit event and session stop | D1 | P5-D1-01, P3-D1-02 | done | Revoked rules deny the next ActionRequest (SEC-08). Audit event written | `apps/desktop/src-tauri/tests/revoke.rs` (`sec08_revoked_rule_denies_the_next_request_with_reason_revoked`, `a_revoke_is_audited_with_ids_only_and_a_whole_revoke_also_logs_the_session_stop`); `crates/sentinel-ipc` authorizer tests |
-| P5-D2-01 | Blast Radius as a list of added, removed and unchanged permissions from the backend `PermissionGraph`. A React Flow graph is a stretch goal | D2 | P1-D2-01 | todo | The list shows exactly the backend's nodes and change flags. Keyboard-only navigation works | - |
+| P5-D2-01 | Blast Radius as a list of added, removed and unchanged permissions from the backend `PermissionGraph`. A React Flow graph is a stretch goal | D2 | P1-D2-01 | in-progress | The list shows exactly the backend's nodes and change flags. Keyboard-only navigation works | - |
 | P5-D2-02 | Live Lens summary table (counts of allowed, denied and approval decisions). Charts are a stretch goal | D2 | P3-D2-02 | todo | Counts match the event feed. Colour is not the only signal | - |
 
 ## P6: Audit, evidence and AI proposals
@@ -82,7 +82,7 @@ Work one task ID per branch. Update this file in the same PR. Status values: `to
 | P6-D1-02 | `export_evidence_report` with redaction and provenance labels | D1 | P6-D1-01 | in-progress | Export refused unless `redacted` is true. Limitations listed. No secret values in output | `crates/sentinel-audit/tests/report.rs` (counts, scope, limitations, provenance); `apps/desktop/src-tauri/tests/audit.rs` (planted secret absent from database files and both formats). Branch `feat/d1-audit-evidence` |
 | P6-D1-03 | Ollama client for contract proposals, advisory only, loopback endpoint by default. **Required** | D1 | P2-D1-04 | in-progress | A real local model produces a valid proposal that passes `validate_contract` and has `proposalSource: local_model`. Output never changes a decision. Protection works with the model off. Malformed output is rejected | #14 |
 | P6-D1-04 | Optional cloud providers (Anthropic, OpenAI, Gemini) for proposals, keys in the OS keychain | D1 | P6-D1-03 | in-progress | Off by default. Enabling needs consent. Key never returned, logged, exported or stored outside the keychain (tests grep events, logs and exports). Never used without `engine: cloud_model`. Licence of any keychain or HTTP crate recorded first | #14 |
-| P6-D2-01 | Evidence export and audit history UI | D2 | P1-D2-01 | todo | Export shows generated file path. Mock reports carry a visible label | - |
+| P6-D2-01 | Evidence export and audit history UI | D2 | P1-D2-01 | in-progress | Export shows generated file path. Mock reports carry a visible label | - |
 | P6-D2-02 | Local model settings UI using `configure_local_model` | D2 | P1-D2-01 | todo | Settings show `advisory` authority and current state. Required | - |
 | P6-D2-03 | Cloud provider settings UI: key entry, consent, clear key, and the proposal engine picker | D2 | P1-D2-01 | todo | The key field is write-only and never shown again. Consent text names the provider and says intent text is sent. Proposals show their `proposalSource` label | - |
 

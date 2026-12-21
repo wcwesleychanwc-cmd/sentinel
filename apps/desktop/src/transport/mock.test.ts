@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { EventEnvelope, Transport } from "@sentinel/shared-types";
+import type { EventEnvelope, PermissionGraph, PolicyRuleInput, Transport } from "@sentinel/shared-types";
 import { MOCK_TRANSPORT_MARKER } from "./marker.mjs";
 import { INVALID_CONTRACT_NAME, MockTransport } from "./mock";
 
@@ -375,5 +375,119 @@ describe("MockTransport", () => {
       await vi.runAllTimersAsync();
       expect(received).toHaveLength(1);
     });
+  });
+});
+
+describe("MockTransport calculatePermissionDiff", () => {
+  const rule = (
+    effect: PolicyRuleInput["effect"],
+    actionKind: PolicyRuleInput["actionKind"],
+    resource: string,
+    enabled = true,
+  ): PolicyRuleInput => ({ effect, actionKind, resource, enabled });
+  const contract = (transport: MockTransport, name: string, rules: PolicyRuleInput[]) =>
+    transport.createContract({ agentId: AGENT, name, rules, userConfirmed: true });
+  const edgeRows = (graph: PermissionGraph) => graph.edges.map((e) => [e.from, e.to, e.effect, e.change]);
+  const nodeRows = (graph: PermissionGraph) => graph.nodes.map((n) => [n.id, n.kind, n.label, n.change]);
+
+  it("lists every enabled rule as added when there is no base, in sorted order, ignoring disabled rules", async () => {
+    const transport = new MockTransport();
+    // Input is deliberately unsorted.
+    const target = await contract(transport, "target", [
+      rule("allow", "network_connect", "api.example.com:443", false),
+      rule("require_approval", "shell_exec", "git"),
+      rule("deny", "file_delete", "/ws/tmp/**"),
+      rule("allow", "file_read", "/ws/docs/**"),
+    ]);
+
+    const graph = await transport.calculatePermissionDiff({ targetContractId: target.id });
+
+    expect(graph).toMatchObject({ contractId: target.id, provenance: "mock" });
+    expect(graph.id).toMatch(/^grf_/);
+    expect(graph.baseContractId).toBeNull();
+    expect(edgeRows(graph)).toEqual([
+      ["action:file_delete", "resource:/ws/tmp/**", "deny", "added"],
+      ["action:file_read", "resource:/ws/docs/**", "allow", "added"],
+      ["action:shell_exec", "resource:git", "require_approval", "added"],
+    ]);
+    expect(nodeRows(graph)).toEqual([
+      ["action:file_delete", "action", "file_delete", "added"],
+      ["action:file_read", "action", "file_read", "added"],
+      ["action:shell_exec", "action", "shell_exec", "added"],
+      ["resource:/ws/docs/**", "resource", "/ws/docs/**", "added"],
+      ["resource:/ws/tmp/**", "resource", "/ws/tmp/**", "added"],
+      ["resource:git", "resource", "git", "added"],
+    ]);
+    expect((await transport.calculatePermissionDiff({ targetContractId: target.id })).edges).toEqual(graph.edges);
+  });
+
+  it("flags added, removed and kept rules, and a shared node is unchanged when its edges disagree", async () => {
+    const transport = new MockTransport();
+    const base = await contract(transport, "base", [
+      rule("allow", "file_read", "/ws/docs/**"),
+      rule("allow", "file_write", "/ws/src/**"),
+      rule("allow", "file_read", "/ws/shared/**"),
+      rule("allow", "network_connect", "api.example.com:443", false),
+    ]);
+    const target = await contract(transport, "target", [
+      rule("allow", "file_read", "/ws/docs/**"),
+      rule("allow", "file_delete", "/ws/tmp/**"),
+      rule("allow", "file_write", "/ws/shared/**"),
+    ]);
+
+    const graph = await transport.calculatePermissionDiff({ targetContractId: target.id, baseContractId: base.id });
+
+    expect(graph).toMatchObject({ contractId: target.id, baseContractId: base.id });
+    expect(edgeRows(graph)).toEqual([
+      ["action:file_delete", "resource:/ws/tmp/**", "allow", "added"],
+      ["action:file_read", "resource:/ws/docs/**", "allow", "unchanged"],
+      ["action:file_read", "resource:/ws/shared/**", "allow", "removed"],
+      ["action:file_write", "resource:/ws/shared/**", "allow", "added"],
+      ["action:file_write", "resource:/ws/src/**", "allow", "removed"],
+    ]);
+    expect(nodeRows(graph)).toEqual([
+      ["action:file_delete", "action", "file_delete", "added"],
+      ["action:file_read", "action", "file_read", "unchanged"],
+      ["action:file_write", "action", "file_write", "unchanged"],
+      ["resource:/ws/docs/**", "resource", "/ws/docs/**", "unchanged"],
+      ["resource:/ws/shared/**", "resource", "/ws/shared/**", "unchanged"],
+      ["resource:/ws/src/**", "resource", "/ws/src/**", "removed"],
+      ["resource:/ws/tmp/**", "resource", "/ws/tmp/**", "added"],
+    ]);
+  });
+
+  it("treats a changed effect as the old edge removed plus the new edge added", async () => {
+    const transport = new MockTransport();
+    const base = await contract(transport, "base", [rule("allow", "file_read", "/ws/docs/**")]);
+    const target = await contract(transport, "target", [rule("deny", "file_read", "/ws/docs/**")]);
+
+    const graph = await transport.calculatePermissionDiff({ targetContractId: target.id, baseContractId: base.id });
+
+    expect(edgeRows(graph)).toEqual([
+      ["action:file_read", "resource:/ws/docs/**", "allow", "removed"],
+      ["action:file_read", "resource:/ws/docs/**", "deny", "added"],
+    ]);
+    expect(nodeRows(graph)).toEqual([
+      ["action:file_read", "action", "file_read", "unchanged"],
+      ["resource:/ws/docs/**", "resource", "/ws/docs/**", "unchanged"],
+    ]);
+  });
+
+  it("counts a rule that is disabled in the target as removed", async () => {
+    const transport = new MockTransport();
+    const base = await contract(transport, "base", [rule("allow", "file_read", "/ws/docs/**")]);
+    const target = await contract(transport, "target", [rule("allow", "file_read", "/ws/docs/**", false)]);
+
+    const graph = await transport.calculatePermissionDiff({ targetContractId: target.id, baseContractId: base.id });
+
+    expect(edgeRows(graph)).toEqual([["action:file_read", "resource:/ws/docs/**", "allow", "removed"]]);
+  });
+
+  it("still checks both contract ids and rejects an unknown base", async () => {
+    const transport = new MockTransport();
+    const target = await contract(transport, "target", [rule("allow", "file_read", "/ws/docs/**")]);
+    await expect(
+      transport.calculatePermissionDiff({ targetContractId: target.id, baseContractId: "ctr_missing" }),
+    ).rejects.toMatchObject({ code: "not_found" });
   });
 });

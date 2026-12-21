@@ -4,6 +4,7 @@ import type {
   AppStatus,
   ApprovalRequest,
   CalculatePermissionDiffRequest,
+  Change,
   ClearCloudKeyRequest,
   CloudModelStatus,
   CloudProvider,
@@ -18,6 +19,8 @@ import type {
   GenerateProposedContractRequest,
   GetAuditHistoryRequest,
   GetAuditHistoryResponse,
+  GraphEdge,
+  GraphNode,
   ListApprovalsRequest,
   ListContractsRequest,
   LocalModelStatus,
@@ -46,7 +49,6 @@ import approvalFixtures from "../../../../tests/fixtures/ApprovalRequest.json";
 import contractFixtures from "../../../../tests/fixtures/SecurityContract.json";
 import eventFixtures from "../../../../tests/fixtures/SecurityEvent.json";
 import decisionFixtures from "../../../../tests/fixtures/PolicyDecision.json";
-import graphFixtures from "../../../../tests/fixtures/PermissionGraph.json";
 import reportFixtures from "../../../../tests/fixtures/EvidenceReport.json";
 import sessionFixtures from "../../../../tests/fixtures/ProtectedSession.json";
 
@@ -77,6 +79,10 @@ function newId(prefix: string): string {
   const random = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => CROCKFORD[b % 32]).join("");
   return prefix + time + random;
 }
+
+/** A rule's identity for a diff: (actionKind, resource, effect). JSON keeps the parts unambiguous. */
+const ruleKey = (rule: PolicyRule): string => JSON.stringify([rule.actionKind, rule.resource, rule.effect]);
+const compareText = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 const toRule = (input: PolicyRuleInput, contractId: string): PolicyRule => ({
   id: newId("rul_"),
@@ -111,7 +117,6 @@ export class MockTransport implements Transport {
   private sessions: ProtectedSession[] = clone(sessionFixtures as ProtectedSession[]);
   private approvals: ApprovalRequest[] = clone(approvalFixtures as ApprovalRequest[]);
   private events: SecurityEvent[] = clone(eventFixtures as SecurityEvent[]);
-  private readonly graph: PermissionGraph = (graphFixtures as PermissionGraph[])[0];
   private readonly report: EvidenceReport = (reportFixtures as EvidenceReport[])[0];
 
   constructor() {
@@ -231,9 +236,56 @@ export class MockTransport implements Transport {
   }
 
   async calculatePermissionDiff(req: CalculatePermissionDiffRequest): Promise<PermissionGraph> {
-    if (req.baseContractId !== undefined) this.need(this.contracts, req.baseContractId, "base contract");
-    this.need(this.contracts, req.targetContractId, "target contract");
-    return clone(this.graph);
+    const base =
+      req.baseContractId === undefined ? undefined : this.need(this.contracts, req.baseContractId, "base contract");
+    const target = this.need(this.contracts, req.targetContractId, "target contract");
+    // Mirrors the documented backend algorithm so the demo shows real change flags; the UI never computes this.
+    const enabledRules = (contract?: SecurityContract): Map<string, PolicyRule> =>
+      new Map((contract?.rules ?? []).filter((rule) => rule.enabled).map((rule) => [ruleKey(rule), rule]));
+    const baseRules = enabledRules(base);
+    const targetRules = enabledRules(target);
+    const rows = [...new Map([...baseRules, ...targetRules])]
+      .sort(
+        ([, a], [, b]) =>
+          compareText(a.actionKind, b.actionKind) ||
+          compareText(a.resource, b.resource) ||
+          compareText(a.effect, b.effect),
+      )
+      .map(([key, rule]) => {
+        const inBase = baseRules.has(key);
+        const inTarget = targetRules.has(key);
+        const change: Change = inBase && inTarget ? "unchanged" : inTarget ? "added" : "removed";
+        return { rule, change };
+      });
+    const edges: GraphEdge[] = rows.map(({ rule, change }) => ({
+      from: `action:${rule.actionKind}`,
+      to: `resource:${rule.resource}`,
+      effect: rule.effect,
+      change,
+    }));
+
+    // A node takes the shared change of its edges; if they disagree it exists on both sides, so it is unchanged.
+    const nodes = new Map<string, GraphNode>();
+    const addNode = (id: string, kind: GraphNode["kind"], label: string, change: Change): void => {
+      const node = nodes.get(id);
+      if (node === undefined) nodes.set(id, { id, kind, label, change });
+      else if (node.change !== change) node.change = "unchanged";
+    };
+    for (const { rule, change } of rows) {
+      addNode(`action:${rule.actionKind}`, "action", rule.actionKind, change);
+      addNode(`resource:${rule.resource}`, "resource", rule.resource, change);
+    }
+
+    return {
+      id: newId("grf_"),
+      contractId: target.id,
+      // The shared type is required and nullable: null marks a full graph (no base).
+      baseContractId: base?.id ?? null,
+      nodes: [...nodes.values()].sort((a, b) => compareText(a.id, b.id)),
+      edges,
+      generatedAt: nowIso(),
+      provenance: "mock",
+    };
   }
 
   async startSession(req: StartSessionRequest): Promise<ProtectedSession> {
@@ -314,6 +366,7 @@ export class MockTransport implements Transport {
 
   async getAuditHistory(req: GetAuditHistoryRequest): Promise<GetAuditHistoryResponse> {
     const limit = req.limit ?? 50;
+    if (limit > 200) fail("invalid_argument", "limit must be at most 200.");
     const from = req.from === undefined ? -Infinity : Date.parse(req.from);
     const to = req.to === undefined ? Infinity : Date.parse(req.to);
     const offset = req.cursor === undefined ? 0 : Number(req.cursor);
