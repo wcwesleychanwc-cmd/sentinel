@@ -153,3 +153,51 @@ pub fn session_stopped_event(
         provenance: session.provenance,
     }
 }
+
+/// category `contract`. A contract was created and becomes `active`, replacing `superseded_id`.
+/// `details` is `{ "contractId", "status", "supersededContractId" }`.
+pub fn contract_activated_event(
+    session_id: &str,
+    contract: &sentinel_types::SecurityContract,
+    superseded_id: &str,
+    occurred_at: &str,
+    provenance: Provenance,
+) -> SecurityEvent {
+    SecurityEvent {
+        id: new_id("evt_"),
+        occurred_at: occurred_at.to_owned(),
+        category: EventCategory::Contract,
+        severity: Severity::Info,
+        session_id: Some(session_id.to_owned()),
+        decision_id: None,
+        message: "Contract activated.".to_owned(),
+        details: object(json!({
+            "contractId": contract.id,
+            "status": plain(contract.status),
+            "supersededContractId": superseded_id,
+        })),
+        provenance,
+    }
+}
+
+/// category `session`. A new session was bound to a new contract. `details` is `{ "sessionId", "contractId", "state" }`.
+pub fn session_started_event(
+    session: &sentinel_types::ProtectedSession,
+    occurred_at: &str,
+) -> SecurityEvent {
+    SecurityEvent {
+        id: new_id("evt_"),
+        occurred_at: occurred_at.to_owned(),
+        category: EventCategory::Session,
+        severity: Severity::Info,
+        session_id: Some(session.id.clone()),
+        decision_id: None,
+        message: "Session started for a new contract.".to_owned(),
+        details: object(json!({
+            "sessionId": session.id,
+            "contractId": session.contract_id,
+            "state": plain(session.state),
+        })),
+        provenance: session.provenance,
+    }
+}
