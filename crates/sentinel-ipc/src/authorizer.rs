@@ -3,17 +3,19 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Condvar, Mutex};
 use std::time::{Duration, Instant};
 
+use sentinel_policy::EVALUATOR_VERSION;
 use sentinel_policy::{evaluate, search_root_verdict};
 use sentinel_sandbox::{Context, Workspace, normalize};
 use sentinel_sessions::{ApprovalError, ApprovalQueue};
 use sentinel_types::{
     ActionKind, ActionRequest, ActionSource, ApprovalRequest, ApprovalStatus, Effect,
-    ListApprovalsRequest, ProtectedSession, Resolution, SecurityContract,
+    ListApprovalsRequest, PolicyDecision, ProtectedSession, ReasonCode, Resolution,
+    SecurityContract,
 };
 
 use crate::{
-    DEFAULT_APPROVAL_WINDOW_SECS, HookRequest, HookResponse, MAX_MESSAGE_BYTES, PROTOCOL_VERSION,
-    utc_now,
+    ApprovalNotice, DEFAULT_APPROVAL_WINDOW_SECS, HookRequest, HookResponse, MAX_MESSAGE_BYTES,
+    PROTOCOL_VERSION, Rejection, utc_now,
 };
 
 /// Longest sleep between expiry checks while waiting. A decision wakes the waiter at once.
@@ -21,6 +23,12 @@ const POLL: Duration = Duration::from_millis(250);
 
 /// Called with (approval id, action kind, tool name) when an approval opens. Never gets the resource.
 type ApprovalObserver = Box<dyn Fn(&str, ActionKind, &str) + Send + Sync>;
+/// Called once per `authorize` that got past the version and token checks, with the final decision.
+type DecisionObserver = Box<dyn Fn(&PolicyDecision) + Send + Sync>;
+/// Called when an approval opens (pending) and again when it ends (approved, denied or expired).
+type NoticeObserver = Box<dyn Fn(&ApprovalNotice) + Send + Sync>;
+/// Called for a request refused before it was authenticated.
+type RejectionObserver = Box<dyn Fn(Rejection) + Send + Sync>;
 
 /// Holds one session and its contract and answers hook requests. Not wired into a running app yet.
 /// A `require_approval` verdict blocks the caller until `resolve_approval` decides or the window ends.
@@ -34,6 +42,18 @@ pub struct Authorizer {
     wake: Condvar,
     window_secs: u32,
     observer: Option<ApprovalObserver>,
+    decision_observer: Option<DecisionObserver>,
+    notice_observer: Option<NoticeObserver>,
+    rejection_observer: Option<RejectionObserver>,
+}
+
+/// Ids restart at zero in every process, so start past the previous run's: milliseconds since the
+/// epoch shifted left by 20 bits (about 1M requests per millisecond of gap before two runs could collide).
+fn id_base() -> u64 {
+    let ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64);
+    ms << 20
 }
 
 /// Compares without an early exit on the first differing byte.
@@ -57,11 +77,14 @@ impl Authorizer {
             contract,
             token,
             workspace,
-            counter: AtomicU64::new(0),
+            counter: AtomicU64::new(id_base()),
             approvals: Mutex::new(ApprovalQueue::default()),
             wake: Condvar::new(),
             window_secs: DEFAULT_APPROVAL_WINDOW_SECS,
             observer: None,
+            decision_observer: None,
+            notice_observer: None,
+            rejection_observer: None,
         }
     }
 
@@ -77,6 +100,36 @@ impl Authorizer {
         f: impl Fn(&str, ActionKind, &str) + Send + Sync + 'static,
     ) -> Self {
         self.observer = Some(Box::new(f));
+        self
+    }
+
+    /// Reports the final `PolicyDecision` of every authenticated request, exactly once, after any approval
+    /// wait (approved allows; denied or expired denies). It carries no resource, command or token.
+    pub fn with_decision_observer(
+        mut self,
+        f: impl Fn(&PolicyDecision) + Send + Sync + 'static,
+    ) -> Self {
+        self.decision_observer = Some(Box::new(f));
+        self
+    }
+
+    /// Reports an approval opening and ending. The notice has ids and a status only, never the summary
+    /// (which holds the raw resource).
+    pub fn with_approval_notice_observer(
+        mut self,
+        f: impl Fn(&ApprovalNotice) + Send + Sync + 'static,
+    ) -> Self {
+        self.notice_observer = Some(Box::new(f));
+        self
+    }
+
+    /// Reports a request refused for a bad protocol version or token. No decision exists for these:
+    /// nothing was evaluated, and an unauthenticated caller must not add decisions to the record.
+    pub fn with_rejection_observer(
+        mut self,
+        f: impl Fn(Rejection) + Send + Sync + 'static,
+    ) -> Self {
+        self.rejection_observer = Some(Box::new(f));
         self
     }
 
@@ -122,11 +175,32 @@ impl Authorizer {
         pending(&queue).into_iter().cloned().collect()
     }
 
+    fn notify(&self, approval_id: &str, session_id: &str, status: ApprovalStatus) {
+        if let Some(observer) = &self.notice_observer {
+            observer(&ApprovalNotice {
+                approval_id: approval_id.to_owned(),
+                session_id: session_id.to_owned(),
+                status,
+            });
+        }
+    }
+
     /// Opens an approval for `action` and blocks until it is decided or expires. Allows only when
-    /// `consume` allows; every error path denies.
-    fn await_approval(&self, n: u64, action: &ActionRequest, tool: &str) -> HookResponse {
+    /// `consume` allows; every error path denies. Returns the response, its reason code and the approval id.
+    fn await_approval(
+        &self,
+        n: u64,
+        action: &ActionRequest,
+        tool: &str,
+    ) -> (HookResponse, ReasonCode, Option<String>) {
         let id = format!("apr_{n:026}");
-        let unavailable = || HookResponse::deny("approval unavailable");
+        let unavailable = || {
+            (
+                HookResponse::deny("approval unavailable"),
+                ReasonCode::EvaluatorError,
+                None,
+            )
+        };
         let Ok(mut queue) = self.approvals.lock() else {
             return unavailable();
         };
@@ -141,6 +215,7 @@ impl Authorizer {
         if let Some(observer) = &self.observer {
             observer(&id, action.action_kind, tool);
         }
+        self.notify(&id, &action.session_id, ApprovalStatus::Pending);
         // Backstop if the wall clock is broken and expiry never fires.
         let deadline = Instant::now() + Duration::from_secs(u64::from(window) + 2);
         let Ok(mut queue) = self.approvals.lock() else {
@@ -167,21 +242,77 @@ impl Authorizer {
             })
             .iter()
             .any(|a| a.id == id && a.status == ApprovalStatus::Denied);
-        match queue.consume(&id, &action.id, &utc_now()) {
-            Effect::Allow => HookResponse::new(Effect::Allow, "Approved."),
-            _ if denied => HookResponse::deny("Approval was denied."),
-            _ => HookResponse::deny("Approval expired."),
+        let allowed = queue.consume(&id, &action.id, &utc_now()) == Effect::Allow;
+        drop(queue);
+        let (resp, code, status) = if allowed {
+            (
+                HookResponse::new(Effect::Allow, "Approved."),
+                ReasonCode::ApprovalRequired,
+                ApprovalStatus::Approved,
+            )
+        } else if denied {
+            (
+                HookResponse::deny("Approval was denied."),
+                ReasonCode::ApprovalDenied,
+                ApprovalStatus::Denied,
+            )
+        } else {
+            (
+                HookResponse::deny("Approval expired."),
+                ReasonCode::ApprovalExpired,
+                ApprovalStatus::Expired,
+            )
+        };
+        self.notify(&id, &action.session_id, status);
+        (resp, code, Some(id))
+    }
+
+    fn reject(&self, why: Rejection, reason: &str) -> HookResponse {
+        if let Some(observer) = &self.rejection_observer {
+            observer(why);
         }
+        HookResponse::deny(reason)
     }
 
     pub fn authorize(&self, req: &HookRequest) -> HookResponse {
         if req.version != PROTOCOL_VERSION {
-            return HookResponse::deny("unsupported protocol version");
+            return self.reject(
+                Rejection::UnsupportedVersion,
+                "unsupported protocol version",
+            );
         }
         // An empty configured token never authenticates anyone.
         if self.token.is_empty() || !ct_eq(self.token.as_bytes(), req.session_token.as_bytes()) {
-            return HookResponse::deny("invalid session token");
+            return self.reject(Rejection::InvalidToken, "invalid session token");
         }
+        let n = self.counter.fetch_add(1, Ordering::Relaxed);
+        let (resp, decision) = self.decide(n, req);
+        if let Some(observer) = &self.decision_observer {
+            observer(&decision);
+        }
+        resp
+    }
+
+    /// The answer and its `PolicyDecision` for an authenticated request. The decision holds no resource.
+    fn decide(&self, n: u64, req: &HookRequest) -> (HookResponse, PolicyDecision) {
+        let decision = |resp: &HookResponse,
+                        code: ReasonCode,
+                        matched: Vec<String>,
+                        contract_id: Option<String>,
+                        approval_id: Option<String>| PolicyDecision {
+            id: format!("dec_{n:026}"),
+            action_id: format!("act_{n:026}"),
+            effect: resp.effect,
+            reason_code: code,
+            reason: resp.reason.clone(),
+            matched_rule_ids: matched,
+            evaluator_version: EVALUATOR_VERSION.to_owned(),
+            contract_id,
+            approval_id,
+            decided_at: utc_now(),
+            provenance: self.session.provenance,
+        };
+        let cid = Some(self.contract.id.clone());
         let normalized = match req.action_kind {
             // The sandbox has no MCP normalizer; the evaluator validates the name itself.
             ActionKind::McpCall => Ok(req.raw_resource.clone()),
@@ -196,9 +327,10 @@ impl Authorizer {
             }
         };
         let Ok(normalized) = normalized else {
-            return HookResponse::deny("resource could not be normalized");
+            let resp = HookResponse::deny("resource could not be normalized");
+            let d = decision(&resp, ReasonCode::EvaluatorError, Vec::new(), cid, None);
+            return (resp, d);
         };
-        let n = self.counter.fetch_add(1, Ordering::Relaxed);
         let action = ActionRequest {
             id: format!("act_{n:026}"),
             session_id: self.session.id.clone(),
@@ -222,9 +354,19 @@ impl Authorizer {
             v = hit;
         }
         if v.effect == Effect::RequireApproval {
-            return self.await_approval(n, &action, &req.tool_name);
+            let (resp, code, approval_id) = self.await_approval(n, &action, &req.tool_name);
+            let d = decision(&resp, code, v.matched_rule_ids, v.contract_id, approval_id);
+            return (resp, d);
         }
-        HookResponse::new(v.effect, &v.reason)
+        let resp = HookResponse::new(v.effect, &v.reason);
+        let d = decision(
+            &resp,
+            v.reason_code,
+            v.matched_rule_ids,
+            v.contract_id,
+            None,
+        );
+        (resp, d)
     }
 }
 
@@ -625,5 +767,155 @@ mod tests {
         assert_eq!(r.effect, Effect::Deny);
         assert!(a.resolve_approval("apr_x", true).is_err());
         assert!(a.pending_approvals().is_empty());
+    }
+
+    type Seen = Arc<Mutex<Vec<PolicyDecision>>>;
+    type Notices = Arc<Mutex<Vec<(String, ApprovalStatus)>>>;
+
+    /// Wraps a gated authorizer with all three observers.
+    fn observed(
+        name: &str,
+        window: u32,
+    ) -> (
+        Arc<Authorizer>,
+        String,
+        Seen,
+        Notices,
+        Arc<Mutex<Vec<Rejection>>>,
+    ) {
+        let (ws, _) = dirs(name);
+        let (seen, notices, rejected): (Seen, Notices, Arc<Mutex<Vec<Rejection>>>) =
+            Default::default();
+        let (s2, n2, r2) = (seen.clone(), notices.clone(), Arc::clone(&rejected));
+        let a = authorizer_with(&ws, TOKEN, &[(Effect::RequireApproval, "/**/*.pem")])
+            .with_approval_window(window)
+            .with_decision_observer(move |d| s2.lock().unwrap().push(d.clone()))
+            .with_approval_notice_observer(move |n| {
+                n2.lock().unwrap().push((n.approval_id.clone(), n.status));
+            })
+            .with_rejection_observer(move |r| r2.lock().unwrap().push(r));
+        (
+            Arc::new(a),
+            format!("{}/k.pem", ws.display()),
+            seen,
+            notices,
+            rejected,
+        )
+    }
+
+    #[test]
+    fn decision_observer_fires_once_per_authenticated_request_without_the_resource() {
+        let (a, pem, seen, _, rejected) = observed("obs-once", 5);
+        let ws = std::path::Path::new(&pem)
+            .parent()
+            .unwrap()
+            .display()
+            .to_string();
+        let secret = format!("{ws}/SECRET-sk-live-123.txt");
+        assert_eq!(effect(&a, ActionKind::FileRead, &secret), Effect::Allow);
+        assert_eq!(
+            effect(&a, ActionKind::ShellExec, "rm -rf SECRET-sk-live-123"),
+            Effect::Deny
+        );
+        // Normalize failure still reports a deny decision.
+        assert_eq!(
+            effect(&a, ActionKind::SecretAccess, "SECRET-sk-live-123"),
+            Effect::Deny
+        );
+        let seen = seen.lock().unwrap();
+        assert_eq!(seen.len(), 3);
+        assert_eq!(
+            seen.iter().map(|d| d.effect).collect::<Vec<_>>(),
+            [Effect::Allow, Effect::Deny, Effect::Deny]
+        );
+        assert_eq!(seen[2].reason_code, ReasonCode::EvaluatorError);
+        for d in seen.iter() {
+            assert!(d.id.starts_with("dec_") && d.action_id.starts_with("act_"));
+            assert_eq!(d.provenance, Provenance::Simulated);
+            assert!(d.approval_id.is_none());
+            assert!(!serde_json::to_string(d).unwrap().contains("SECRET"));
+        }
+        assert_ne!(seen[0].id, seen[1].id);
+        assert!(rejected.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn rejections_are_reported_but_are_not_decisions() {
+        let (a, pem, seen, _, rejected) = observed("obs-rej", 5);
+        let bad_version = HookRequest {
+            version: 9,
+            ..req(ActionKind::FileRead, &pem)
+        };
+        let bad_token = HookRequest {
+            session_token: "nope".into(),
+            ..req(ActionKind::FileRead, &pem)
+        };
+        assert_eq!(a.authorize(&bad_version).effect, Effect::Deny);
+        assert_eq!(a.authorize(&bad_token).effect, Effect::Deny);
+        assert!(seen.lock().unwrap().is_empty());
+        assert_eq!(
+            *rejected.lock().unwrap(),
+            [Rejection::UnsupportedVersion, Rejection::InvalidToken]
+        );
+    }
+
+    #[test]
+    fn approval_outcomes_give_one_final_decision_and_open_end_notices() {
+        for (name, approve, effect, code, status) in [
+            (
+                "obs-yes",
+                Some(true),
+                Effect::Allow,
+                ReasonCode::ApprovalRequired,
+                ApprovalStatus::Approved,
+            ),
+            (
+                "obs-no",
+                Some(false),
+                Effect::Deny,
+                ReasonCode::ApprovalDenied,
+                ApprovalStatus::Denied,
+            ),
+            (
+                "obs-exp",
+                None,
+                Effect::Deny,
+                ReasonCode::ApprovalExpired,
+                ApprovalStatus::Expired,
+            ),
+        ] {
+            let (a, pem, seen, notices, _) = observed(name, if approve.is_some() { 5 } else { 1 });
+            let h = spawn_req(&a, &pem);
+            let p = wait_pending(&a, &[]);
+            if let Some(yes) = approve {
+                a.resolve_approval(&p.id, yes).unwrap();
+            }
+            assert_eq!(h.join().unwrap().effect, effect, "{name}");
+            let seen = seen.lock().unwrap();
+            assert_eq!(seen.len(), 1, "{name}");
+            assert_eq!(
+                (seen[0].effect, seen[0].reason_code),
+                (effect, code),
+                "{name}"
+            );
+            assert_eq!(seen[0].approval_id.as_deref(), Some(p.id.as_str()));
+            assert_eq!(seen[0].matched_rule_ids.len(), 1);
+            assert_eq!(
+                *notices.lock().unwrap(),
+                [
+                    (p.id.clone(), ApprovalStatus::Pending),
+                    (p.id.clone(), status)
+                ],
+                "{name}"
+            );
+        }
+    }
+
+    #[test]
+    fn ids_do_not_restart_at_zero() {
+        let (ws, _) = dirs("ids");
+        let (a, b) = (authorizer(&ws, TOKEN), authorizer(&ws, TOKEN));
+        assert!(a.counter.load(Ordering::Relaxed) > 1 << 40);
+        assert!(b.counter.load(Ordering::Relaxed) >= a.counter.load(Ordering::Relaxed));
     }
 }

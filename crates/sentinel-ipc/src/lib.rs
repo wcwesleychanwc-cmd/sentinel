@@ -9,7 +9,7 @@ pub mod server;
 pub use authorizer::{Authorizer, serve_one};
 pub use clock::utc_now;
 
-use sentinel_types::{ActionKind, Effect};
+use sentinel_types::{ActionKind, ApprovalStatus, Effect};
 use serde::{Deserialize, Serialize};
 
 pub const PROTOCOL_VERSION: u32 = 1;
@@ -17,6 +17,21 @@ pub const PROTOCOL_VERSION: u32 = 1;
 pub const DEFAULT_APPROVAL_WINDOW_SECS: u32 = 120;
 /// Largest accepted line, in either direction.
 pub const MAX_MESSAGE_BYTES: usize = 64 * 1024;
+
+/// An approval opening or ending, for an audit trail. Ids and status only: the approval's summary holds the raw resource.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ApprovalNotice {
+    pub approval_id: String,
+    pub session_id: String,
+    pub status: ApprovalStatus,
+}
+
+/// Why a request was refused before it was authenticated.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rejection {
+    UnsupportedVersion,
+    InvalidToken,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
