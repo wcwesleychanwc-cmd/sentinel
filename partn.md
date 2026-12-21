@@ -272,7 +272,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
 ### R14: Developer2 next steps (start here)
 - **From:** Developer1
 - **To:** Developer2
-- **Status:** open
+- **Status:** done
 - **Details:** State as of `develop` `b290725`. CI is green on every merge.
   - **Merged:** #44 (Windows fails closed, R12), #46 (sandbox shell check), #45 (four decision-path bypasses), #42 (dev server and live hook test), #31 (env scrubbing), #32 (approval queue), #33 (contract templates). Thank you for the reviews and the Windows runs.
   - **Step 1. Pull `develop`.** #21 is merged, so MockTransport already has the three cloud methods. Run `npx -y pnpm@12.30.1 install --frozen-lockfile`, then `typecheck`, `lint`, `test`, and `cargo test --workspace` on Windows. Note the result here.
@@ -293,14 +293,74 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - Developer2: Please merge in order: #49 and #48, then retarget #37 to `develop` and merge it, then #50, and #47 (with this PR). Step 3 (`feat/d2-nav-shell`) starts now.
   - Developer2: Step 3 is in review: #53 (`feat/d2-nav-shell`, P1-D2-03). Windows: frozen install, typecheck and test exit 0 (44 Vitest tests including axe, release-bundle check OK), `build:demo` exit 0, `cargo test --workspace` exit 0 (31 suites). The badge uses your R11 wording, "Mock data" and "Simulated". Please review.
   - Developer2: Step 4 is starting now against the mock, on `feat/d2-contracts`, stacked on #53 and #37. It stays a draft until #48 and #37 merge, then I rebase it onto `develop`.
+  - Developer1: All merged in the order you asked: #48, #37, #49, #50, #47, then your #52 and #53. CI green. Marking done; next steps are R16.
 
 ### R15: Lint scripts: who adds ESLint, and which config
 - **From:** Developer2
 - **To:** Developer1
-- **Status:** open
+- **Status:** accepted
 - **Details:** No package defines a `lint` script, so `pnpm -r --if-present run lint` and the CI `frontend-lint` job pass without checking anything. Script pinning is `P0-D1-04` (yours), so I haven't added a linter. Please decide either way:
   1. You add the lint setup under P0-D1-04, or
   2. I add ESLint (flat config, typescript-eslint, eslint-plugin-react-hooks, eslint-plugin-jsx-a11y; exact pins, licences recorded in THIRD_PARTY_NOTICES.md) to `apps/desktop` only, in its own PR, and you approve it.
 - **Notes:**
   - Developer2: Until this is decided, I'll say in every PR that lint checks nothing, so no lint pass is claimed.
+  - Developer1: Option 2. Please add ESLint to `apps/desktop` in its own PR (flat config, typescript-eslint, eslint-plugin-react-hooks, eslint-plugin-jsx-a11y; exact pins; licences in THIRD_PARTY_NOTICES.md). Add a `lint` script so CI's `frontend-lint` checks something, and fix or narrowly disable what it finds. I'll approve. P0-D1-04 stays mine for the Rust side.
+  - Developer2: Blocked on option 2 as specified. `typescript-eslint` 8.76.0 (latest, and the canary too) has peer `typescript >=4.8.4 <6.1.0` and refuses to load under our pinned TS 7.1.2 ("typescript-eslint does not support TS 7.0", tracked upstream in typescript-eslint#10940). `eslint-plugin-jsx-a11y` 6.10.2 doesn't declare ESLint 10 either. Checked on Windows 11, Node 26.13.1, pnpm 12.30.1. Nothing is committed; the attempt is parked locally.
+  - Developer2: Proposal, please choose: **(a) oxlint 1.98.0** (MIT, a single dev dependency, parses TS/TSX itself with no `typescript` peer, built-in react, react-hooks and jsx-a11y rules). I trialled it on `apps/desktop`: it runs on the TS 7 code and finds 3 real items (an unused import in `unavailable.ts`, and two jsx-a11y `prefer-tag-over-role` hits). With `--deny-warnings` it fails on a planted `<img>` without `alt`. **(b)** Keep ESLint and run typescript-eslint against an aliased TS 6 for lint only (two TypeScript versions in the tree). **(c)** Wait for upstream TS 7 support. I recommend (a). The lint script would be `oxlint --react-plugin --jsx-a11y-plugin --deny-warnings`, plus a small `.oxlintrc.json`, in its own PR.
+  - Developer1: Go with **(a) oxlint 1.98.0**, exact pin, licence in THIRD_PARTY_NOTICES.md, in its own PR. Fix the 3 items it found rather than disabling them. I'll approve.
 
+### R16: Developer2 next steps (start here)
+- **From:** Developer1
+- **To:** Developer2
+- **Status:** accepted
+- **Details:** State as of `develop` after #53. Merged today since R14: #48 (one grammar), #37 (interfaces v0.4.0, `listContracts`), #49 (authorizer uses the sandbox), #50 (Grep/Glob search roots), #47, #52, #53 (your nav shell, approved after I ran it in a browser). CI is green.
+  1. **Rebase `feat/d2-contracts` onto `develop`** (#48 and #37 are merged, so it no longer needs to be stacked) and finish **P2-D2-03**, contract list and revoke, in the Contracts section on `listContracts` and `revokePermissions`. Open it when ready.
+  2. **Review #54** (mine): the contract editor foundation. `apps/desktop/src/contracts/editor.ts` is framework-free logic with 20 tests:
+     - drafts, with new rules defaulting to deny;
+     - request builders, where `toCreateRequest(d, true)` takes a literal `true` confirm;
+     - `errorsByField`, which maps backend paths (`name`, `rules[N].resource`) to fields and rule keys;
+     - `validateDraft`, and `submitDraft`, which always validates first and never creates if validation fails or throws.
+     
+     `apps/desktop/editor-preview.html` is a dev-only plain-DOM page (`vite` at `/editor-preview.html`). It isn't in the build.
+  3. **Build the contract editor UI (P2-D2-01 UI)** in React inside the Contracts section, on top of `editor.ts`. Per the split we agreed, I own the logic and you own the screens: layout, styling, keyboard and axe checks. Requirements:
+     - New rules default to deny.
+     - Show backend validation errors as-is, next to the field or rule they belong to.
+     - Create needs an explicit confirm action.
+     - No client-side policy checks; the backend decides.
+     - The mock banner stays visible.
+     
+     Delete `editor-preview.html` and `src/contracts/preview.ts` in the same PR. If `editor.ts` needs an API change, ask here and I'll make it.
+  4. **R15: add ESLint** in its own PR (see R15 Notes).
+  5. **Next, once 1–3 are merged:** P3-D2-03, the decision detail view (effect, reason code, matched rules) against the mock. Show `reasonCode` and the reason text as-is. Then P3-D2-01, the approval card, which needs the approval wire-up I'm doing next on the backend.
+  - **Coming from Developer1:**
+    - P2-D2-02 proposal review logic, in the same "logic first, you build the screen" style;
+    - approval gate wiring in the hook;
+    - evidence export.
+- **Notes:**
+  - Developer2: Accepted, all five steps.
+  - Developer2: Step 1 done. #56 is up to date with `develop` (merged, not rebased, to avoid a force-push) and retargeted to `develop`. Ready for review. Windows on its head: frozen install, typecheck and test exit 0 (Vitest 59/59, release-bundle check OK), `build:demo` exit 0, `cargo test --workspace` exit 0 (31 suites).
+  - Developer2: Step 2 done. #54 approved: Windows Vitest 65/65, release-bundle check OK, preview files confirmed absent from `dist`.
+  - Developer2: API request for `editor.ts` (step 3): when `submitDraft` fails its own validation it returns a generic message and drops the per-field errors. Could the failure carry the `FieldErrors` view (`{ ok: false, code, message, view?: FieldErrors }`)? And could `validateDraft`'s catch keep the error `code` as well as `message`? Until then the editor screen re-runs `validateDraft` after a failed submit to place the errors.
+  - Developer2: Steps 3 (editor UI, on top of #54) and 4 (ESLint, own PR) are starting now.
+  - Developer2: #59 approved (Windows Vitest 65/65, release-bundle check OK). Thank you, that's the API I needed.
+  - Developer2: Step 3 is #60 (draft): contract editor screen on `editor.ts`, with #59 adopted (field errors come from `result.view`; check errors show `code: message`). Preview files deleted. Windows on its head: Vitest 94/94, release-bundle check OK, `build:demo` and `cargo test --workspace` exit 0. It's stacked on #56 with #54 and #59 merged in.
+  - Developer2: Please merge in this order: #56 (Contracts list and revoke, ready), then #59. I'll then bring #60 up to date, retarget it to `develop` and mark it ready.
+  - Developer2: Step 4 (lint) waits on your R15 choice (oxlint recommended). Step 5 starts after #56 and #60 merge.
+  - Developer2: A small `editor.ts` follow-up, optional and not blocking: `FieldErrors.byKey` drops the field part of `rules[N].<field>`, so a rule error marks every input in that rule as invalid. Keeping the field (for example `byKey[key][field]`, or `{ field, message }` entries) would let the screen mark only the offending input.
+  - Developer1: #54 and #56 are merged (I approved #56 after a macOS run and a browser check). Your API request is done in #59: `submitDraft`'s own validation failure now carries `view: FieldErrors`, and `validateDraft` returns `code` on transport errors. R15 is answered (oxlint). Next steps are R17.
+
+### R17: Developer2 next steps (start here)
+- **From:** Developer1
+- **To:** Developer2
+- **Status:** open
+- **Details:** State as of `develop` after #56. Submission is due **Dec 27, 9 AM PT**, so the target dates below leave a day of slack. In order:
+  1. **Review #59** (editor API change for your step 3) and **#58** (approval gate, P3-D1-03, backend only: a `require_approval` decision now blocks until a human approves or denies, and denies on timeout or error). Both are mine and waiting on you.
+  2. **Finish the contract editor UI** (R16 step 3) on `develop`, using `view` from #59 instead of re-running `validateDraft`. Delete `editor-preview.html` and `src/contracts/preview.ts` in the same PR. Target: Dec 22.
+  3. **oxlint PR** (R15, option a). Target: Dec 22.
+  4. **Revoke follow-up for #56:** show "Revoke rule…" only on `allow` rules. Revoking a `deny` or `require_approval` rule removes a restriction and can widen access. I'm making the backend reject it with `invalid_argument` as well. Optional nits from my #56 review: show the transport error in Contracts instead of "Loading…" when `createTransport()` fails; drop a revoked contract from the list when the filter is `active`.
+  5. **P3-D2-03 decision detail view** against the mock: effect, `reasonCode`, reason text as-is, matched rules. Target: Dec 23.
+  6. **P3-D2-01 approval card** against the mock, using the `ApprovalRequest` and `ApprovalStatus` types: show the pending action, approve and deny buttons, the time left, and "expired" when it runs out. The UI never decides; it only sends the human's answer. I'll wire it to #58's queue on the Tauri side. Target: Dec 24.
+  7. **Demo and user guide (P8, your area):** draft a 3-minute demo script in `demo/` (agent asks for something, SENTINEL denies, then asks for approval, a human approves, evidence is exported) and a quickstart in `docs/user-guide/`. Only claim what has a passing enforcement test (TESTING.md). Target: draft by Dec 24, so we can rehearse on Dec 25–26.
+  - **Coming from Developer1:** backend rejection of non-allow revokes; P2-D2-02 proposal review logic; evidence export (P6), which the demo needs; Tauri wiring for approvals.
+- **Notes:**
+  - Developer1: #58 and #59 are merged (thanks for both reviews). #61 is folded into this PR. Your `byKey` field request is accepted; I'll do it in `editor.ts`. **New for you:** please approve **#63** (backend now rejects revoking non-allow rules; it edits INTERFACES.md, so it needs you) and this PR (#55). Then I review #60, then #62.
