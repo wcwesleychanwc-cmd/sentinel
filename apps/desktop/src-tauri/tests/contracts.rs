@@ -581,3 +581,58 @@ fn audit_rows_hold_no_intent_resource_or_contract_name() {
     let stored = String::from_utf8_lossy(&stored);
     assert!(!stored.contains("PLANTED"));
 }
+
+#[test]
+fn an_ai_account_needs_consent_and_never_falls_back() {
+    let r = rig();
+    for engine in ["claude_code", "codex"] {
+        for consent in [json!({}), json!({ "consentToSendIntent": false })] {
+            let mut extra = consent;
+            extra["engine"] = json!(engine);
+            let e = r.propose(extra).unwrap_err();
+            assert_eq!(e.code, ErrorCode::ApprovalRequired, "{engine}");
+        }
+        let e = r
+            .propose(
+                json!({ "engine": engine, "cloudProvider": "openai", "consentToSendIntent": true }),
+            )
+            .unwrap_err();
+        assert_eq!(e.code, ErrorCode::InvalidArgument, "{engine}");
+    }
+    // Consent alone does not pick an account: the default stays local.
+    let p = r.propose(json!({ "consentToSendIntent": true })).unwrap();
+    assert_eq!(p.proposal_source, Some(ProposalSource::Template));
+}
+
+/// Manual: uses the Claude Code and Codex sign-ins on this machine and sends them a synthetic intent.
+#[test]
+#[ignore = "manual: needs signed-in claude and codex, and uses the account's quota"]
+fn live_ai_accounts_draft_a_contract_the_hook_then_uses() {
+    for (engine, source) in [
+        ("claude_code", ProposalSource::ClaudeCode),
+        ("codex", ProposalSource::Codex),
+    ] {
+        let r = rig();
+        assert_eq!(r.write("src/main.rs").effect, Effect::Deny);
+        let started = Instant::now();
+        let p = r
+            .propose(json!({
+                "engine": engine,
+                "consentToSendIntent": true,
+                "intent": "Fix a bug in this Rust project: read and edit files in the workspace and run cargo.",
+            }))
+            .unwrap();
+        println!("{engine}: {} rules, {:?}", p.rules.len(), started.elapsed());
+        assert_eq!(p.status, ContractStatus::Proposed);
+        assert_eq!(p.proposal_source, Some(source));
+        assert_eq!(
+            r.write("src/main.rs").effect,
+            Effect::Deny,
+            "a proposal changes nothing"
+        );
+        r.state.create_contract(accept(&p)).unwrap();
+        assert_eq!(r.write("src/main.rs").effect, Effect::Allow);
+        assert_eq!(r.write(".claude/settings.json").effect, Effect::Deny);
+        assert_eq!(r.run("curl https://example.com").effect, Effect::Deny);
+    }
+}

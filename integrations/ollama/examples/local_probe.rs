@@ -130,6 +130,7 @@ fn main() {
         intent: args.intent,
         engine: None,
         cloud_provider: None,
+        consent_to_send_intent: None,
     };
     let mut n = 0u64;
     let mut ids = |prefix: &str| {

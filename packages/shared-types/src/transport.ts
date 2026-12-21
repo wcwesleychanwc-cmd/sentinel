@@ -1,3 +1,4 @@
+import type { AiAccountStatus } from "./generated/AiAccountStatus";
 import type { AppStatus } from "./generated/AppStatus";
 import type { Agent } from "./generated/Agent";
 import type { ApprovalRequest } from "./generated/ApprovalRequest";
@@ -17,6 +18,7 @@ import type { GetAuditHistoryResponse } from "./generated/GetAuditHistoryRespons
 import type { GetCloudModelStatusRequest } from "./generated/GetCloudModelStatusRequest";
 import type { GetLocalModelStatusRequest } from "./generated/GetLocalModelStatusRequest";
 import type { ListAgentsRequest } from "./generated/ListAgentsRequest";
+import type { ListAiAccountsRequest } from "./generated/ListAiAccountsRequest";
 import type { ListApprovalsRequest } from "./generated/ListApprovalsRequest";
 import type { ListContractsRequest } from "./generated/ListContractsRequest";
 import type { LocalModelStatus } from "./generated/LocalModelStatus";
@@ -61,6 +63,8 @@ export interface Transport {
   configureCloudModel(req: ConfigureCloudModelRequest): Promise<CloudModelStatus>;
   getCloudModelStatus(req: GetCloudModelStatusRequest): Promise<CloudModelStatus[]>;
   clearCloudKey(req: ClearCloudKeyRequest): Promise<CloudModelStatus>;
+  /** Which of the user's own AI tools can draft contracts. Carries no account details. */
+  listAiAccounts(req: ListAiAccountsRequest): Promise<AiAccountStatus[]>;
   /** Resolves to an unsubscribe function. Closing the stream is unsubscribing. */
   subscribeEvents(
     req: SubscribeEventsRequest,

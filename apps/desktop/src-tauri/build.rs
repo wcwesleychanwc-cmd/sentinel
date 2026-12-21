@@ -20,6 +20,7 @@ fn main() {
         "generate_proposed_contract",
         "configure_local_model",
         "get_local_model_status",
+        "list_ai_accounts",
     ];
     tauri_build::try_build(Attributes::new().app_manifest(AppManifest::new().commands(commands)))
         .expect("tauri build failed");

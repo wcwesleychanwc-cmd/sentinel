@@ -10,11 +10,11 @@ use sentinel_ipc::server::simulated_session;
 use sentinel_ipc::utc_now;
 use sentinel_ollama::{Dialect, Server, is_loopback_endpoint};
 use sentinel_types::{
-    Agent, CalculatePermissionDiffRequest, ConfigureLocalModelRequest, ContractStatus,
-    CreateContractRequest, DefaultEffect, ErrorCode, ErrorEnvelope,
-    GenerateProposedContractRequest, LocalModelState, LocalModelStatus, PermissionGraph,
-    PolicyRule, ProposalSource, Provenance, SecurityContract, ValidateContractRequest,
-    ValidateContractResponse,
+    Agent, AiAccountProvider, AiAccountStatus, CalculatePermissionDiffRequest,
+    ConfigureLocalModelRequest, ContractStatus, CreateContractRequest, DefaultEffect, ErrorCode,
+    ErrorEnvelope, GenerateProposedContractRequest, LocalModelState, LocalModelStatus,
+    PermissionGraph, PolicyRule, ProposalSource, Provenance, SecurityContract,
+    ValidateContractRequest, ValidateContractResponse,
 };
 use serde_json::Value;
 
@@ -159,6 +159,17 @@ impl AppState {
                     "The local model is not ready.",
                 )),
             },
+            // Never the default and never a fallback. Without consent this returns before starting a tool.
+            ProposalSource::ClaudeCode => sentinel_ai_accounts::propose(
+                AiAccountProvider::ClaudeCode,
+                &req,
+                root,
+                &mut ids,
+                &now,
+            ),
+            ProposalSource::Codex => {
+                sentinel_ai_accounts::propose(AiAccountProvider::Codex, &req, root, &mut ids, &now)
+            }
             // No cloud provider can be configured in this build, so none has consent.
             ProposalSource::CloudModel => Err(envelope(
                 ErrorCode::ApprovalRequired,
@@ -292,6 +303,15 @@ impl AppState {
             model.clone()
         };
         Ok(updated.status())
+    }
+
+    /// Whether Claude Code and Codex are installed and signed in. Runs each tool's own status command.
+    pub fn list_ai_accounts(&self) -> Result<Vec<AiAccountStatus>, ErrorEnvelope> {
+        let root = self.authorizer()?.workspace_root();
+        let now = utc_now();
+        Ok([AiAccountProvider::ClaudeCode, AiAccountProvider::Codex]
+            .map(|provider| sentinel_ai_accounts::status(provider, root, &now))
+            .into())
     }
 
     pub fn get_local_model_status(&self) -> Result<LocalModelStatus, ErrorEnvelope> {

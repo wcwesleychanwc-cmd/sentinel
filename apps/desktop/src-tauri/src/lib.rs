@@ -11,9 +11,9 @@ pub use state::{AUDIT_FILE, AppState, AuditStore, EVIDENCE_DIR, HISTORY_LIMIT, e
 use std::sync::Arc;
 
 use sentinel_types::{
-    Agent, AppStatus, ApprovalRequest, ErrorEnvelope, EvidenceReport, GetAuditHistoryResponse,
-    LocalModelStatus, PermissionGraph, RevokePermissionsResponse, SecurityContract,
-    ValidateContractResponse,
+    Agent, AiAccountStatus, AppStatus, ApprovalRequest, ErrorEnvelope, EvidenceReport,
+    GetAuditHistoryResponse, LocalModelStatus, PermissionGraph, RevokePermissionsResponse,
+    SecurityContract, ValidateContractResponse,
 };
 use serde_json::Value;
 use tauri::{Manager, RunEvent};
@@ -134,6 +134,13 @@ async fn get_local_model_status(
     off_main(&state, AppState::get_local_model_status).await
 }
 
+#[tauri::command]
+async fn list_ai_accounts(
+    state: tauri::State<'_, Arc<AppState>>,
+) -> Result<Vec<AiAccountStatus>, ErrorEnvelope> {
+    off_main(&state, AppState::list_ai_accounts).await
+}
+
 /// `SENTINEL_DATA_DIR` if set (tests, demos), else the OS app data directory. Never inside the repository.
 fn data_dir(app: &tauri::App) -> Option<std::path::PathBuf> {
     std::env::var_os("SENTINEL_DATA_DIR")
@@ -157,7 +164,8 @@ pub fn run() {
             calculate_permission_diff,
             generate_proposed_contract,
             configure_local_model,
-            get_local_model_status
+            get_local_model_status,
+            list_ai_accounts
         ])
         .build(tauri::generate_context!())
         .expect("failed to build the SENTINEL desktop app");

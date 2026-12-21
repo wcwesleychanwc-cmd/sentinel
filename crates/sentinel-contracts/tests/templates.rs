@@ -40,6 +40,7 @@ fn request(intent: &str) -> GenerateProposedContractRequest {
         intent: intent.to_owned(),
         engine: None,
         cloud_provider: None,
+        consent_to_send_intent: None,
     }
 }
 
@@ -237,6 +238,7 @@ fn invalid_agent_id_is_invalid_argument() {
         intent: "fix the parser".to_owned(),
         engine: None,
         cloud_provider: None,
+        consent_to_send_intent: None,
     };
     assert_eq!(reject(&req, WS).code, ErrorCode::InvalidArgument);
 }

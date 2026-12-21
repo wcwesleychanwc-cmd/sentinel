@@ -12,6 +12,7 @@
 | `list_contracts`, `revoke_permissions` | Backed by the loaded contract in `sentinel-ipc` (see Revoke below) |
 | `list_agents`, `validate_contract`, `generate_proposed_contract`, `calculate_permission_diff`, `create_contract` | A confirmed create replaces the contract the hook is judged by, in memory, with a fresh simulated session; pending approvals are denied. Audited first: no `contract` event, no change |
 | `configure_local_model`, `get_local_model_status` | Loopback OpenAI-compatible server (default `http://127.0.0.1:1234`), disabled by default, settings in memory. Proposals are advisory; no cloud provider |
+| `list_ai_accounts`, and the `claude_code` and `codex` proposal engines | Run the user's own signed-in Claude Code or Codex (see [ai-accounts](../../../integrations/ai-accounts/README.md)). Used only when named, with `consentToSendIntent: true`. macOS and Linux only |
 | Every other operation | `transport_unavailable` ("Not available in this build yet.") |
 | Windows | The hook server does not start. Approval commands return `transport_unavailable` |
 

@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The main window may call the approval, audit, contract and local model commands and nothing else. No plugins.",
+  "description": "The main window may call the approval, audit, contract, local model and AI account commands and nothing else. No plugins.",
   "windows": ["main"],
   "permissions": [
     "allow-get-app-status",
@@ -17,6 +17,7 @@
     "allow-calculate-permission-diff",
     "allow-generate-proposed-contract",
     "allow-configure-local-model",
-    "allow-get-local-model-status"
+    "allow-get-local-model-status",
+    "allow-list-ai-accounts"
   ]
 }

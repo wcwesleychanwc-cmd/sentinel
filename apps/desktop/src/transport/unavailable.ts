@@ -28,5 +28,6 @@ export const unavailableTransport: Transport = {
   configureCloudModel: unavailable,
   getCloudModelStatus: unavailable,
   clearCloudKey: unavailable,
+  listAiAccounts: unavailable,
   subscribeEvents: unavailable,
 };

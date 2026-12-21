@@ -1,5 +1,7 @@
 import { invoke } from "@tauri-apps/api/core";
 import type {
+  AiAccountStatus,
+  ListAiAccountsRequest,
   Agent,
   AppStatus,
   ApprovalRequest,
@@ -129,6 +131,10 @@ export class TauriTransport implements Transport {
   }
   getLocalModelStatus(_req: GetLocalModelStatusRequest): Promise<LocalModelStatus> {
     return call("get_local_model_status");
+  }
+
+  listAiAccounts(_req: ListAiAccountsRequest): Promise<AiAccountStatus[]> {
+    return call("list_ai_accounts");
   }
 
   registerAgent = notYet;

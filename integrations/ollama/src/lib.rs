@@ -392,8 +392,8 @@ pub fn parse_proposal(
     })
 }
 
-/// Checks made before any network call: the workspace root and the intent length.
-fn check_request(
+/// Checks made before anything is sent: the workspace root and the intent length.
+pub fn check_request(
     req: &GenerateProposedContractRequest,
     workspace_root: &str,
 ) -> Result<(), ErrorEnvelope> {
@@ -445,7 +445,7 @@ fn inside_root(resource: &str, root: &str) -> bool {
 
 /// JSON schema of the proposal shape, sent as the OpenAI-compatible `json_schema` response format.
 /// The parser is still strict, so this only steers the model.
-fn proposal_schema() -> Value {
+pub fn proposal_schema() -> Value {
     json!({
         "type": "object",
         "properties": {

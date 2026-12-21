@@ -11,7 +11,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-const FIXTURES: [&str; 12] = [
+const FIXTURES: [&str; 13] = [
     "Agent",
     "SecurityContract",
     "ActionRequest",
@@ -23,6 +23,7 @@ const FIXTURES: [&str; 12] = [
     "EvidenceReport",
     "AppStatus",
     "LocalModelStatus",
+    "AiAccountStatus",
     "EnforcementCapabilities",
 ];
 
@@ -92,6 +93,7 @@ fixture_test!(permission_graph_fixture_round_trips, PermissionGraph);
 fixture_test!(evidence_report_fixture_round_trips, EvidenceReport);
 fixture_test!(app_status_fixture_round_trips, AppStatus);
 fixture_test!(local_model_status_fixture_round_trips, LocalModelStatus);
+fixture_test!(ai_account_status_fixture_round_trips, AiAccountStatus);
 fixture_test!(
     enforcement_capabilities_fixture_round_trips,
     EnforcementCapabilities

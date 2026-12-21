@@ -23,6 +23,8 @@ const SOURCE_TEXT: Record<ProposalSource, string> = {
   template: "Template",
   local_model: "Local model",
   cloud_model: "Cloud model",
+  claude_code: "Claude Code account",
+  codex: "Codex account",
 };
 const WHOLE_CONSEQUENCE =
   "All rules stop allowing actions from the next request, and every active session using this contract is stopped. This cannot be undone here.";

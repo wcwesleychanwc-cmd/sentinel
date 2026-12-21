@@ -76,6 +76,7 @@ describe("TauriTransport", () => {
     const cases: [string, () => Promise<unknown>, unknown][] = [
       ["list_agents", () => t.listAgents({}), undefined],
       ["get_local_model_status", () => t.getLocalModelStatus({}), undefined],
+      ["list_ai_accounts", () => t.listAiAccounts({}), undefined],
     ];
     const withRequest = <R>(command: string, method: (req: R) => Promise<unknown>, req: R): void => {
       cases.push([command, () => method.call(t, req), { request: req }]);
@@ -126,6 +127,7 @@ describe("TauriTransport", () => {
       "calculatePermissionDiff",
       "configureLocalModel",
       "getLocalModelStatus",
+      "listAiAccounts",
     ];
     const names = (Object.getOwnPropertyNames(transport) as (keyof Transport)[]).filter(
       (n) => !real.includes(n),

@@ -24,6 +24,7 @@ const METHODS: Record<keyof Transport, true> = {
   configureCloudModel: true,
   getCloudModelStatus: true,
   clearCloudKey: true,
+  listAiAccounts: true,
   subscribeEvents: true,
 };
 
@@ -54,6 +55,14 @@ const expectCode = (promise: Promise<unknown>, code: string): Promise<unknown> =
 describe("MockTransport", () => {
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("never reports an AI account as ready", async () => {
+    const accounts = await new MockTransport().listAiAccounts();
+    expect(accounts.map((a) => [a.provider, a.state, a.provenance])).toEqual([
+      ["claude_code", "signed_out", "mock"],
+      ["codex", "signed_out", "mock"],
+    ]);
   });
 
   it("implements every Transport method and exposes the release-check marker", () => {
