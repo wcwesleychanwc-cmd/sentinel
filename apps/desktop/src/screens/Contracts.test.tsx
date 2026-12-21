@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type {
   ErrorEnvelope,
   PolicyRule,
@@ -223,6 +223,23 @@ describe("Contract revoke", () => {
 
     expect(await screen.findByText("Revoked 1 rule(s) of Older contract. Status: active.")).toBeTruthy();
     expect(transport.revokePermissions).toHaveBeenCalledWith({ contractId: "ctr_active", ruleIds: ["rul_one"] });
+  });
+
+  it("labels only the clicked revoke as busy and disables the others until it resolves", async () => {
+    let finish!: (value: RevokePermissionsResponse) => void;
+    const transport = fakeTransport({
+      revokePermissions: vi.fn(() => new Promise<RevokePermissionsResponse>((resolve) => (finish = resolve))),
+    });
+    await renderContracts(transport);
+
+    const dialog = await openDialog("Revoke rule /ws/src/rul_one/**");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Revoke" }));
+
+    const other = await screen.findByRole("button", { name: "Revoke contract Older contract", hidden: true });
+    expect((other as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getAllByText("Revoking…").filter((el) => !dialog.contains(el))).toHaveLength(1);
+
+    await act(async () => finish(revokedCopy(active, ["rul_one"])));
   });
 
   it("shows a backend rejection in an alert and leaves the contract unchanged", async () => {
