@@ -41,7 +41,7 @@ Work one task ID per branch. Update this file in the same PR. Status values: `to
 | P2-D1-04 | `generate_proposed_contract` using deterministic templates first | D1 | P2-D1-02 | in-progress | Output has status `proposed` and is never active. Creating an active contract requires `userConfirmed` | - |
 | P2-D2-01 | Contract editor against MockTransport | D1 | P1-D2-01 | in-progress | Editor creates and edits inputs matching INTERFACES.md. Shows validation errors from the error envelope | - |
 | P2-D2-02 | Proposal review flow with explicit confirm. The diff comes from the backend (`calculate_permission_diff`); the UI only displays it | D1 | P1-D2-01, P5-D1-01 | in-progress | Proposals cannot be applied without an explicit confirm action. Shows `proposalSource` (needs interface v0.3.0, PR #14). Verified with mock data | - |
-| P2-D2-03 | Contract list and revoke action | D2 | P1-D2-01 | in-progress | Revoke calls `revoke_permissions` and shows the returned state. Keyboard operable | - |
+| P2-D2-03 | Contract list and revoke action | D2 | P1-D2-01 | done | Revoke calls `revoke_permissions` and shows the returned state. Keyboard operable | - |
 
 ## P3: Claude Code integration and authorization hook
 
@@ -71,7 +71,7 @@ Work one task ID per branch. Update this file in the same PR. Status values: `to
 |----|-------------|-------|------------|--------|---------------------|----|
 | P5-D1-01 | `calculate_permission_diff` and PermissionGraph builder | D1 | P2-D1-02 | in-progress | Graph matches expected added, removed and unchanged sets in tests | - |
 | P5-D1-02 | `revoke_permissions` with audit event and session stop | D1 | P5-D1-01, P3-D1-02 | in-progress | Revoked rules deny the next ActionRequest (SEC-08). Audit event written | - |
-| P5-D2-01 | Blast Radius as a list of added, removed and unchanged permissions from the backend `PermissionGraph`. A React Flow graph is a stretch goal | D2 | P1-D2-01 | todo | The list shows exactly the backend's nodes and change flags. Keyboard-only navigation works | - |
+| P5-D2-01 | Blast Radius as a list of added, removed and unchanged permissions from the backend `PermissionGraph`. A React Flow graph is a stretch goal | D2 | P1-D2-01 | in-progress | The list shows exactly the backend's nodes and change flags. Keyboard-only navigation works | - |
 | P5-D2-02 | Live Lens summary table (counts of allowed, denied and approval decisions). Charts are a stretch goal | D2 | P3-D2-02 | todo | Counts match the event feed. Colour is not the only signal | - |
 
 ## P6: Audit, evidence and AI proposals

@@ -6,6 +6,7 @@ import type {
   SecurityContract,
   Transport,
 } from "@sentinel/shared-types";
+import { BlastRadiusSection, type BlastRadiusEntry } from "../components/BlastRadius";
 import { ConfirmControl } from "../components/ConfirmControl";
 import { errorLine } from "../components/errorLine";
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
@@ -41,6 +42,9 @@ export function Contracts({ transport }: { transport: Transport }) {
   const noticeRef = useRef<HTMLOutputElement>(null);
   const newRef = useRef<HTMLButtonElement>(null);
   const returnToNew = useRef(false);
+  // Diffs per contract id, kept while this screen is mounted. Cleared when contracts change (see revoke and created).
+  const [blastCache] = useState(() => new Map<string, BlastRadiusEntry>());
+  const [blastRevision, setBlastRevision] = useState(0);
 
   // A successful revoke removes the button that had focus, so move focus to the result.
   useEffect(() => {
@@ -89,6 +93,9 @@ export function Contracts({ transport }: { transport: Transport }) {
             }
           : prev,
       );
+      // A revoke changes the rules, and possibly which contract a proposal is compared with, so drop every cached diff.
+      blastCache.clear();
+      setBlastRevision((n) => n + 1);
       setNotice(
         `Revoked ${response.revokedRuleIds.length} rule(s) of ${response.contract.name}. Status: ${response.contract.status}.`,
       );
@@ -104,6 +111,7 @@ export function Contracts({ transport }: { transport: Transport }) {
   const created = (contract: SecurityContract): void => {
     setEditing(false);
     setAlert("");
+    blastCache.clear();
     setNotice(`Created ${contract.name}. Status: ${contract.status}.`);
     setLoad((prev) =>
       prev.state === "ready" && (filter === "" || filter === contract.status)
@@ -190,6 +198,12 @@ export function Contracts({ transport }: { transport: Transport }) {
                 </li>
               ))}
             </ul>
+            <BlastRadiusSection
+              transport={transport}
+              contract={contract}
+              cache={blastCache}
+              revision={blastRevision}
+            />
           </li>
         ))}
       </ul>

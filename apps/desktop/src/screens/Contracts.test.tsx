@@ -2,6 +2,8 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type {
   ErrorEnvelope,
+  ListContractsRequest,
+  PermissionGraph,
   PolicyRule,
   RevokePermissionsResponse,
   SecurityContract,
@@ -9,6 +11,7 @@ import type {
 } from "@sentinel/shared-types";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { expectNoAxeViolations } from "../test/axe";
+import { MockTransport } from "../transport/mock";
 import { Contracts } from "./Contracts";
 
 afterEach(cleanup);
@@ -107,7 +110,8 @@ describe("Contracts list", () => {
     await renderContracts(fakeTransport());
     const proposedCard = screen.getByRole("heading", { level: 2, name: "Newer proposal" }).closest("li");
     expect(within(proposedCard as HTMLElement).getByText("Proposed — not authorized")).toBeTruthy();
-    expect(within(proposedCard as HTMLElement).queryByRole("button")).toBeNull();
+    // The blast radius toggle is allowed; nothing that changes the contract is.
+    expect(within(proposedCard as HTMLElement).queryByRole("button", { name: /revoke/i })).toBeNull();
   });
 
   it("lists each rule with its effect, action, resource and enabled state as text", async () => {
@@ -284,5 +288,127 @@ describe("Contract revoke", () => {
 
     await openDialog("Revoke contract Older contract");
     await expectNoAxeViolations(document.body);
+  });
+});
+
+describe("Contract blast radius", () => {
+  const cardOf = (name: string) => screen.getByRole("heading", { level: 2, name }).closest("li") as HTMLElement;
+  const diffGraph = (targetContractId: string, baseContractId?: string): PermissionGraph => ({
+    id: "grf_01J9Z3K8V0XQ7T5R2M4NGRF002",
+    contractId: targetContractId,
+    baseContractId: baseContractId ?? null,
+    nodes: [
+      { id: "action:file_read", kind: "action", label: "file_read", change: "added" },
+      { id: "resource:/ws/src/**", kind: "resource", label: "/ws/src/**", change: "added" },
+    ],
+    edges: [{ from: "action:file_read", to: "resource:/ws/src/**", effect: "allow", change: "added" }],
+    generatedAt: "2026-12-20T10:00:00Z",
+    provenance: "mock",
+  });
+
+  it("toggles aria-expanded and loads the active contract's diff with its id only, once", async () => {
+    const transport = fakeTransport({
+      calculatePermissionDiff: vi.fn(async (req: { targetContractId: string }) => diffGraph(req.targetContractId)),
+    });
+    await renderContracts(transport);
+    const card = cardOf("Older contract");
+
+    const show = within(card).getByRole("button", { name: "Show blast radius" });
+    expect(show.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(show);
+
+    const hide = within(card).getByRole("button", { name: "Hide blast radius" });
+    expect(hide.getAttribute("aria-expanded")).toBe("true");
+    expect(document.getElementById(hide.getAttribute("aria-controls") ?? "")).not.toBeNull();
+    expect(await within(card).findByText("No base contract: every permission is listed as added.")).toBeTruthy();
+    expect(transport.calculatePermissionDiff).toHaveBeenCalledTimes(1);
+    expect(transport.calculatePermissionDiff).toHaveBeenCalledWith({ targetContractId: "ctr_active" });
+    expect(within(card).getByRole("heading", { level: 3, name: "Added (1)" })).toBeTruthy();
+
+    // Closing and reopening uses the cached graph.
+    fireEvent.click(hide);
+    fireEvent.click(within(card).getByRole("button", { name: "Show blast radius" }));
+    await within(card).findByRole("heading", { level: 3, name: "Added (1)" });
+    expect(transport.calculatePermissionDiff).toHaveBeenCalledTimes(1);
+  });
+
+  it("compares a proposal with the active contract of its agent", async () => {
+    const transport = fakeTransport({
+      calculatePermissionDiff: vi.fn(async (req: { targetContractId: string; baseContractId?: string }) =>
+        diffGraph(req.targetContractId, req.baseContractId),
+      ),
+    });
+    await renderContracts(transport);
+    const card = cardOf("Newer proposal");
+
+    fireEvent.click(within(card).getByRole("button", { name: "Show blast radius" }));
+
+    expect(await within(card).findByText("Compared with Older contract (active).")).toBeTruthy();
+    expect(transport.listContracts).toHaveBeenCalledWith({ agentId: "agt_test", status: "active" });
+    expect(transport.calculatePermissionDiff).toHaveBeenCalledWith({
+      targetContractId: "ctr_proposed",
+      baseContractId: "ctr_active",
+    });
+  });
+
+  it("lists a proposal as all added when its agent has no active contract", async () => {
+    const transport = fakeTransport({
+      listContracts: vi.fn(async (req?: ListContractsRequest) => (req?.status === "active" ? [] : [proposed])),
+      calculatePermissionDiff: vi.fn(async (req: { targetContractId: string }) => diffGraph(req.targetContractId)),
+    });
+    await renderContracts(transport);
+    const card = cardOf("Newer proposal");
+
+    fireEvent.click(within(card).getByRole("button", { name: "Show blast radius" }));
+
+    expect(await within(card).findByText("No base contract: every permission is listed as added.")).toBeTruthy();
+    expect(transport.calculatePermissionDiff).toHaveBeenCalledWith({ targetContractId: "ctr_proposed" });
+  });
+
+  it("shows the error code and message inside the panel when the diff fails", async () => {
+    const error: ErrorEnvelope = { code: "transport_unavailable", message: "The backend is down." };
+    const transport = fakeTransport({
+      calculatePermissionDiff: vi.fn(async () => Promise.reject(error)),
+    });
+    await renderContracts(transport);
+    const card = cardOf("Older contract");
+
+    fireEvent.click(within(card).getByRole("button", { name: "Show blast radius" }));
+
+    const alert = await within(card).findByRole("alert");
+    expect(alert.textContent).toBe("Error: transport_unavailable: The backend is down.");
+  });
+
+  it("loads the diff again after a revoke, because the cached one is stale", async () => {
+    const transport = fakeTransport({
+      revokePermissions: vi.fn(async () => revokedCopy(active, ["rul_one"])),
+      calculatePermissionDiff: vi.fn(async (req: { targetContractId: string }) => diffGraph(req.targetContractId)),
+    });
+    await renderContracts(transport);
+    const card = cardOf("Older contract");
+    fireEvent.click(within(card).getByRole("button", { name: "Show blast radius" }));
+    await within(card).findByRole("heading", { level: 3, name: "Added (1)" });
+
+    const dialog = await openDialog("Revoke contract Older contract");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Revoke" }));
+    await screen.findByText("Revoked 1 rule(s) of Older contract. Status: revoked.");
+
+    await waitFor(() => expect(transport.calculatePermissionDiff).toHaveBeenCalledTimes(2));
+  });
+
+  it("shows an Added group for an active contract with the real MockTransport", async () => {
+    render(
+      <main>
+        <Contracts transport={new MockTransport()} />
+      </main>,
+    );
+    await screen.findByRole("heading", { level: 2, name: "Demo workspace contract" });
+    const card = cardOf("Demo workspace contract");
+
+    fireEvent.click(within(card).getByRole("button", { name: "Show blast radius" }));
+
+    expect(await within(card).findByRole("heading", { level: 3, name: "Added (6)" })).toBeTruthy();
+    expect(within(card).getByText("No base contract: every permission is listed as added.")).toBeTruthy();
+    expect(within(card.querySelector(".blast-radius") as HTMLElement).getByText("Mock data", { selector: ".badge" })).toBeTruthy();
   });
 });

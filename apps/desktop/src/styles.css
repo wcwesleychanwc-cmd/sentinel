@@ -428,6 +428,43 @@ main {
   }
 }
 
+.blast-section {
+  margin-top: 12px;
+}
+
+.blast-panel {
+  margin-top: 8px;
+}
+
+.blast-radius h3 {
+  margin: 12px 0 4px;
+  font-size: 1rem;
+}
+
+.blast-edges {
+  margin: 0 0 8px;
+  padding: 0;
+  list-style: none;
+}
+
+.blast-group {
+  margin-bottom: 8px;
+  padding-left: 12px;
+}
+
+/* The heading names the change; these borders are a second cue, never colour alone. Unchanged has none. */
+.blast-added {
+  border-left: 4px solid var(--amber-approval);
+}
+
+.blast-removed {
+  border-left: 4px dashed var(--border-strong);
+}
+
+.blast-unknown {
+  border-left: 4px dotted var(--red-denied);
+}
+
 .audit-table {
   border-collapse: collapse;
   width: 100%;
