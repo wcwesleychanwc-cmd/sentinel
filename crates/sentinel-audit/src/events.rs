@@ -106,3 +106,50 @@ pub fn warning_event(
         provenance,
     }
 }
+
+/// category `contract`. `details` is `{ "contractId", "revokedRuleIds", "status" }` (status after the revoke).
+pub fn contract_revoked_event(
+    session_id: &str,
+    contract: &sentinel_types::SecurityContract,
+    revoked_rule_ids: &[String],
+    occurred_at: &str,
+    provenance: Provenance,
+) -> SecurityEvent {
+    SecurityEvent {
+        id: new_id("evt_"),
+        occurred_at: occurred_at.to_owned(),
+        category: EventCategory::Contract,
+        severity: Severity::Warning,
+        session_id: Some(session_id.to_owned()),
+        decision_id: None,
+        message: "Contract permissions revoked.".to_owned(),
+        details: object(json!({
+            "contractId": contract.id,
+            "revokedRuleIds": revoked_rule_ids,
+            "status": plain(contract.status),
+        })),
+        provenance,
+    }
+}
+
+/// category `session`. `details` is `{ "sessionId", "contractId", "state" }`.
+pub fn session_stopped_event(
+    session: &sentinel_types::ProtectedSession,
+    occurred_at: &str,
+) -> SecurityEvent {
+    SecurityEvent {
+        id: new_id("evt_"),
+        occurred_at: occurred_at.to_owned(),
+        category: EventCategory::Session,
+        severity: Severity::Warning,
+        session_id: Some(session.id.clone()),
+        decision_id: None,
+        message: "Session stopped: its contract was revoked.".to_owned(),
+        details: object(json!({
+            "sessionId": session.id,
+            "contractId": session.contract_id,
+            "state": plain(session.state),
+        })),
+        provenance: session.provenance,
+    }
+}

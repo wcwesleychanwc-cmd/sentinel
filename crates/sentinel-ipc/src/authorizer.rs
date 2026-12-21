@@ -1,16 +1,17 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Condvar, Mutex};
+use std::sync::{Arc, Condvar, Mutex, RwLock};
 use std::time::{Duration, Instant};
 
+use sentinel_contracts::revoke_permissions;
 use sentinel_policy::EVALUATOR_VERSION;
 use sentinel_policy::{evaluate, search_root_verdict};
 use sentinel_sandbox::{Context, Workspace, normalize};
 use sentinel_sessions::{ApprovalError, ApprovalQueue};
 use sentinel_types::{
-    ActionKind, ActionRequest, ActionSource, ApprovalRequest, ApprovalStatus, Effect,
-    ListApprovalsRequest, PolicyDecision, ProtectedSession, ReasonCode, Resolution,
-    SecurityContract,
+    ActionKind, ActionRequest, ActionSource, ApprovalRequest, ApprovalStatus, Effect, ErrorCode,
+    ErrorEnvelope, ListApprovalsRequest, PolicyDecision, ProtectedSession, ReasonCode, Resolution,
+    RevokePermissionsResponse, SecurityContract, SessionState,
 };
 
 use crate::{
@@ -31,11 +32,20 @@ type NoticeObserver = Box<dyn Fn(&ApprovalNotice) + Send + Sync>;
 /// Called for a request refused before it was authenticated.
 type RejectionObserver = Box<dyn Fn(Rejection) + Send + Sync>;
 
-/// Holds one session and its contract and answers hook requests. Not wired into a running app yet.
-/// A `require_approval` verdict blocks the caller until `resolve_approval` decides or the window ends.
-pub struct Authorizer {
+/// The session and contract a request is judged against. Replaced whole by `revoke`, never edited in place.
+struct Live {
     session: ProtectedSession,
     contract: SecurityContract,
+}
+
+/// Holds one session and its contract and answers hook requests. Not wired into a running app yet.
+/// A `require_approval` verdict blocks the caller until `resolve_approval` decides or the window ends.
+///
+/// The contract and session sit behind a lock so `revoke` can narrow them while the server runs. Each request
+/// takes one snapshot when it starts, so it is judged against a single consistent state: a request that
+/// already has its verdict is not changed by a later revoke, and the next request sees the revoke.
+pub struct Authorizer {
+    live: RwLock<Arc<Live>>,
     token: String,
     workspace: Workspace,
     counter: AtomicU64,
@@ -74,8 +84,7 @@ impl Authorizer {
         workspace: Workspace,
     ) -> Self {
         Self {
-            session,
-            contract,
+            live: RwLock::new(Arc::new(Live { session, contract })),
             token,
             workspace,
             counter: AtomicU64::new(id_base()),
@@ -178,6 +187,62 @@ impl Authorizer {
         pending(&queue).into_iter().cloned().collect()
     }
 
+    /// The state to judge one request against. `None` if the lock is poisoned, which denies.
+    fn snapshot(&self) -> Option<Arc<Live>> {
+        self.live.read().ok().map(|g| Arc::clone(&g))
+    }
+
+    /// The current contract. `None` only if the lock is poisoned.
+    pub fn contract(&self) -> Option<SecurityContract> {
+        self.snapshot().map(|l| l.contract.clone())
+    }
+
+    /// The current session. `None` only if the lock is poisoned.
+    pub fn session(&self) -> Option<ProtectedSession> {
+        self.snapshot().map(|l| l.session.clone())
+    }
+
+    /// Revokes allow rules (`rule_ids`) or the whole contract (`None`), through
+    /// `sentinel_contracts::revoke_permissions`. On success the narrower contract replaces the old one before
+    /// this returns, so the next `authorize` sees it. An error changes nothing. A whole-contract revoke also
+    /// moves the simulated session to `stopping`, so every later request is denied, and denies every pending or
+    /// approved-but-unused approval of that session at once (their waiters answer a deny). A request that has
+    /// already been evaluated and is not waiting on an approval keeps the answer it got.
+    /// The caller records the audit event: this method only changes state.
+    pub fn revoke(
+        &self,
+        rule_ids: Option<&[String]>,
+    ) -> Result<RevokePermissionsResponse, ErrorEnvelope> {
+        let internal = || ErrorEnvelope {
+            code: ErrorCode::Internal,
+            message: "Unexpected error.".to_owned(),
+            details: None,
+        };
+        let now = utc_now();
+        let (response, session_id) = {
+            // The write lock spans read, check and swap, so two revokes cannot overwrite each other.
+            let mut live = self.live.write().map_err(|_| internal())?;
+            let response = revoke_permissions(&live.contract, rule_ids, &now)?;
+            let mut session = live.session.clone();
+            if rule_ids.is_none() && session.state == SessionState::Active {
+                session.state = SessionState::Stopping;
+            }
+            let session_id = session.id.clone();
+            *live = Arc::new(Live {
+                session,
+                contract: response.contract.clone(),
+            });
+            (response, session_id)
+        };
+        if rule_ids.is_none() {
+            if let Ok(mut queue) = self.approvals.lock() {
+                queue.cancel_for_session(&session_id);
+            }
+            self.wake.notify_all();
+        }
+        Ok(response)
+    }
+
     fn notify(&self, approval_id: &str, session_id: &str, status: ApprovalStatus) {
         if let Some(observer) = &self.notice_observer {
             observer(&ApprovalNotice {
@@ -247,11 +312,22 @@ impl Authorizer {
             .any(|a| a.id == id && a.status == ApprovalStatus::Denied);
         let allowed = queue.consume(&id, &action.id, &utc_now()) == Effect::Allow;
         drop(queue);
+        // Revoking the whole contract voided this approval (it reads as expired in the queue).
+        let revoked = !allowed
+            && self
+                .snapshot()
+                .is_none_or(|l| l.session.state != SessionState::Active);
         let (resp, code, status) = if allowed {
             (
                 HookResponse::new(Effect::Allow, "Approved."),
                 ReasonCode::ApprovalRequired,
                 ApprovalStatus::Approved,
+            )
+        } else if revoked {
+            (
+                HookResponse::deny("The contract was revoked."),
+                ReasonCode::Revoked,
+                ApprovalStatus::Expired,
             )
         } else if denied {
             (
@@ -289,7 +365,10 @@ impl Authorizer {
             return self.reject(Rejection::InvalidToken, "invalid session token");
         }
         let n = self.counter.fetch_add(1, Ordering::Relaxed);
-        let (resp, decision) = self.decide(n, req);
+        let Some(live) = self.snapshot() else {
+            return HookResponse::deny("state unavailable");
+        };
+        let (resp, decision) = self.decide(n, req, &live);
         if let Some(observer) = &self.decision_observer
             && observer(&decision).is_err()
             && resp.effect == Effect::Allow
@@ -300,7 +379,7 @@ impl Authorizer {
     }
 
     /// The answer and its `PolicyDecision` for an authenticated request. The decision holds no resource.
-    fn decide(&self, n: u64, req: &HookRequest) -> (HookResponse, PolicyDecision) {
+    fn decide(&self, n: u64, req: &HookRequest, live: &Live) -> (HookResponse, PolicyDecision) {
         let decision = |resp: &HookResponse,
                         code: ReasonCode,
                         matched: Vec<String>,
@@ -316,9 +395,9 @@ impl Authorizer {
             contract_id,
             approval_id,
             decided_at: utc_now(),
-            provenance: self.session.provenance,
+            provenance: live.session.provenance,
         };
-        let cid = Some(self.contract.id.clone());
+        let cid = Some(live.contract.id.clone());
         let normalized = match req.action_kind {
             // The sandbox has no MCP normalizer; the evaluator validates the name itself.
             ActionKind::McpCall => Ok(req.raw_resource.clone()),
@@ -339,22 +418,22 @@ impl Authorizer {
         };
         let action = ActionRequest {
             id: format!("act_{n:026}"),
-            session_id: self.session.id.clone(),
-            agent_id: self.session.agent_id.clone(),
+            session_id: live.session.id.clone(),
+            agent_id: live.session.agent_id.clone(),
             action_kind: req.action_kind,
             resource: req.raw_resource.clone(),
             normalized_resource: Some(normalized.clone()),
             source: ActionSource::ClaudeCodeHook,
             payload_summary: None,
             requested_at: utc_now(),
-            provenance: self.session.provenance,
+            provenance: live.session.provenance,
         };
-        let mut v = evaluate(&action, Some(&self.session), Some(&self.contract));
+        let mut v = evaluate(&action, Some(&live.session), Some(&live.contract));
         // Grep and Glob send a search root; a deny or approval glob rule above it can still match files below.
         if req.action_kind == ActionKind::FileRead
             && matches!(req.tool_name.as_str(), "Grep" | "Glob")
             && v.effect != Effect::Deny
-            && let Some(hit) = search_root_verdict(&self.contract, &normalized)
+            && let Some(hit) = search_root_verdict(&live.contract, &normalized)
             && (hit.effect == Effect::Deny || v.effect == Effect::Allow)
         {
             v = hit;
@@ -940,5 +1019,114 @@ mod tests {
         assert_eq!(r.effect, Effect::Deny);
         assert_ne!(r.reason, "audit log unavailable");
         assert_eq!(*calls.lock().unwrap(), 2);
+    }
+
+    /// An authorizer that also keeps every final decision's reason code.
+    fn recorded(a: Authorizer) -> (Authorizer, Arc<Mutex<Vec<ReasonCode>>>) {
+        let codes = Arc::new(Mutex::new(Vec::new()));
+        let c2 = Arc::clone(&codes);
+        let a = a.with_decision_observer(move |d| {
+            c2.lock().unwrap().push(d.reason_code);
+            Ok(())
+        });
+        (a, codes)
+    }
+
+    #[test]
+    fn sec08_revoked_rule_denies_the_next_request_with_reason_revoked() {
+        let (ws, _) = dirs("revoke-rule");
+        let (a, codes) = recorded(authorizer(&ws, TOKEN));
+        let f = format!("{}/a.txt", ws.display());
+        assert_eq!(effect(&a, ActionKind::FileRead, &f), Effect::Allow);
+        let out = a.revoke(Some(&["rul_1".to_owned()])).unwrap();
+        assert_eq!(out.revoked_rule_ids, ["rul_1"]);
+        assert_eq!(effect(&a, ActionKind::FileRead, &f), Effect::Deny);
+        assert_eq!(
+            *codes.lock().unwrap(),
+            [ReasonCode::ExplicitAllow, ReasonCode::Revoked]
+        );
+        // Other rules and the session are untouched.
+        assert_eq!(effect(&a, ActionKind::ShellExec, "git"), Effect::Allow);
+        assert_eq!(a.session().unwrap().state, SessionState::Active);
+        assert_eq!(a.contract().unwrap().status, ContractStatus::Active);
+    }
+
+    #[test]
+    fn a_revoke_error_changes_nothing() {
+        let (ws, _) = dirs("revoke-err");
+        let a = authorizer_with(&ws, TOKEN, &[(Effect::Deny, "/**/*.pem")]);
+        let before = a.contract().unwrap();
+        for bad in [
+            vec!["rul_x0".to_owned()],
+            vec!["rul_nope".to_owned()],
+            vec!["rul_1".to_owned(), "rul_nope".to_owned()],
+            Vec::new(),
+        ] {
+            assert!(a.revoke(Some(&bad)).is_err());
+        }
+        assert_eq!(a.contract().unwrap(), before);
+        let f = format!("{}/a.txt", ws.display());
+        assert_eq!(effect(&a, ActionKind::FileRead, &f), Effect::Allow);
+        assert_eq!(
+            effect(&a, ActionKind::FileRead, &format!("{f}.pem")),
+            Effect::Deny
+        );
+        // A whole revoke twice: the second is a conflict and leaves the revoked state.
+        a.revoke(None).unwrap();
+        let revoked = a.contract().unwrap();
+        assert_eq!(a.revoke(None).unwrap_err().code, ErrorCode::Conflict);
+        assert_eq!(a.contract().unwrap(), revoked);
+    }
+
+    #[test]
+    fn whole_revoke_stops_the_session_and_denies_everything() {
+        let (ws, _) = dirs("revoke-all");
+        let (a, codes) = recorded(authorizer(&ws, TOKEN));
+        let f = format!("{}/a.txt", ws.display());
+        a.revoke(None).unwrap();
+        assert_eq!(a.session().unwrap().state, SessionState::Stopping);
+        assert_eq!(a.contract().unwrap().status, ContractStatus::Revoked);
+        for (kind, raw) in [
+            (ActionKind::FileRead, f.as_str()),
+            (ActionKind::ShellExec, "git"),
+            (ActionKind::McpCall, "files/read"),
+        ] {
+            assert_eq!(effect(&a, kind, raw), Effect::Deny);
+        }
+        assert!(
+            codes
+                .lock()
+                .unwrap()
+                .iter()
+                .all(|c| *c == ReasonCode::SessionNotActive)
+        );
+    }
+
+    #[test]
+    fn whole_revoke_denies_a_waiting_approval_at_once() {
+        let (a, path) = gated("revoke-wait", 30);
+        let h = spawn_req(&a, &path);
+        let p = wait_pending(&a, &[]);
+        let t = Instant::now();
+        a.revoke(None).unwrap();
+        let r = h.join().unwrap();
+        assert!(t.elapsed() < Duration::from_secs(5), "{:?}", t.elapsed());
+        assert_eq!(
+            (r.effect, r.reason.as_str()),
+            (Effect::Deny, "The contract was revoked.")
+        );
+        assert!(a.pending_approvals().is_empty());
+        // The approval can no longer be used.
+        assert!(a.resolve_approval(&p.id, true).is_err());
+    }
+
+    #[test]
+    fn a_partial_revoke_leaves_a_waiting_approval_alone() {
+        let (a, path) = gated("revoke-part", 30);
+        let h = spawn_req(&a, &path);
+        let p = wait_pending(&a, &[]);
+        a.revoke(Some(&["rul_2".to_owned()])).unwrap();
+        a.resolve_approval(&p.id, true).unwrap();
+        assert_eq!(h.join().unwrap().effect, Effect::Allow);
     }
 }
