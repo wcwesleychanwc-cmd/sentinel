@@ -9,6 +9,8 @@ CI: generated TS drift check; detect gates removed; actions pinned by SHA; devel
 
 ## Completed
 
+- Security suite (`P3-D1-04`, done; `P7-D1-02`, in progress): `tests/security` (`sentinel-security-tests`) runs SEC-01 to SEC-07, SEC-09 and SEC-10 through the real hook and authorizer, with the SEC-03 bypass and self-approval (T19) tests. SEC-08 ships with the revoke-in-app PR; the SEC-05 swap-after-check test and two SEC-09 wire-type tests are `#[ignore]`d as known gaps. CI runs it in `cargo test --workspace`. Not platform protection: the matrix stays Unverified.
+
 - Repository created on GitHub, with Apache-2.0 licence (`LICENSE`).
 - `main` and `develop` exist. `main` is protected against force-push and deletion (`P0-D1-01`, done).
 - Foundation documentation set complete (`P0-D1-02`, done): every file present, 0 broken relative links across the tracked `.md` files.
