@@ -8,7 +8,7 @@ mod http;
 
 use std::time::Duration;
 
-use sentinel_contracts::{validate_contract, validate_resource};
+use sentinel_contracts::{MAX_INTENT_CHARS, validate_contract, validate_resource};
 use sentinel_types::{
     ActionKind, ContractStatus, DefaultEffect, Effect, ErrorCode, ErrorEnvelope,
     GenerateProposedContractRequest, LocalModelProvider, LocalModelState, LocalModelStatus,
@@ -22,12 +22,13 @@ use http::{Endpoint, HttpError};
 
 pub const DEFAULT_ENDPOINT: &str = "http://127.0.0.1:11434";
 
+/// Fixed instruction for any model server. Pair it with `user_message`.
+pub const SYSTEM_PROMPT: &str = "You propose a security contract for an AI coding agent. Reply with one JSON object and nothing else: {\"name\": string of at most 120 characters, \"rules\": array of at most 50 rules}. Each rule is {\"effect\": \"allow\" | \"deny\" | \"require_approval\", \"actionKind\": \"file_read\" | \"file_write\" | \"file_delete\" | \"shell_exec\" | \"network_connect\" | \"mcp_call\" | \"secret_access\", \"resource\": string, \"description\": string of at most 200 characters}. File resources are absolute paths inside the workspace root given in the request and may end in /** for a folder. network_connect is host:port, shell_exec is a program name, mcp_call is server/tool and secret_access is a secret name. Access is denied by default, so allow only what the intent needs. Add no other keys.";
+
 const READ_TIMEOUT: Duration = Duration::from_secs(60);
 const MAX_NAME_CHARS: usize = 120;
 const MAX_RULES: usize = 50;
 const MAX_DESCRIPTION_CHARS: usize = 200;
-
-const SYSTEM_PROMPT: &str = "You propose a security contract for an AI coding agent. Reply with one JSON object and nothing else: {\"name\": string of at most 120 characters, \"rules\": array of at most 50 rules}. Each rule is {\"effect\": \"allow\" | \"deny\" | \"require_approval\", \"actionKind\": \"file_read\" | \"file_write\" | \"file_delete\" | \"shell_exec\" | \"network_connect\" | \"mcp_call\" | \"secret_access\", \"resource\": string, \"description\": string of at most 200 characters}. File resources are absolute paths inside the workspace root given in the request and may end in /** for a folder. network_connect is host:port, shell_exec is a program name, mcp_call is server/tool and secret_access is a secret name. Access is denied by default, so allow only what the intent needs. Add no other keys.";
 
 /// Reports the local model state with `GET /api/tags`. Never fails: every problem becomes a state.
 /// An endpoint that breaks the loopback policy is reported as `error` without any network call.
@@ -81,13 +82,18 @@ fn status_with(
     }
 }
 
+/// The user message sent with `SYSTEM_PROMPT`. It holds only the workspace root and the intent.
+pub fn user_message(workspace_root: &str, intent: &str) -> String {
+    format!("Workspace root: {workspace_root}\nIntent: {intent}")
+}
+
 /// Asks the local model for a proposal (`POST /api/generate`, `stream: false`, `format: json`) and
 /// returns it as a `proposed` contract. Only the intent and the workspace root are sent.
 ///
 /// `ids` receives `ctr_` once, then `rul_` once per rule, as in `propose_from_template`.
-/// Errors: `invalid_argument` for a bad endpoint, workspace root or agent id; `local_model_unavailable`
-/// when the model cannot be reached or answers with an error; `contract_invalid` when the output is
-/// not the expected shape, exceeds a size limit or fails `validate_contract`.
+/// Errors: `invalid_argument` for a bad endpoint, workspace root, agent id or oversized intent;
+/// `local_model_unavailable` when the model cannot be reached or answers with an error; the rest
+/// as for `parse_proposal`.
 pub fn propose(
     endpoint: &str,
     model: &str,
@@ -102,13 +108,12 @@ pub fn propose(
             "endpoint must be a loopback http URL",
         )
     })?;
-    check_workspace_root(workspace_root)?;
+    check_request(req, workspace_root)?;
 
-    let prompt = format!("Workspace root: {workspace_root}\nIntent: {}", req.intent);
     let body = json!({
         "model": model,
         "system": SYSTEM_PROMPT,
-        "prompt": prompt,
+        "prompt": user_message(workspace_root, &req.intent),
         "stream": false,
         "format": "json",
     });
@@ -123,7 +128,26 @@ pub fn propose(
             HttpError::Unreachable | HttpError::Malformed => unavailable(),
         })?;
     let generated: Generated = serde_json::from_slice(&raw).map_err(|_| unavailable())?;
-    let proposal: ModelProposal = serde_json::from_str(&generated.response).map_err(|_| {
+    parse_proposal(&generated.response, req, workspace_root, ids, now)
+}
+
+/// Turns the model's text into a `proposed` contract. This is everything after the HTTP call, and
+/// it is public so other model servers can reuse it.
+///
+/// The text must be one JSON object with only `name` and `rules`. Every file rule must name the
+/// workspace root or a path below it, and every rule must pass `validate_contract`. One bad rule
+/// rejects the whole proposal. Errors: `invalid_argument` for a bad workspace root or agent id;
+/// `contract_invalid` for anything else, with `details.errors` paths where available. The model text
+/// is never echoed.
+pub fn parse_proposal(
+    model_text: &str,
+    req: &GenerateProposedContractRequest,
+    workspace_root: &str,
+    ids: &mut dyn FnMut(&str) -> String,
+    now: &str,
+) -> Result<SecurityContract, ErrorEnvelope> {
+    check_workspace_root(workspace_root)?;
+    let proposal: ModelProposal = serde_json::from_str(model_text).map_err(|_| {
         error(
             ErrorCode::ContractInvalid,
             "model output does not match the proposal schema",
@@ -143,6 +167,20 @@ pub fn propose(
         ));
     }
 
+    let mut errors: Vec<ValidationError> = proposal
+        .rules
+        .iter()
+        .enumerate()
+        .filter(|(_, rule)| {
+            is_file_kind(rule.action_kind) && !inside_root(&rule.resource, workspace_root)
+        })
+        .map(|(i, _)| ValidationError {
+            path: format!("rules[{i}].resource"),
+            code: ErrorCode::ContractInvalid,
+            message: "file rules must name the workspace root or a path under it".to_owned(),
+        })
+        .collect();
+
     let check = ValidateContractRequest {
         agent_id: req.agent_id.clone(),
         name: proposal.name,
@@ -159,13 +197,13 @@ pub fn propose(
             .collect(),
     };
     let response = validate_contract(&check);
-    if !response.valid {
+    if response.errors.iter().any(|e| e.path == "agentId") {
         // The agent id comes from the request, so it is an argument error, as in templates.
-        return Err(if response.errors.iter().any(|e| e.path == "agentId") {
-            error(ErrorCode::InvalidArgument, "agent id is not valid")
-        } else {
-            contract_invalid(response.errors)
-        });
+        return Err(error(ErrorCode::InvalidArgument, "agent id is not valid"));
+    }
+    errors.extend(response.errors);
+    if !errors.is_empty() {
+        return Err(contract_invalid(errors));
     }
 
     let ValidateContractRequest {
@@ -203,6 +241,21 @@ pub fn propose(
     })
 }
 
+/// Checks made before any network call: the workspace root and the intent length.
+fn check_request(
+    req: &GenerateProposedContractRequest,
+    workspace_root: &str,
+) -> Result<(), ErrorEnvelope> {
+    check_workspace_root(workspace_root)?;
+    if req.intent.chars().count() > MAX_INTENT_CHARS {
+        return Err(error(
+            ErrorCode::InvalidArgument,
+            &format!("intent must be at most {MAX_INTENT_CHARS} characters"),
+        ));
+    }
+    Ok(())
+}
+
 /// Same rule as `propose_from_template`: the root alone catches '' and '/', and the composed
 /// pattern catches a root that ends in '/**'.
 fn check_workspace_root(root: &str) -> Result<(), ErrorEnvelope> {
@@ -213,6 +266,29 @@ fn check_workspace_root(root: &str) -> Result<(), ErrorEnvelope> {
                 ErrorCode::InvalidArgument,
                 &format!("workspace root {reason}"),
             )
+        })
+}
+
+/// The path-based kinds. Other kinds take names (programs, hosts, servers, secrets) and are left to
+/// validation and human review.
+fn is_file_kind(kind: ActionKind) -> bool {
+    matches!(
+        kind,
+        ActionKind::FileRead | ActionKind::FileWrite | ActionKind::FileDelete
+    )
+}
+
+/// True when `resource` is `root` itself or a path below it. Compared on whole `/` segments, so
+/// `<root>x/**` is outside. A `.` or `..` segment is outside too.
+fn inside_root(resource: &str, root: &str) -> bool {
+    let Some(rest) = resource.strip_prefix(root) else {
+        return false;
+    };
+    rest.is_empty()
+        || rest.strip_prefix('/').is_some_and(|tail| {
+            !tail
+                .split('/')
+                .any(|segment| segment == "." || segment == "..")
         })
 }
 

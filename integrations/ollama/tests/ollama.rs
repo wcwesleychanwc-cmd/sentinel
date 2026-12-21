@@ -6,8 +6,8 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 use std::thread::{self, JoinHandle};
 
-use sentinel_contracts::validate_contract;
-use sentinel_ollama::{disabled_status, propose, status};
+use sentinel_contracts::{MAX_INTENT_CHARS, validate_contract};
+use sentinel_ollama::{SYSTEM_PROMPT, disabled_status, propose, status, user_message};
 use sentinel_types::{
     ActionKind, ContractStatus, DefaultEffect, Effect, ErrorCode, ErrorEnvelope,
     GenerateProposedContractRequest, LocalModelState, PolicyRuleInput, ProposalSource, Provenance,
@@ -488,4 +488,108 @@ fn non_loopback_endpoints_are_invalid_arguments_without_a_request() {
         );
         assert_eq!(code_of(result), ErrorCode::InvalidArgument, "{endpoint}");
     }
+}
+
+// ---- parse_proposal: containment and direct parsing ----
+
+/// Parses model text directly, with no server.
+fn parse(text: &str) -> Result<SecurityContract, ErrorEnvelope> {
+    sentinel_ollama::parse_proposal(text, &intent_request(AGENT), ROOT, &mut id_source(), NOW)
+}
+
+/// A one-rule proposal with the given effect, kind and resource.
+fn one_rule(effect: &str, kind: &str, resource: &str) -> String {
+    format!(
+        r#"{{"name":"x","rules":[{{"effect":"{effect}","actionKind":"{kind}","resource":"{resource}"}}]}}"#
+    )
+}
+
+#[test]
+fn file_rules_outside_the_workspace_root_are_rejected() {
+    let outside = [
+        ("allow", "file_read", "/etc/**"),
+        ("allow", "file_write", "/etc/hosts"),
+        ("allow", "file_delete", "/Users/someone/.ssh/**"),
+        ("allow", "file_read", "/synthetic/ws/../x"),
+        ("allow", "file_read", "/synthetic/ws/../x/**"),
+        ("allow", "file_read", "/synthetic/wsx/**"),
+        ("allow", "file_read", "/synthetic/ws-other/**"),
+        ("deny", "file_read", "/etc/**"),
+    ];
+    for (effect, kind, resource) in outside {
+        let err = parse(&one_rule(effect, kind, resource)).expect_err(resource);
+        assert_eq!(err.code, ErrorCode::ContractInvalid, "{resource}");
+        let details = err.details.expect("paths");
+        assert_eq!(
+            details["errors"][0]["path"],
+            json!("rules[0].resource"),
+            "{resource}"
+        );
+    }
+}
+
+#[test]
+fn file_rules_inside_the_workspace_root_are_accepted() {
+    for resource in [
+        "/synthetic/ws",
+        "/synthetic/ws/**",
+        "/synthetic/ws/src/**",
+        "/synthetic/ws/.env",
+    ] {
+        let effect = if resource.ends_with(".env") {
+            "deny"
+        } else {
+            "allow"
+        };
+        let contract = parse(&one_rule(effect, "file_read", resource))
+            .unwrap_or_else(|e| panic!("{resource}: {e:?}"));
+        assert_eq!(contract.rules[0].resource, resource);
+    }
+}
+
+#[test]
+fn network_shell_and_mcp_rules_are_not_containment_checked() {
+    let text = r#"{"name":"x","rules":[
+        {"effect":"allow","actionKind":"network_connect","resource":"docs.rs:443"},
+        {"effect":"require_approval","actionKind":"shell_exec","resource":"npm"},
+        {"effect":"allow","actionKind":"mcp_call","resource":"files/read"},
+        {"effect":"deny","actionKind":"secret_access","resource":"API_TOKEN"}
+    ]}"#;
+    assert_eq!(parse(text).expect("proposal").rules.len(), 4);
+}
+
+#[test]
+fn oversized_intent_is_invalid_argument_before_any_request() {
+    let mut req = intent_request(AGENT);
+    req.intent = "i".repeat(MAX_INTENT_CHARS + 1);
+    let result = propose(
+        &closed_endpoint(),
+        "llama3.2",
+        &req,
+        ROOT,
+        &mut id_source(),
+        NOW,
+    );
+    assert_eq!(code_of(result), ErrorCode::InvalidArgument);
+
+    // At the limit the request goes ahead, so the closed port is what fails.
+    req.intent = "i".repeat(MAX_INTENT_CHARS);
+    let result = propose(
+        &closed_endpoint(),
+        "llama3.2",
+        &req,
+        ROOT,
+        &mut id_source(),
+        NOW,
+    );
+    assert_eq!(code_of(result), ErrorCode::LocalModelUnavailable);
+}
+
+#[test]
+fn system_prompt_and_user_message_are_public_and_match_the_request() {
+    assert!(SYSTEM_PROMPT.contains("JSON"));
+    assert_eq!(
+        user_message(ROOT, "read the code"),
+        "Workspace root: /synthetic/ws\nIntent: read the code"
+    );
 }
