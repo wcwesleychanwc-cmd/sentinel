@@ -96,5 +96,6 @@ export class TauriTransport implements Transport {
   configureCloudModel = notYet;
   getCloudModelStatus = notYet;
   clearCloudKey = notYet;
+  listAiAccounts = notYet;
   subscribeEvents = notYet;
 }

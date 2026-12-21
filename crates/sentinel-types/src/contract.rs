@@ -20,6 +20,10 @@ pub enum ProposalSource {
     Template,
     LocalModel,
     CloudModel,
+    /// The user's own signed-in Claude Code tool.
+    ClaudeCode,
+    /// The user's own signed-in Codex tool.
+    Codex,
 }
 
 /// Invariant: the only accepted value is `"deny"`.

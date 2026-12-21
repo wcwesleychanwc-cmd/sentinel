@@ -286,6 +286,14 @@ fn round_trip_models() {
         "lastCheckedAt": T0,
         "provenance": "mock"
     }));
+    let account = json!({
+        "provider": "claude_code",
+        "state": "signed_out",
+        "lastCheckedAt": T0,
+        "provenance": "mock"
+    });
+    round_trip::<AiAccountStatus>(account.clone());
+    assert_rejects_unknown_field::<AiAccountStatus>(account);
     round_trip::<Agent>(agent_json());
     round_trip::<SecurityContract>(contract_json());
     let mut proposed = contract_json();
@@ -465,6 +473,13 @@ fn round_trip_operation_shapes() {
         "consentToSendIntent": false
     }));
     round_trip::<GetCloudModelStatusRequest>(json!({}));
+    round_trip::<ListAiAccountsRequest>(json!({}));
+    round_trip::<GenerateProposedContractRequest>(json!({
+        "agentId": AGENT_ID,
+        "intent": "Synthetic",
+        "engine": "codex",
+        "consentToSendIntent": true
+    }));
     round_trip::<ClearCloudKeyRequest>(json!({ "provider": "gemini" }));
 }
 
@@ -848,6 +863,18 @@ fn enum_wire_strings_are_exact() {
         (ProposalSource::Template, "template"),
         (ProposalSource::LocalModel, "local_model"),
         (ProposalSource::CloudModel, "cloud_model"),
+        (ProposalSource::ClaudeCode, "claude_code"),
+        (ProposalSource::Codex, "codex"),
+    ]);
+    assert_wire(&[
+        (AiAccountProvider::ClaudeCode, "claude_code"),
+        (AiAccountProvider::Codex, "codex"),
+    ]);
+    assert_wire(&[
+        (AiAccountState::NotInstalled, "not_installed"),
+        (AiAccountState::SignedOut, "signed_out"),
+        (AiAccountState::Ready, "ready"),
+        (AiAccountState::Error, "error"),
     ]);
     assert_wire(&[(Resolution::Approve, "approve"), (Resolution::Deny, "deny")]);
 }

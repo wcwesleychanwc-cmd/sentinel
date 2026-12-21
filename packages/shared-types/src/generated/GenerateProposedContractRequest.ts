@@ -2,4 +2,8 @@
 import type { CloudProvider } from "./CloudProvider";
 import type { ProposalSource } from "./ProposalSource";
 
-export type GenerateProposedContractRequest = { agentId: string, intent: string, engine?: ProposalSource, cloudProvider?: CloudProvider, };
+export type GenerateProposedContractRequest = { agentId: string, intent: string, engine?: ProposalSource, cloudProvider?: CloudProvider, 
+/**
+ * Required `true` for `claude_code` and `codex`: intent and workspace path leave the machine.
+ */
+consentToSendIntent?: boolean, };

@@ -4,6 +4,7 @@
 
 mod action;
 mod agent;
+mod ai_account;
 mod app;
 mod approval;
 mod cloud_model;
@@ -19,6 +20,7 @@ mod session;
 
 pub use action::*;
 pub use agent::*;
+pub use ai_account::*;
 pub use app::*;
 pub use approval::*;
 pub use cloud_model::*;

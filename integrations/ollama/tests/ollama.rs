@@ -110,6 +110,7 @@ fn intent_request(agent_id: &str) -> GenerateProposedContractRequest {
         intent: "read the code".to_owned(),
         engine: None,
         cloud_provider: None,
+        consent_to_send_intent: None,
     }
 }
 

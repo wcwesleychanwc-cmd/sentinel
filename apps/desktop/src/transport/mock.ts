@@ -1,5 +1,6 @@
 import type {
   Agent,
+  AiAccountStatus,
   AppStatus,
   ApprovalRequest,
   CalculatePermissionDiffRequest,
@@ -377,6 +378,16 @@ export class MockTransport implements Transport {
     if (!this.cloud[req.provider]) fail("invalid_argument", "Unknown cloud provider.");
     this.cloud[req.provider] = cloudDisabled(req.provider);
     return clone(this.cloud[req.provider]);
+  }
+
+  // The mock cannot run a provider tool, so both read as signed out, never ready.
+  async listAiAccounts(): Promise<AiAccountStatus[]> {
+    return (["claude_code", "codex"] as const).map((provider) => ({
+      provider,
+      state: "signed_out",
+      lastCheckedAt: nowIso(),
+      provenance: "mock",
+    }));
   }
 
   /** Delivers matching fixture events one per macrotask, in order. Resolves to an unsubscribe function. */
