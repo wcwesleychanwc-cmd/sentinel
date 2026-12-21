@@ -429,3 +429,28 @@ fn cancel_keeps_a_consumed_approval_as_approved() {
     assert_eq!(stored[0].status, ApprovalStatus::Approved);
     assert_eq!(queue.consume(APPROVAL, ACTION, T0), Effect::Deny);
 }
+
+#[test]
+fn summary_redacts_secrets_and_keeps_the_rest() {
+    let mut a = action(SESSION);
+    a.action_kind = ActionKind::ShellExec;
+    a.resource = "git push https://user:hunter2SYNTH@host/x --password hunter2SYNTH".to_owned();
+    let mut queue = ApprovalQueue::default();
+    let summary = queue
+        .request(APPROVAL.to_owned(), &a, None, T0)
+        .expect("valid")
+        .summary
+        .clone();
+    assert_eq!(
+        summary,
+        "ShellExec git push https://user:***@host/x --password ***"
+    );
+    assert!(!summary.contains("hunter2SYNTH"));
+}
+
+#[test]
+fn summary_of_a_plain_resource_is_unchanged() {
+    let queue = queue_with_pending();
+    let all = queue.list(&all_filter());
+    assert_eq!(all[0].summary, "FileWrite /synthetic/workspace/notes.txt");
+}

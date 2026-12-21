@@ -4,6 +4,7 @@
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::redact::redact_secrets;
 use sentinel_types::{
     ActionRequest, ApprovalRequest, ApprovalStatus, Effect, ErrorCode, ListApprovalsRequest,
     Resolution,
@@ -47,7 +48,8 @@ pub struct ApprovalQueue {
 impl ApprovalQueue {
     /// Opens a pending approval for `action`. The window defaults to 120 seconds and must be 1 to 600.
     /// The approval inherits the action's provenance.
-    /// shortcut: summary is the raw action kind and resource, not plain language. Replace it with the UI copy in P3-D2-01.
+    /// The resource in `summary` is redacted best-effort with [`redact_secrets`].
+    /// shortcut: summary is the action kind and resource, not plain language. Replace it with the UI copy in P3-D2-01.
     pub fn request(
         &mut self,
         approval_id: String,
@@ -64,7 +66,11 @@ impl ApprovalQueue {
             id: approval_id.clone(),
             action_id: action.id.clone(),
             session_id: action.session_id.clone(),
-            summary: format!("{:?} {}", action.action_kind, action.resource),
+            summary: format!(
+                "{:?} {}",
+                action.action_kind,
+                redact_secrets(&action.resource)
+            ),
             status: ApprovalStatus::Pending,
             requested_at: now.to_owned(),
             expires_at,
