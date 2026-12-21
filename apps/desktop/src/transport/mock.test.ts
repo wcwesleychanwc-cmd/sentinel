@@ -215,6 +215,24 @@ describe("MockTransport", () => {
     expect(await transport.stopSession({ sessionId: ACTIVE_SESSION })).toMatchObject({ state: "stopping" });
   });
 
+  it("revokePermissions rejects deny and require_approval rules and changes nothing", async () => {
+    const DENY = "rul_01J9Z3K8V0XQ7T5R2M4NRBX003";
+    const APPROVAL = "rul_01J9Z3K8V0XQ7T5R2M4NRBX004";
+    const transport = new MockTransport();
+    const enabledRules = async () =>
+      (await transport.listContracts({})).find((c) => c.id === ACTIVE_CONTRACT)?.rules.filter((r) => r.enabled).map((r) => r.id);
+    const before = await enabledRules();
+
+    await expect(transport.revokePermissions({ contractId: ACTIVE_CONTRACT, ruleIds: [DENY] })).rejects.toMatchObject({
+      code: "invalid_argument",
+      message: `only allow rules can be revoked; rule ${DENY} is deny`,
+    });
+    await expectCode(transport.revokePermissions({ contractId: ACTIVE_CONTRACT, ruleIds: [APPROVAL] }), "invalid_argument");
+    await expectCode(transport.revokePermissions({ contractId: ACTIVE_CONTRACT, ruleIds: [RULE, DENY] }), "invalid_argument");
+    await expectCode(transport.revokePermissions({ contractId: ACTIVE_CONTRACT, ruleIds: [] }), "invalid_argument");
+    expect(await enabledRules()).toEqual(before);
+  });
+
   it("revokePermissions without ruleIds revokes the contract and stops its live sessions", async () => {
     const transport = new MockTransport();
     const result = await transport.revokePermissions({ contractId: ACTIVE_CONTRACT });

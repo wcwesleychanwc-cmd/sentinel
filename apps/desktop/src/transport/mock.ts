@@ -274,11 +274,17 @@ export class MockTransport implements Transport {
   async revokePermissions(req: RevokePermissionsRequest): Promise<RevokePermissionsResponse> {
     const contract = this.need(this.contracts, req.contractId, "contract");
     if (contract.status === "revoked") fail("conflict", "contract is already revoked");
+    if (req.ruleIds?.length === 0) fail("invalid_argument", "ruleIds must name at least one rule");
 
     const targets =
       req.ruleIds === undefined
         ? contract.rules
         : [...new Set(req.ruleIds)].map((id) => this.need(contract.rules, id, "rule"));
+    // Only allow rules can be revoked: removing a deny or require_approval rule would widen access.
+    const restricting = req.ruleIds === undefined ? undefined : targets.find((rule) => rule.effect !== "allow");
+    if (restricting) {
+      fail("invalid_argument", `only allow rules can be revoked; rule ${restricting.id} is ${restricting.effect}`);
+    }
     for (const rule of targets) rule.enabled = false;
     if (req.ruleIds === undefined) {
       contract.status = "revoked";
