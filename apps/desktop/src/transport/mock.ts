@@ -112,9 +112,14 @@ export class MockTransport implements Transport {
   private readonly report: EvidenceReport = (reportFixtures as EvidenceReport[])[0];
 
   constructor() {
-    // Demo clock: fixture expiry times are static and long past, so reopen every pending window.
-    const expiresAt = new Date(Date.now() + 10 * 60_000).toISOString().replace(/\.\d{3}Z$/, "Z");
-    for (const approval of this.approvals) if (approval.status === "pending") approval.expiresAt = expiresAt;
+    // Demo clock: fixture times are static and long past, so re-time each pending window to open now, same length.
+    const start = Date.now();
+    for (const approval of this.approvals) {
+      if (approval.status !== "pending") continue;
+      const windowMs = Date.parse(approval.expiresAt) - Date.parse(approval.requestedAt);
+      approval.requestedAt = new Date(start).toISOString().replace(/\.\d{3}Z$/, "Z");
+      approval.expiresAt = new Date(start + windowMs).toISOString().replace(/\.\d{3}Z$/, "Z");
+    }
   }
 
   private need<T extends { id: string }>(items: T[], id: unknown, what: string): T {
@@ -274,11 +279,17 @@ export class MockTransport implements Transport {
   async revokePermissions(req: RevokePermissionsRequest): Promise<RevokePermissionsResponse> {
     const contract = this.need(this.contracts, req.contractId, "contract");
     if (contract.status === "revoked") fail("conflict", "contract is already revoked");
+    if (req.ruleIds?.length === 0) fail("invalid_argument", "ruleIds must name at least one rule");
 
     const targets =
       req.ruleIds === undefined
         ? contract.rules
         : [...new Set(req.ruleIds)].map((id) => this.need(contract.rules, id, "rule"));
+    // Only allow rules can be revoked: removing a deny or require_approval rule would widen access.
+    const restricting = req.ruleIds === undefined ? undefined : targets.find((rule) => rule.effect !== "allow");
+    if (restricting) {
+      fail("invalid_argument", `only allow rules can be revoked; rule ${restricting.id} is ${restricting.effect}`);
+    }
     for (const rule of targets) rule.enabled = false;
     if (req.ruleIds === undefined) {
       contract.status = "revoked";

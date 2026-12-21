@@ -172,8 +172,9 @@ describe("MockTransport", () => {
   it("demo clock: with real timers a pending approval exists and is not expired", async () => {
     const transport = new MockTransport();
     const pending = await transport.listApprovals({ status: "pending" });
-    expect(pending.length).toBeGreaterThan(0);
-    expect(pending.every((a) => Date.parse(a.expiresAt) > Date.now())).toBe(true);
+    expect(pending).toHaveLength(1);
+    expect(Date.parse(pending[0].expiresAt)).toBeGreaterThan(Date.now());
+    expect(Date.parse(pending[0].expiresAt) - Date.parse(pending[0].requestedAt)).toBe(2 * 60_000);
   });
 
   it("listApprovals filters by status and session", async () => {
@@ -213,6 +214,24 @@ describe("MockTransport", () => {
     expect(result.contract.status).toBe("active");
     expect(result.contract.rules.find((r) => r.id === RULE)?.enabled).toBe(false);
     expect(await transport.stopSession({ sessionId: ACTIVE_SESSION })).toMatchObject({ state: "stopping" });
+  });
+
+  it("revokePermissions rejects deny and require_approval rules and changes nothing", async () => {
+    const DENY = "rul_01J9Z3K8V0XQ7T5R2M4NRBX003";
+    const APPROVAL = "rul_01J9Z3K8V0XQ7T5R2M4NRBX004";
+    const transport = new MockTransport();
+    const enabledRules = async () =>
+      (await transport.listContracts({})).find((c) => c.id === ACTIVE_CONTRACT)?.rules.filter((r) => r.enabled).map((r) => r.id);
+    const before = await enabledRules();
+
+    await expect(transport.revokePermissions({ contractId: ACTIVE_CONTRACT, ruleIds: [DENY] })).rejects.toMatchObject({
+      code: "invalid_argument",
+      message: `only allow rules can be revoked; rule ${DENY} is deny`,
+    });
+    await expectCode(transport.revokePermissions({ contractId: ACTIVE_CONTRACT, ruleIds: [APPROVAL] }), "invalid_argument");
+    await expectCode(transport.revokePermissions({ contractId: ACTIVE_CONTRACT, ruleIds: [RULE, DENY] }), "invalid_argument");
+    await expectCode(transport.revokePermissions({ contractId: ACTIVE_CONTRACT, ruleIds: [] }), "invalid_argument");
+    expect(await enabledRules()).toEqual(before);
   });
 
   it("revokePermissions without ruleIds revokes the contract and stops its live sessions", async () => {

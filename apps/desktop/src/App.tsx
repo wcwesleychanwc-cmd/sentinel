@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { AppStatus, Transport } from "@sentinel/shared-types";
 import { ProvenanceBadge } from "./components/ProvenanceBadge";
+import { Approvals } from "./screens/Approvals";
 import { Contracts } from "./screens/Contracts";
 import { createTransport, isMockMode } from "./transport";
 
@@ -57,9 +58,9 @@ export function App({ transport: injected }: { transport?: Transport }) {
         Skip to main content
       </a>
       {showMock && (
-        <div className="mock-banner" role="status">
+        <output className="mock-banner">
           {MOCK_BANNER}
-        </div>
+        </output>
       )}
       <header className="app-header">
         <span className="app-name">SENTINEL</span>
@@ -94,8 +95,21 @@ export function App({ transport: injected }: { transport?: Transport }) {
           <h1 ref={headingRef} tabIndex={-1}>
             {section}
           </h1>
-          {section !== "Contracts" && <p>Not built yet.</p>}
-          {section === "Contracts" && (transport === undefined ? <p>Loading…</p> : <Contracts transport={transport} />)}
+          {section !== "Contracts" && section !== "Approvals" && <p>Not built yet.</p>}
+          {section === "Contracts" && (transport !== undefined ? (
+              <Contracts transport={transport} />
+            ) : load.state === "error" ? (
+              <p>Error: {load.code}</p>
+            ) : (
+              <p>Loading…</p>
+            ))}
+          {section === "Approvals" && (transport !== undefined ? (
+              <Approvals transport={transport} />
+            ) : load.state === "error" ? (
+              <p>Error: {load.code}</p>
+            ) : (
+              <p>Loading…</p>
+            ))}
         </main>
       </div>
     </div>
