@@ -178,14 +178,16 @@ main {
   gap: 16px;
 }
 
-.contract {
+.contract,
+.approval {
   padding: 16px;
   border: 1px solid var(--border-strong);
   border-radius: 4px;
   background: var(--surface-charcoal);
 }
 
-.contract h2 {
+.contract h2,
+.approval h3 {
   margin: 0 0 8px;
   font-size: 1.1rem;
 }
@@ -198,7 +200,8 @@ main {
   margin: 0 0 4px;
 }
 
-.contract .status {
+.contract .status,
+.approval .status {
   font-weight: 600;
 }
 
