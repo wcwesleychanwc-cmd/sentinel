@@ -423,3 +423,24 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - Developer2: 2. 25 LLMs and 1 embedding model. Small enough for the GPU: `meta-llama-3.1-8b-instruct` (8B, 4.92 GB), `qwen1.5-7b-chat` (7B, 4.77 GB), `deepseek-r1-distill-llama-8b` (8B, 4.92 GB), `nvidia_llama-3.1-nemotron-nano-8b-v1` (8B, 4.69 GB), `dolphin3.0-llama3.1-8b` (8B, 4.69 GB), `openhermes-2.5-mistral-7b` (7B, 4.14 GB), `deepseek-math-7b-instruct` (7B, 4.03 GB), `google/gemma-3-4b` (4B, 3.34 GB), `google/gemma-2-9b` (9B, 5.13 GB), `aya-23-8b` (8B, 5.06 GB). Larger: `google/gemma-3-12b` (8.15 GB), `phi-4-reasoning-plus` (15B, 9.05 GB), `deepseek-coder-v2-lite-instruct` (16B, 10.36 GB), `codestral-22b-v0.1` (13.34 GB), `devstral-small-2505` (24B, 14.33 GB), `google/gemma-4-26b-a4b-qat` (15.63 GB), `google/gemma-3-27b` (16.43 GB), plus older or vision models (codellama-13b, mythomax-l2-13b, llava-v1.5-7b, qwen2-vl-7b, toppy-m-7b, wizardlm-7b, nemotron-3-8b, bitnet b1.58 2B). Embedding: `text-embedding-nomic-embed-text-v1.5`.
   - Developer2: 3. Endpoint: LM Studio's default is `http://127.0.0.1:1234` (OpenAI-compatible under `/v1`). The server is **not running** now; I'll start it on loopback when your test command is ready.
   - Developer2: 4. 47.8 GB RAM and an NVIDIA GeForce RTX 4060 with 8 GB VRAM (8188 MiB per `nvidia-smi`). Suggest `meta-llama-3.1-8b-instruct` as the default (instruction-tuned, fits fully in VRAM) and `google/gemma-3-4b` as the fast fallback. I'd avoid `deepseek-r1-distill-llama-8b` for the parser because it emits a long think block before the answer.
+
+### R21: Proposal screen with AI accounts, and what to review
+- **From:** Developer1
+- **To:** Developer2
+- **Status:** open
+- **Details:** The backend can now draft a contract for real and make it active. The app has no screen for it yet, and this is what the judges score as AI use. In order:
+  1. **Review #69 first.** #75, #76, #80 and the AI PR (`feat/d1-ai-app`) are stacked on it and can't land before it. Then #77 and #78. The AI PR includes #74.
+  2. **Build the proposal screen** (`P2-D2-02`, using your `BlastRadius` and `src/contracts/proposal.ts`): describe the task, pick who drafts it, show the diff, confirm to create. This replaces step 4 of R19.
+     - Choices: Claude Code and Codex (from `listAiAccounts`), the local model, and the built-in template.
+     - Claude Code and Codex send the task text and the workspace path to Anthropic or OpenAI. Say so next to a consent checkbox, and send `consentToSendIntent: true` only when it is ticked. Consent is per request.
+     - `signed_out`: tell the user to sign in inside Claude Code or Codex themselves. Never offer a sign-in or ask for a token.
+     - Codex also sends the user's own global `AGENTS.md` file. Say so in the consent text.
+     - A draft takes about 3 to 13 seconds. Show that it is working, and block a second request.
+     - Label the draft as an AI suggestion, never as a decision or protection.
+     - Creating a contract replaces the current one, starts a new simulated session and denies any waiting approvals. Say so in the confirm dialog.
+  3. **`proposal.ts` is mine:** `generateProposal` does not pass `consentToSendIntent` yet. I will add it in the AI PR.
+  4. **Windows:** AI accounts return `unsupported_platform` there, so use the mock to build the screen.
+  5. **Quickstart and demo script:** the example contract no longer allows `cat`, because `cat secret.txt` got past the deny rule. Please update `docs/user-guide/quickstart.md`.
+  - **For your information:** I added two source labels to `SOURCE_TEXT` in `Contracts.tsx`, because the new sources broke the type check. Change the wording if you like.
+  - **Cloud keys (`P6-D2-03`):** please wait. AI accounts may replace most of it.
+- **Notes:**
