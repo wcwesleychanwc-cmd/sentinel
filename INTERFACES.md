@@ -164,7 +164,7 @@ State machine:
 | id | string (`apr_`) | yes | |
 | actionId | string (`act_`) | yes | |
 | sessionId | string (`ses_`) | yes | |
-| summary | string | yes | Plain-language description of what is being requested |
+| summary | string | yes | Description of what is being requested. The backend builds it from the action kind and resource and redacts secret-shaped parts as `***` (URL userinfo passwords, `key=value` and `--key value` with a secret-like key, `Authorization` credentials, well-known token prefixes, long mixed-case strings). Best-effort and for display only: it is not a security boundary and can miss a secret |
 | status | enum: pending, approved, denied, expired | yes | |
 | requestedAt | timestamp | yes | |
 | expiresAt | timestamp | yes | Always finite. Default window 2 minutes after `requestedAt`, maximum 10 minutes |
@@ -231,6 +231,8 @@ Each `Capability` entry:
 | notes | string | no | |
 
 The UI shows `enforced` as protection only when `verified` is true. Otherwise it shows "Unverified".
+
+The backend rejects, when parsing, a capability with `verified: true` and no `evidenceRef`, and any EnforcementCapabilities whose `provenance` is `mock` or `simulated` and that holds a capability with status `enforced` or `verified: true`.
 
 ### EvidenceReport
 
@@ -337,7 +339,7 @@ No operation accepts a PolicyDecision, an EnforcementCapabilities change, or a `
 | 0.1.0 | 2026-12-20 | Initial draft | #1 | merged |
 | 0.2.0 | 2026-12-20 | Approval window 2 min default, 10 min max. Revoking a whole contract stops its sessions. Audit page limit 50 default, 200 max. Fixed `PolicyRuleInput` wording (PolicyRule has no provenance field). Resource pattern syntax per `actionKind`. No wire shape changes | #7 | approved: both developers |
 | 0.3.0 | 2026-12-20 | Local AI is a required feature (still never required for protection). Optional cloud providers (Anthropic, OpenAI, Gemini) with write-only API keys in the OS keychain: CloudModelStatus, configure_cloud_model, get_cloud_model_status, clear_cloud_key. `generate_proposed_contract` gains optional `engine` and `cloudProvider`. SecurityContract gains optional `proposalSource`. Additive only. ProposalEngine merged into ProposalSource; engine/cloudProvider consistency rule added (mismatch is `invalid_argument`). Explicit `engine` never falls back; a not-ready local model gives `local_model_unavailable`, missing cloud consent gives `approval_required`. `consentToSendIntent: false` revokes consent immediately; the API key is write-only and never returned | pending | pending: both developers |
-| 0.4.0 | 2026-12-20 | File glob forms for deny and `require_approval` rules (`**` segments, `*` inside a segment). Allow rules unchanged. Documented the network rule behavior, PermissionGraph node ids, edge direction and change marking. Removed Cedar mentions (the evaluator is plain Rust). Added `list_contracts` (new `ListContractsRequest`; `Transport` gains `listContracts`). `revoke_permissions` `ruleIds` must name `allow` rules (`invalid_argument` otherwise) | - | proposed |
+| 0.4.0 | 2026-12-20 | File glob forms for deny and `require_approval` rules (`**` segments, `*` inside a segment). Allow rules unchanged. Documented the network rule behavior, PermissionGraph node ids, edge direction and change marking. Removed Cedar mentions (the evaluator is plain Rust). Added `list_contracts` (new `ListContractsRequest`; `Transport` gains `listContracts`). `revoke_permissions` `ruleIds` must name `allow` rules (`invalid_argument` otherwise). `EnforcementCapabilities`/`Capability` parsing rejects `verified: true` without `evidenceRef` and mock or simulated data that is `enforced` or verified (no wire shape change; mock fixtures now use `advisory`). `ApprovalRequest.summary` has secret-shaped parts redacted as `***` (best-effort, display only) | - | proposed |
 
 ## 0.3.0 notes
 
