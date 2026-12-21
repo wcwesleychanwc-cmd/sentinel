@@ -1,8 +1,12 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type {
+  Agent,
+  AiAccountStatus,
+  CreateContractRequest,
   ErrorEnvelope,
   ListContractsRequest,
+  LocalModelStatus,
   PermissionGraph,
   PolicyRule,
   RevokePermissionsResponse,
@@ -410,5 +414,99 @@ describe("Contract blast radius", () => {
     expect(await within(card).findByRole("heading", { level: 3, name: "Added (6)" })).toBeTruthy();
     expect(within(card).getByText("No base contract: every permission is listed as added.")).toBeTruthy();
     expect(within(card.querySelector(".blast-radius") as HTMLElement).getByText("Mock data", { selector: ".badge" })).toBeTruthy();
+  });
+});
+
+describe("Contract draft with AI", () => {
+  // Synthetic fixtures for the draft screen's status and agent calls.
+  const draftAgent: Agent = {
+    id: "agt_test",
+    kind: "claude_code",
+    displayName: "Demo agent",
+    status: "configured",
+    provenance: "simulated",
+    createdAt: "2026-12-01T09:00:00Z",
+    updatedAt: "2026-12-01T09:00:00Z",
+  };
+  const draftFakes: Partial<Transport> = {
+    listAgents: vi.fn(async (): Promise<Agent[]> => [draftAgent]),
+    listAiAccounts: vi.fn(async (): Promise<AiAccountStatus[]> => []),
+    getLocalModelStatus: vi.fn(
+      async (): Promise<LocalModelStatus> => ({
+        provider: "ollama",
+        state: "disabled",
+        endpoint: "http://127.0.0.1:11434",
+        authority: "advisory",
+        lastCheckedAt: "2026-12-20T09:00:00Z",
+        provenance: "simulated",
+      }),
+    ),
+  };
+
+  it("Draft with AI opens the screen, and Cancel returns focus there and reloads the list", async () => {
+    const transport = fakeTransport(draftFakes);
+    await renderContracts(transport);
+
+    fireEvent.click(screen.getByRole("button", { name: "Draft with AI" }));
+    expect(await screen.findByRole("heading", { level: 2, name: "Draft with AI" })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(await screen.findByRole("heading", { level: 2, name: "Newer proposal" })).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Draft with AI" })));
+    // Once when the screen loads, once after the cancel.
+    expect(transport.listContracts).toHaveBeenCalledTimes(2);
+  });
+
+  it("creating a drafted contract reloads the list, so the previous active contract shows as superseded", async () => {
+    // Stateful like the backend: a create supersedes the active contract of the same agent.
+    const stored: SecurityContract[] = [proposed, active];
+    const transport = fakeTransport({
+      ...draftFakes,
+      listContracts: vi.fn(async () => [...stored]),
+      generateProposedContract: vi.fn(async (): Promise<SecurityContract> => {
+        const draft: SecurityContract = { ...proposed, id: "ctr_draft", name: "Drafted contract", intent: "Read the project", proposalSource: "template", rules: [] };
+        stored.unshift(draft);
+        return draft;
+      }),
+      validateContract: vi.fn(async () => ({ valid: true, errors: [] })),
+      createContract: vi.fn(async (req: CreateContractRequest): Promise<SecurityContract> => {
+        stored.forEach((c, i) => {
+          if (c.status === "active" && c.agentId === req.agentId) stored[i] = { ...c, status: "superseded" };
+        });
+        const created: SecurityContract = {
+          id: "ctr_created",
+          agentId: req.agentId,
+          name: req.name,
+          status: "active",
+          defaultEffect: "deny",
+          rules: [],
+          approvedAt: "2026-12-20T10:00:00Z",
+          provenance: "mock",
+          createdAt: "2026-12-20T10:00:00Z",
+          updatedAt: "2026-12-20T10:00:00Z",
+        };
+        stored.unshift(created);
+        return created;
+      }),
+    });
+    await renderContracts(transport);
+
+    fireEvent.click(screen.getByRole("button", { name: "Draft with AI" }));
+    await screen.findByRole("heading", { level: 2, name: "Draft with AI" });
+    await screen.findByRole("option", { name: "Demo agent" });
+    await waitFor(() => expect(screen.queryByText("Checking…")).toBeNull());
+    fireEvent.change(screen.getByLabelText("Describe the task"), { target: { value: "Read the project" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Built-in template (no AI)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Draft contract" }));
+    await screen.findByRole("heading", { level: 3, name: "Template suggestion: Drafted contract" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Create contract…" }));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Create" }));
+
+    expect(await screen.findByText("Created Drafted contract. Status: active.")).toBeTruthy();
+    // The reload is async, and the dialog's aria-hiding can clear a moment after the notice appears.
+    const older = (await screen.findByRole("heading", { level: 2, name: "Older contract" })).closest("li") as HTMLElement;
+    await waitFor(() => expect(within(older).getByText("Superseded")).toBeTruthy());
   });
 });

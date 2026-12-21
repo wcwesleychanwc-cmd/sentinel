@@ -55,26 +55,33 @@ const CREATE_CONSEQUENCE =
 
 const validOk = async (): Promise<ValidateContractResponse> => ({ valid: true, errors: [] });
 
-const fakeTransport = (overrides: Partial<Transport> = {}): Transport =>
-  ({
-    listContracts: vi.fn(async () => [existing]),
+// Stateful: the list reloads after a create, so it must show what the backend now holds.
+const fakeTransport = (overrides: Partial<Transport> = {}): Transport => {
+  const stored: SecurityContract[] = [existing];
+  return {
+    listContracts: vi.fn(async () => [...stored]),
     listAgents: vi.fn(async () => agents),
     validateContract: vi.fn(validOk),
-    createContract: vi.fn(async (req: CreateContractRequest): Promise<SecurityContract> => ({
-      id: "ctr_created",
-      agentId: req.agentId,
-      // The backend's copy of the name, not the request's, so the test shows the notice uses the response.
-      name: `${req.name} (saved)`,
-      status: "active",
-      defaultEffect: "deny",
-      rules: [],
-      approvedAt: "2026-12-20T10:00:00Z",
-      provenance: "mock",
-      createdAt: "2026-12-20T10:00:00Z",
-      updatedAt: "2026-12-20T10:00:00Z",
-    })),
+    createContract: vi.fn(async (req: CreateContractRequest): Promise<SecurityContract> => {
+      const created: SecurityContract = {
+        id: "ctr_created",
+        agentId: req.agentId,
+        // The backend's copy of the name, not the request's, so the test shows the notice uses the response.
+        name: `${req.name} (saved)`,
+        status: "active",
+        defaultEffect: "deny",
+        rules: [],
+        approvedAt: "2026-12-20T10:00:00Z",
+        provenance: "mock",
+        createdAt: "2026-12-20T10:00:00Z",
+        updatedAt: "2026-12-20T10:00:00Z",
+      };
+      stored.unshift(created);
+      return created;
+    }),
     ...overrides,
-  }) as unknown as Transport;
+  } as unknown as Transport;
+};
 
 // Rendered inside <main> as App does, so the axe region rule sees a landmark.
 const renderContracts = async (transport: Transport) => {
@@ -290,8 +297,13 @@ describe("Contract editor: create", () => {
       expect.objectContaining({ agentId: "agt_one", name: "Synthetic ops contract", userConfirmed: true }),
     );
     expect(screen.queryByRole("heading", { level: 2, name: "New contract" })).toBeNull();
-    const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
-    expect(headings).toEqual(["Synthetic ops contract (saved)", "Newer proposal"]);
+    // The list reloads from the backend after the create, so wait for it.
+    await waitFor(() =>
+      expect(screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent)).toEqual([
+        "Synthetic ops contract (saved)",
+        "Newer proposal",
+      ]),
+    );
   });
 
   it("shows no success text until createContract resolves", async () => {
@@ -379,8 +391,8 @@ describe("Contract editor: create", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Create" }));
 
     expect(await screen.findByText("Created Synthetic ops contract. Status: active.")).toBeTruthy();
-    const first = screen.getAllByRole("heading", { level: 2 })[0];
-    expect(first.textContent).toBe("Synthetic ops contract");
+    // The list reloads from the backend. Contracts saved in the same second tie on updatedAt, so only presence is checked.
+    await waitFor(() => expect(screen.getByRole("heading", { level: 2, name: "Synthetic ops contract" })).toBeTruthy());
   });
 
   it("passes an axe check with rules and errors shown, and with the confirm dialog open", async () => {

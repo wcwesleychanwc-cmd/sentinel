@@ -40,7 +40,7 @@ Work one task ID per branch. Update this file in the same PR. Status values: `to
 | P2-D1-03 | `sentinel-policy`: evaluate ActionRequest to PolicyDecision | D1 | P2-D1-01, P2-D1-02 | done | Tests: no matching allow gives deny. Deny overrides allow. Evaluator error gives deny (SEC-01, SEC-02) | `crates/sentinel-policy/tests/evaluate.rs` |
 | P2-D1-04 | `generate_proposed_contract` using deterministic templates first | D1 | P2-D1-02 | in-progress | Output has status `proposed` and is never active. Creating an active contract requires `userConfirmed` | `apps/desktop/src-tauri/tests/contracts.rs` (branch `feat/d1-ai-app`) |
 | P2-D2-01 | Contract editor against MockTransport | D1 | P1-D2-01 | in-progress | Editor creates and edits inputs matching INTERFACES.md. Shows validation errors from the error envelope | - |
-| P2-D2-02 | Proposal review flow with explicit confirm. The diff comes from the backend (`calculate_permission_diff`); the UI only displays it | D1 | P1-D2-01, P5-D1-01 | in-progress | Proposals cannot be applied without an explicit confirm action. Shows `proposalSource` (needs interface v0.3.0, PR #14). Verified with mock data | - |
+| P2-D2-02 | Proposal review flow with explicit confirm. The diff comes from the backend (`calculate_permission_diff`); the UI only displays it | D1 | P1-D2-01, P5-D1-01 | in-progress | Proposals cannot be applied without an explicit confirm action. Shows `proposalSource` (needs interface v0.3.0, PR #14). Verified with mock data | `apps/desktop/src/screens/DraftContract.test.tsx` (branch `feat/d1-draft-screen`) |
 | P2-D2-03 | Contract list and revoke action | D2 | P1-D2-01 | done | Revoke calls `revoke_permissions` and shows the returned state. Keyboard operable | - |
 
 ## P3: Claude Code integration and authorization hook
@@ -84,7 +84,7 @@ Work one task ID per branch. Update this file in the same PR. Status values: `to
 | P6-D1-04 | Optional cloud providers (Anthropic, OpenAI, Gemini) for proposals, keys in the OS keychain | D1 | P6-D1-03 | in-progress | Off by default. Enabling needs consent. Key never returned, logged, exported or stored outside the keychain (tests grep events, logs and exports). Never used without `engine: cloud_model`. Licence of any keychain or HTTP crate recorded first | #14 |
 | P6-D2-01 | Evidence export and audit history UI | D2 | P1-D2-01 | in-progress | Export shows generated file path. Mock reports carry a visible label | - |
 | P6-D2-02 | Local model settings UI using `configure_local_model` | D2 | P1-D2-01 | todo | Settings show `advisory` authority and current state. Required | - |
-| P6-D2-03 | Cloud provider settings UI: key entry, consent, clear key, and the proposal engine picker | D2 | P1-D2-01 | todo | The key field is write-only and never shown again. Consent text names the provider and says intent text is sent. Proposals show their `proposalSource` label | - |
+| P6-D2-03 | Cloud provider settings UI: key entry, consent and clear key. Dropped for the deadline: AI accounts replace it. The proposal engine picker is in P2-D2-02 | D2 | P1-D2-01 | todo | The key field is write-only and never shown again. Consent text names the provider and says intent text is sent. Proposals show their `proposalSource` label | - |
 
 ## P7: Cross-platform validation and hardening
 
