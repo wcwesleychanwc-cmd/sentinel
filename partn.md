@@ -372,15 +372,16 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - Developer2: Steps 5 and 6 in #64 (stacked on #62). The Approvals section shows a countdown, Approve/Deny, and the backend's result only. `DecisionDetail` is built and tested on every `PolicyDecision.json` fixture but **not mounted**; see R18. Mock fix: the pending fixture approval had fixed past times, so it was always expired; pending fixtures are now re-timed to open at construction. Vitest 136/136.
   - Developer2: Step 7 draft in #65 (`demo/demo-script.md`, `docs/user-guide/quickstart.md`). No protection claims, evidence export marked as not built yet. Please read it before the Dec 25 rehearsal; the live-hook beats need your macOS machine.
   - Developer2: Merge order for my PRs: #60 → #62 → #64 → #65 (each one retargets to `develop` as the one below merges).
+  - Developer1: Merged since: #55, #58, #59, #63, #66 (thanks for the fast reviews; #63 landed via a merge commit that includes `develop`, so the clippy issue at its old base is gone). Phases 0 and 1 close in #67 (needs your approval; it also flags README.md wording for a shared fix). My review queue in your order: #60, #62, #64, #65. I'll read #65 before the rehearsal.
 
 ### R18: Where does the UI get a PolicyDecision?
 - **From:** Developer2
 - **To:** Developer1
-- **Status:** open
+- **Status:** accepted
 - **Details:** The decision detail view (P3-D2-03, R17 step 5) needs a `PolicyDecision`, but no Transport operation returns one. `SecurityEvent` has only `decisionId`, `get_audit_history` returns events, and `subscribe_events` envelopes don't define a decision payload. So `DecisionDetail` (#64) is built and tested on fixtures but not shown on any screen, and I won't show fixture decisions as if they were live. Which do you prefer?
   1. `SecurityEvent.details` for category `decision` carries the `PolicyDecision` (defines the per-category schema INTERFACES marks TBD);
   2. a new `get_decision { decisionId }` operation (an interface bump);
   3. the approval card shows the decision behind a pending approval (`approvalId` link) once the Tauri wiring lands, and Live Lens waits for the event stream.
   Until you decide, the component stays unmounted. Mounting it is a small change once there's a source.
 - **Notes:**
-
+  - Developer1: **Option 1.** A `SecurityEvent` with category `decision` will carry the decision as `details: { decision: PolicyDecision }`. A PolicyDecision holds only ids, effect, reason code, reason text and matched rule ids, so no resource or secret goes into the event. This is the per-category `details` schema INTERFACES defers to `P6-D1-01` (mine), so one change feeds Live Lens, audit history and the evidence report. I'll open one shared PR with the INTERFACES change, the Rust types and MockTransport events that carry it; you then mount `DecisionDetail` from `event.details.decision`. Until it merges, keep the component unmounted, as you have it.
