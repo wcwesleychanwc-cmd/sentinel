@@ -9,11 +9,11 @@ Work one task ID per branch. Update this file in the same PR. Status values: `to
 | ID | Description | Owner | Depends on | Status | Acceptance criteria | PR |
 |----|-------------|-------|------------|--------|---------------------|----|
 | P0-D1-01 | Create repository: Apache-2.0, `main` and `develop`, `main` protected against force-push and deletion | D1 | none | done | Repository exists on GitHub with the licence file, both branches, and protection on `main` | - |
-| P0-D1-02 | Foundation documentation set (CLAUDE.md, ARCHITECTURE.md, INTERFACES.md, and the rest) | D1 | P0-D1-01 | in-progress | All files present, relative links resolve, no unverified capability claimed | pending |
+| P0-D1-02 | Foundation documentation set (CLAUDE.md, ARCHITECTURE.md, INTERFACES.md, and the rest) | D1 | P0-D1-01 | done | All files present, relative links resolve, no unverified capability claimed | `STATUS.md` (link check recorded) |
 | P0-D1-03 | Verify toolchain and licences for Cedar, Tauri 2 and the official MCP SDK, plus Rust stable and Node LTS | D1 | none | done | Throwaway spike builds each component with the pinned toolchain. Results and licences recorded in PR and THIRD_PARTY_NOTICES.md. No dependency added before this | pending |
 | P0-D1-04 | Pin toolchain versions and check commands (fmt, clippy, test, typecheck, lint) | D1 | P0-D1-03 | done | Versions and commands written into CONTRIBUTING.md. Commands run successfully on a clean clone | - |
 | P0-D1-05 | CI baseline: required checks on PRs into `develop`, and `develop` protected against force-push and deletion | D1 | P0-D1-04 | done | A failing check blocks merge. Force-push to `develop` is rejected. Recorded in STATUS.md | - |
-| P0-D1-06 | Threat model: assets, attackers, trust boundaries, STRIDE threats mapped to mitigations and SEC tests | D1 | P0-D1-02 | in-progress | `docs/threat-model/THREAT_MODEL.md` exists, links each threat to a test or task, and states residual risks. Revisited after `P3-D1-01` and `P4-D1-02` | pending |
+| P0-D1-06 | Threat model: assets, attackers, trust boundaries, STRIDE threats mapped to mitigations and SEC tests | D1 | P0-D1-02 | done | `docs/threat-model/THREAT_MODEL.md` exists, links each threat to a test or task, and states residual risks. Revisited after `P3-D1-01` and `P4-D1-02` | `docs/threat-model/THREAT_MODEL.md` v2 (2026-12-21) |
 | P0-D2-01 | Accept collaborator invitation and confirm clone, checkout of `develop`, and branch creation | D2 | none | done | Developer 2 can clone, check out `develop`, and push a `feat/d2-` branch. STATUS.md updated | - |
 | P0-D2-02 | Review INTERFACES.md v0.1.0 draft and record concerns | D2 | P0-D1-02 | done | Each concern recorded as a comment or change request on the draft PR. Output feeds P1-D1-01 | - |
 | P0-D2-03 | Verify licences for React Flow, Recharts, Tailwind and accessible UI primitives | D2 | none | done | Each library's licence and version recorded in THIRD_PARTY_NOTICES.md in the PR that adds it. No dependency added before this | - |
@@ -24,12 +24,12 @@ Work one task ID per branch. Update this file in the same PR. Status values: `to
 |----|-------------|-------|------------|--------|---------------------|----|
 | P1-D1-01 | Approve INTERFACES.md v0.2.0, resolving or explicitly deferring every open decision | D1 | P0-D2-02 | done | Both developers approve via shared-interface PR. Change log updated | - |
 | P1-D1-02 | Serde models and TypeScript types in `packages/shared-types` matching INTERFACES.md | D1 | P1-D1-01 | done | Types cover every model and enum. Serialization round-trip tests pass | - |
-| P1-D1-03 | Wire-shape contract tests for operations and the error envelope | D1 | P1-D1-02 | in-progress | Tests fail when a response shape drifts from INTERFACES.md | - |
+| P1-D1-03 | Wire-shape contract tests for operations and the error envelope | D1 | P1-D1-02 | done | Tests fail when a response shape drifts from INTERFACES.md | `crates/sentinel-types/tests/wire.rs` |
 | P1-D1-04 | `sentinel-core`: `get_app_status` with platform detection and capability reporting (everything `unsupported` and unverified until tests prove otherwise) | D1 | P1-D1-02 | done | Every capability listed once, none enforced or verified. Round-trips through strict wire types. RFC 3339 timestamps checked against `date -u` | #17 |
 | P1-D2-01 | Transport interface and MockTransport in `apps/desktop/src` | D2 | P1-D1-02 | done | Every operation callable through MockTransport. All output has `provenance: "mock"`. Not reachable in release builds | - |
 | P1-D2-02 | Synthetic fixtures in `tests/fixtures` for every model | D2 | P1-D1-02 | done | Fixtures cover every enum value and each session state. Contain no real secrets or user data | PR #18 |
 | P1-D1-05 | Generate/refresh tests/fixtures from Rust types (adopts PR #18 files) | D1 | P1-D1-02 | done | Fixtures cover every model, every enum value and each session state. No real secrets or user data. MockTransport loads them | Superseded: fixtures from PR #18, strict Rust parse tests in PR #29 |
-| P1-D2-03 | Navigation shell with provenance badge component | D2 | P0-D2-03, P1-D2-01 | in-progress | Non-real data shows a distinct label. Keyboard-only navigation works. Automated accessibility checks pass | - |
+| P1-D2-03 | Navigation shell with provenance badge component | D2 | P0-D2-03, P1-D2-01 | done | Non-real data shows a distinct label. Keyboard-only navigation works. Automated accessibility checks pass | #53 |
 
 ## P2: Contracts and Cedar policy engine
 
@@ -40,7 +40,7 @@ Work one task ID per branch. Update this file in the same PR. Status values: `to
 | P2-D1-03 | `sentinel-policy`: evaluate ActionRequest to PolicyDecision | D1 | P2-D1-01, P2-D1-02 | done | Tests: no matching allow gives deny. Deny overrides allow. Evaluator error gives deny (SEC-01, SEC-02) | `crates/sentinel-policy/tests/evaluate.rs` |
 | P2-D1-04 | `generate_proposed_contract` using deterministic templates first | D1 | P2-D1-02 | in-progress | Output has status `proposed` and is never active. Creating an active contract requires `userConfirmed` | - |
 | P2-D2-01 | Contract editor against MockTransport | D1 | P1-D2-01 | in-progress | Editor creates and edits inputs matching INTERFACES.md. Shows validation errors from the error envelope | - |
-| P2-D2-02 | Proposal review flow with explicit confirm. The diff comes from the backend (`calculate_permission_diff`); the UI only displays it | D1 | P1-D2-01, P5-D1-01 | todo | Proposals cannot be applied without an explicit confirm action. Shows `proposalSource` (needs interface v0.3.0, PR #14). Verified with mock data | - |
+| P2-D2-02 | Proposal review flow with explicit confirm. The diff comes from the backend (`calculate_permission_diff`); the UI only displays it | D1 | P1-D2-01, P5-D1-01 | in-progress | Proposals cannot be applied without an explicit confirm action. Shows `proposalSource` (needs interface v0.3.0, PR #14). Verified with mock data | - |
 | P2-D2-03 | Contract list and revoke action | D2 | P1-D2-01 | in-progress | Revoke calls `revoke_permissions` and shows the returned state. Keyboard operable | - |
 
 ## P3: Claude Code integration and authorization hook

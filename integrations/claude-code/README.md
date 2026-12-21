@@ -1,6 +1,6 @@
 # sentinel-hook (Claude Code PreToolUse hook)
 
-`P3-D1-02`. **Not yet protection: live tests pending (P3-D1-01).** This is a library plus binary with tests. It is not wired into a running app and has not been run inside Claude Code.
+`P3-D1-02`. **Not yet protection.** This is a library plus binary with tests. It is not wired into a running app. It has been run inside Claude Code against the dev-only server only: see [live/RESULTS-2026-12-20.md](live/RESULTS-2026-12-20.md) and [live/RESULTS-2026-12-21-approvals.md](live/RESULTS-2026-12-21-approvals.md).
 
 ## Register
 

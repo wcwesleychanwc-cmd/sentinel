@@ -2460,6 +2460,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "sentinel-ollama"
+version = "0.1.0"
+dependencies = [
+ "sentinel-contracts",
+ "sentinel-types",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "sentinel-policy"
 version = "0.1.0"
 dependencies = [

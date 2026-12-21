@@ -21,7 +21,7 @@ pub use templates::{TEMPLATES, Template, propose_from_template};
 
 const MAX_NAME_CHARS: usize = 200;
 const MAX_DESCRIPTION_CHARS: usize = 500;
-const MAX_INTENT_CHARS: usize = 4000;
+pub const MAX_INTENT_CHARS: usize = 4000;
 const MAX_RULES: usize = 1000;
 
 /// Collects every contract error. `valid` is true exactly when `errors` is empty.
