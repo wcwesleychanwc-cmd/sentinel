@@ -99,6 +99,6 @@ Work one task ID per branch. Update this file in the same PR. Status values: `to
 | ID | Description | Owner | Depends on | Status | Acceptance criteria | PR |
 |----|-------------|-------|------------|--------|---------------------|----|
 | P8-D1-01 | Final architecture and threat-model docs, then develop to main release | D1 | P7-D1-02 | todo | Docs state only verified capabilities. Release from `develop` to `main` tagged | - |
-| P8-D2-01 | User guide and demo script | D2 | P7-D2-01 | todo | Guide matches the shipped UI. Demo runs from a clean checkout | - |
+| P8-D2-01 | User guide and demo script | D2 | P7-D2-01 | in-progress | Guide matches the shipped UI. Demo runs from a clean checkout | - |
 | P8-D2-02 | Submission: demo video (3 minutes or less), screenshots and the Devpost form, due before Dec 27, 2026, 9 AM Pacific | D2 | P7-D2-01, P8-D1-02 | todo | Video shows the problem and the working demo. Both developers listed on Devpost | - |
 | P8-D1-02 | Submission technical content: README, written description (problem, technical approach, how AI is used, impact), architecture diagram | D1 | P7-D1-02 | todo | Matches the Devpost requirements in partn.md R6. States only verified capabilities | - |
