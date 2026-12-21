@@ -172,8 +172,9 @@ describe("MockTransport", () => {
   it("demo clock: with real timers a pending approval exists and is not expired", async () => {
     const transport = new MockTransport();
     const pending = await transport.listApprovals({ status: "pending" });
-    expect(pending.length).toBeGreaterThan(0);
-    expect(pending.every((a) => Date.parse(a.expiresAt) > Date.now())).toBe(true);
+    expect(pending).toHaveLength(1);
+    expect(Date.parse(pending[0].expiresAt)).toBeGreaterThan(Date.now());
+    expect(Date.parse(pending[0].expiresAt) - Date.parse(pending[0].requestedAt)).toBe(2 * 60_000);
   });
 
   it("listApprovals filters by status and session", async () => {

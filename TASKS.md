@@ -51,9 +51,9 @@ Work one task ID per branch. Update this file in the same PR. Status values: `to
 | P3-D1-02 | Authorization hook: ActionRequest to decision, fail closed on error or timeout | D1 | P3-D1-01 | in-progress | Hook denies on backend error, timeout or missing decision. Tests cover each case | - |
 | P3-D1-03 | Approval gate: ApprovalRequest with finite expiry and default deny | D1 | P3-D1-02 | in-progress | Expired approval denies. Late resolution returns `approval_expired` (SEC-07) | - |
 | P3-D1-04 | Bypass-attempt security tests for covered tool paths | D1 | P3-D1-02 | todo | Tests in `tests/security` pass (SEC-03). Failing bypass blocks the PR | - |
-| P3-D2-01 | Approval UI: pending card, expiry countdown, approve and deny by keyboard | D2 | P1-D2-01 | todo | Countdown is announced accessibly. Expired state shows as denied. Works with keyboard only | - |
+| P3-D2-01 | Approval UI: pending card, expiry countdown, approve and deny by keyboard | D2 | P1-D2-01 | in-progress | Countdown is announced accessibly. Expired state shows as denied. Works with keyboard only | - |
 | P3-D2-02 | Live Lens event feed with provenance labels, using `subscribe_events` | D2 | P1-D2-01 | todo | Events render from mock stream with visible `mock` labels. Respects reduced motion | - |
-| P3-D2-03 | Decision detail view showing effect, reason code, matched rule IDs and evaluator version | D2 | P1-D2-01 | todo | Every decision shows all four fields. Non-real decisions carry a visible provenance label | - |
+| P3-D2-03 | Decision detail view showing effect, reason code, matched rule IDs and evaluator version | D2 | P1-D2-01 | in-progress | Every decision shows all four fields. Non-real decisions carry a visible provenance label | - |
 
 ## P4: Controlled execution and isolation
 
@@ -99,6 +99,6 @@ Work one task ID per branch. Update this file in the same PR. Status values: `to
 | ID | Description | Owner | Depends on | Status | Acceptance criteria | PR |
 |----|-------------|-------|------------|--------|---------------------|----|
 | P8-D1-01 | Final architecture and threat-model docs, then develop to main release | D1 | P7-D1-02 | todo | Docs state only verified capabilities. Release from `develop` to `main` tagged | - |
-| P8-D2-01 | User guide and demo script | D2 | P7-D2-01 | todo | Guide matches the shipped UI. Demo runs from a clean checkout | - |
+| P8-D2-01 | User guide and demo script | D2 | P7-D2-01 | in-progress | Guide matches the shipped UI. Demo runs from a clean checkout | - |
 | P8-D2-02 | Submission: demo video (3 minutes or less), screenshots and the Devpost form, due before Dec 27, 2026, 9 AM Pacific | D2 | P7-D2-01, P8-D1-02 | todo | Video shows the problem and the working demo. Both developers listed on Devpost | - |
 | P8-D1-02 | Submission technical content: README, written description (problem, technical approach, how AI is used, impact), architecture diagram | D1 | P7-D1-02 | todo | Matches the Devpost requirements in partn.md R6. States only verified capabilities | - |
