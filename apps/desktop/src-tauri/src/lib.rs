@@ -47,7 +47,7 @@ pub fn run() {
     app.run(move |_, event| {
         // Dropping the handle removes the socket and token file. A killed process leaves them behind.
         if matches!(event, RunEvent::Exit) {
-            drop(server.take());
+            server.take(); // the handle drops here; on non-Unix it is a unit struct, so no drop() (clippy::drop_non_drop)
         }
     });
 }
