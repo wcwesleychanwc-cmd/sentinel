@@ -3,6 +3,8 @@
 
 mod authorizer;
 mod clock;
+#[cfg(unix)]
+pub mod server;
 
 pub use authorizer::{Authorizer, serve_one};
 pub use clock::utc_now;

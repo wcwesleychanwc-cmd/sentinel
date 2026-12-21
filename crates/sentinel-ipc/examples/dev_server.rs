@@ -10,26 +10,14 @@
 
 #[cfg(unix)]
 mod imp {
-    use std::fs::{self, OpenOptions};
-    use std::io::Write;
-    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
-    use std::os::unix::net::UnixListener;
     use std::path::{Path, PathBuf};
     use std::sync::Arc;
-    use std::time::Duration;
 
-    use sentinel_ipc::{Authorizer, serve_one, utc_now};
-    use sentinel_types::{
-        ContractStatus, EnforcementStatus, Platform, ProtectedSession, Provenance,
-        SecurityContract, SessionState,
-    };
+    use sentinel_ipc::server::{bind, load_active_contract, simulated_session};
+    use sentinel_ipc::{Authorizer, utc_now};
     use serde::Serialize;
 
     const USAGE: &str = "usage: dev_server --contract <contract.json> --socket <path> [--token-file <path>] [--approval-window-secs <1-600>]";
-    /// Reading the request line only. The approval wait that follows is not bounded by it.
-    const READ_TIMEOUT: Duration = Duration::from_secs(10);
-    const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
-    const SESSION_ID: &str = "ses_01J9Z3K8V0XQ7T5R2M4NSESDEV";
 
     struct Args {
         contract: PathBuf,
@@ -40,63 +28,23 @@ mod imp {
 
     pub fn run() -> Result<(), String> {
         let args = parse_args()?;
-        let text =
-            fs::read_to_string(&args.contract).map_err(|e| format!("cannot read contract: {e}"))?;
-        let contract: SecurityContract = serde_json::from_str(&text)
-            .map_err(|e| format!("not a valid SecurityContract: {e}"))?;
-        if contract.status != ContractStatus::Active {
-            return Err("contract status is not active; refusing to start".to_owned());
-        }
-        let session = ProtectedSession {
-            id: SESSION_ID.to_owned(),
-            agent_id: contract.agent_id.clone(),
-            contract_id: contract.id.clone(),
-            state: SessionState::Active,
-            enforcement_level: EnforcementStatus::Advisory,
-            platform: if cfg!(target_os = "macos") {
-                Platform::Macos
-            } else {
-                Platform::Linux
-            },
-            workspace_root: std::env::current_dir()
-                .map_err(|e| format!("cannot read working directory: {e}"))?
-                .to_string_lossy()
-                .into_owned(),
-            started_at: Some(utc_now()),
-            stopped_at: None,
-            error: None,
-            provenance: Provenance::Simulated,
-        };
+        let contract = load_active_contract(&args.contract)?;
+        // The workspace is the directory the server was started in.
+        let workspace_root = std::env::current_dir()
+            .map_err(|e| format!("cannot read working directory: {e}"))?
+            .to_string_lossy()
+            .into_owned();
+        let session = simulated_session(&contract, &workspace_root);
 
         let socket = args.socket;
         let token_path = args
             .token_file
             .unwrap_or_else(|| default_token_path(&socket));
-        if fs::symlink_metadata(&socket).is_ok() {
-            return Err("socket path already exists; delete it first".to_owned());
-        }
-        let token = random_token()?;
-        // create_new fails if the file exists, so a live token is never overwritten.
-        let mut file = OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .open(&token_path)
-            .map_err(|e| format!("cannot create token file (it must not exist): {e}"))?;
-        let _token_file = Cleanup(token_path.clone());
-        file.write_all(token.as_bytes())
-            .map_err(|e| format!("cannot write token file: {e}"))?;
+        let bound = bind(&socket, &token_path)?;
 
-        let listener =
-            UnixListener::bind(&socket).map_err(|e| format!("cannot bind socket: {e}"))?;
-        let _socket_file = Cleanup(socket.clone());
-        fs::set_permissions(&socket, fs::Permissions::from_mode(0o600))
-            .map_err(|e| format!("cannot set socket mode: {e}"))?;
-
-        // The workspace is the directory the server was started in, the same as `workspace_root`.
-        let workspace = sentinel_sandbox::Workspace::new(Path::new(&session.workspace_root))
+        let workspace = sentinel_sandbox::Workspace::new(Path::new(&workspace_root))
             .map_err(|e| format!("cannot open workspace: {e:?}"))?;
-        let mut authorizer = Authorizer::new(session, contract, token, workspace)
+        let mut authorizer = Authorizer::new(session, contract, bound.token.clone(), workspace)
             .with_approval_observer(|id, kind, tool| {
                 // Not the resource or summary: both can hold the raw secret path or command.
                 eprintln!(
@@ -120,37 +68,18 @@ mod imp {
             token_path.display()
         );
 
-        for stream in listener.incoming() {
-            let stream = match stream {
-                Ok(stream) => stream,
-                Err(e) => {
-                    eprintln!("dev_server: accept failed: {e}");
-                    continue;
-                }
-            };
-            // A stream without timeouts is dropped, so the hook times out and denies.
-            if stream.set_read_timeout(Some(READ_TIMEOUT)).is_err()
-                || stream.set_write_timeout(Some(WRITE_TIMEOUT)).is_err()
-            {
-                continue;
-            }
-            // One thread per connection, so a stalled client or a waiting approval blocks only itself.
-            let authorizer = Arc::clone(&authorizer);
-            std::thread::spawn(move || {
-                serve_one(stream, |req| {
-                    let resp = authorizer.authorize(req);
-                    eprintln!(
-                        "{} {} {} {} {}",
-                        utc_now(),
-                        printable(&req.tool_name),
-                        wire_name(&req.action_kind),
-                        wire_name(&resp.effect),
-                        resp.reason
-                    );
-                    resp
-                });
-            });
-        }
+        bound
+            .serve(authorizer, |req, resp| {
+                eprintln!(
+                    "{} {} {} {} {}",
+                    utc_now(),
+                    printable(&req.tool_name),
+                    wire_name(&req.action_kind),
+                    wire_name(&resp.effect),
+                    resp.reason
+                );
+            })
+            .join();
         Ok(())
     }
 
@@ -206,25 +135,6 @@ mod imp {
         let mut name = socket.as_os_str().to_owned();
         name.push(".token");
         PathBuf::from(name)
-    }
-
-    /// 32 random bytes from the kernel, hex-encoded.
-    fn random_token() -> Result<String, String> {
-        use std::io::Read;
-        let mut bytes = [0u8; 32];
-        fs::File::open("/dev/urandom")
-            .and_then(|mut f| f.read_exact(&mut bytes))
-            .map_err(|e| format!("cannot read /dev/urandom: {e}"))?;
-        Ok(bytes.iter().map(|b| format!("{b:02x}")).collect())
-    }
-
-    /// Removes a file this run created when `run` returns early. Ctrl-C skips it; see the README.
-    struct Cleanup(PathBuf);
-
-    impl Drop for Cleanup {
-        fn drop(&mut self) {
-            let _ = fs::remove_file(&self.0);
-        }
     }
 
     /// Tool names come from the client, so control characters are replaced to keep one line per request.

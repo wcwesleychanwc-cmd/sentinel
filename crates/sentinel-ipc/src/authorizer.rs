@@ -83,16 +83,34 @@ impl Authorizer {
     /// Approves or denies a pending approval and wakes its waiting request. Backend side only: the
     /// hook socket has no such command, because the agent can reach the socket and holds the token.
     pub fn resolve_approval(&self, id: &str, approve: bool) -> Result<(), ApprovalError> {
+        self.resolve_approval_request(id, approve).map(|_| ())
+    }
+
+    /// Like `resolve_approval`, and returns the approval with its final status.
+    pub fn resolve_approval_request(
+        &self,
+        id: &str,
+        approve: bool,
+    ) -> Result<ApprovalRequest, ApprovalError> {
         let resolution = if approve {
             Resolution::Approve
         } else {
             Resolution::Deny
         };
         let mut queue = self.approvals.lock().map_err(|_| ApprovalError::NotFound)?;
-        let result = queue.resolve(id, resolution, &utc_now()).map(|_| ());
+        let result = queue.resolve(id, resolution, &utc_now()).cloned();
         drop(queue);
         self.wake.notify_all();
         result
+    }
+
+    /// Every approval matching `filter`, any status, in id order (oldest first). Overdue pending ones show as expired.
+    pub fn list_approvals(&self, filter: &ListApprovalsRequest) -> Vec<ApprovalRequest> {
+        let Ok(mut queue) = self.approvals.lock() else {
+            return Vec::new();
+        };
+        queue.expire_due(&utc_now());
+        queue.list(filter).into_iter().cloned().collect()
     }
 
     /// Approvals still waiting for a decision.
