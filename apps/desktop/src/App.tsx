@@ -95,7 +95,13 @@ export function App({ transport: injected }: { transport?: Transport }) {
             {section}
           </h1>
           {section !== "Contracts" && <p>Not built yet.</p>}
-          {section === "Contracts" && (transport === undefined ? <p>Loading…</p> : <Contracts transport={transport} />)}
+          {section === "Contracts" && (transport !== undefined ? (
+              <Contracts transport={transport} />
+            ) : load.state === "error" ? (
+              <p>Error: {load.code}</p>
+            ) : (
+              <p>Loading…</p>
+            ))}
         </main>
       </div>
     </div>

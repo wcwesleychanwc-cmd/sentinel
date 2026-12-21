@@ -14,10 +14,16 @@ import { Contracts } from "./Contracts";
 afterEach(cleanup);
 
 // Synthetic fixtures only. The backend returns newest updatedAt first, so the list is in that order.
-const rule = (id: string, contractId: string, enabled: boolean, description?: string): PolicyRule => ({
+const rule = (
+  id: string,
+  contractId: string,
+  enabled: boolean,
+  description?: string,
+  effect: PolicyRule["effect"] = "allow",
+): PolicyRule => ({
   id,
   contractId,
-  effect: "allow",
+  effect,
   actionKind: "file_read",
   resource: `/ws/src/${id}/**`,
   description,
@@ -43,7 +49,7 @@ const active: SecurityContract = {
   name: "Older contract",
   status: "active",
   defaultEffect: "deny",
-  rules: [rule("rul_one", "ctr_active", true, "Read the project"), rule("rul_two", "ctr_active", false)],
+  rules: [rule("rul_one", "ctr_active", true, "Read the project"), rule("rul_two", "ctr_active", false), rule("rul_three", "ctr_active", true, undefined, "deny")],
   approvedAt: "2026-12-01T10:00:00Z",
   provenance: "mock",
   createdAt: "2026-12-01T09:00:00Z",
@@ -108,11 +114,35 @@ describe("Contracts list", () => {
     await renderContracts(fakeTransport());
     const activeCard = screen.getByRole("heading", { level: 2, name: "Older contract" }).closest("li") as HTMLElement;
     const items = within(activeCard).getAllByRole("listitem");
-    expect(items).toHaveLength(2);
+    expect(items).toHaveLength(3);
     expect(items[0].textContent).toContain("Effect: allow, action: file_read, resource: /ws/src/rul_one/**, enabled");
     expect(items[0].textContent).toContain("Read the project");
     expect(items[1].textContent).toContain("disabled");
     expect(within(activeCard).queryAllByRole("button", { name: "Revoke rule /ws/src/rul_one/**" })).toHaveLength(1);
+    // An enabled deny rule gets no revoke button: revoking it would widen access.
+    expect(items[2].textContent).toContain("Effect: deny");
+    expect(within(items[2]).queryByRole("button")).toBeNull();
+  });
+
+  it("drops a revoked contract from the list when the filter is active", async () => {
+    const transport = fakeTransport({
+      listContracts: vi.fn(async () => [active]),
+      revokePermissions: vi.fn(async () => revokedCopy(active, ["rul_one"])),
+    });
+    render(
+      <main>
+        <Contracts transport={transport} />
+      </main>,
+    );
+    fireEvent.change(await screen.findByLabelText("Status"), { target: { value: "active" } });
+    await waitFor(() => expect(transport.listContracts).toHaveBeenLastCalledWith({ status: "active" }));
+    await screen.findByRole("heading", { level: 2, name: "Older contract" });
+
+    const dialog = await openDialog("Revoke contract Older contract");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Revoke" }));
+
+    expect(await screen.findByText("Revoked 1 rule(s) of Older contract. Status: revoked.")).toBeTruthy();
+    expect(screen.queryByRole("heading", { level: 2, name: "Older contract" })).toBeNull();
   });
 
   it("filters by status through listContracts", async () => {

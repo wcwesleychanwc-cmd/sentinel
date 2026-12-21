@@ -83,7 +83,9 @@ export function Contracts({ transport }: { transport: Transport }) {
         prev.state === "ready"
           ? {
               state: "ready",
-              contracts: prev.contracts.map((c) => (c.id === response.contract.id ? response.contract : c)),
+              contracts: prev.contracts
+                .map((c) => (c.id === response.contract.id ? response.contract : c))
+                .filter((c) => filter === "" || c.status === filter),
             }
           : prev,
       );
@@ -169,7 +171,8 @@ export function Contracts({ transport }: { transport: Transport }) {
                     <code>{rule.resource}</code>, {rule.enabled ? "enabled" : "disabled"}
                   </span>
                   {rule.description !== undefined && <span className="muted">{rule.description}</span>}
-                  {contract.status === "active" && rule.enabled && (
+                  {/* Only allow rules: revoking a deny or require_approval rule would remove a restriction. */}
+                  {contract.status === "active" && rule.enabled && rule.effect === "allow" && (
                     <ConfirmControl
                       label="Revoke rule…"
                       busyLabel="Revoking…"
