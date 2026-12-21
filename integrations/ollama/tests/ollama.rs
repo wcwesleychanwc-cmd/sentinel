@@ -7,11 +7,13 @@ use std::net::{TcpListener, TcpStream};
 use std::thread::{self, JoinHandle};
 
 use sentinel_contracts::{MAX_INTENT_CHARS, validate_contract};
-use sentinel_ollama::{SYSTEM_PROMPT, disabled_status, propose, status, user_message};
+use sentinel_ollama::{
+    Dialect, SYSTEM_PROMPT, Server, disabled_status, propose, status, user_message,
+};
 use sentinel_types::{
     ActionKind, ContractStatus, DefaultEffect, Effect, ErrorCode, ErrorEnvelope,
-    GenerateProposedContractRequest, LocalModelState, PolicyRuleInput, ProposalSource, Provenance,
-    SecurityContract, ValidateContractRequest,
+    GenerateProposedContractRequest, LocalModelProvider, LocalModelState, ModelAuthority,
+    PolicyRuleInput, ProposalSource, Provenance, SecurityContract, ValidateContractRequest,
 };
 use serde_json::{Value, json};
 
@@ -592,4 +594,286 @@ fn system_prompt_and_user_message_are_public_and_match_the_request() {
         user_message(ROOT, "read the code"),
         "Workspace root: /synthetic/ws\nIntent: read the code"
     );
+}
+
+// ---- OpenAI-compatible dialect (LM Studio) ----
+
+const LM_MODEL: &str = "meta-llama-3.1-8b-instruct";
+
+fn openai(endpoint: &str) -> Server {
+    Server::new(Dialect::OpenAiCompatible, endpoint)
+}
+
+/// A `GET /v1/models` answer listing `ids`.
+fn models(ids: &[&str]) -> Vec<u8> {
+    let data: Vec<Value> = ids
+        .iter()
+        .map(|id| json!({"id": id, "object": "model"}))
+        .collect();
+    json_reply(json!({"object": "list", "data": data}))
+}
+
+/// A `POST /v1/chat/completions` answer whose `choices[0].message.content` is `content`.
+fn chat_reply(content: Value) -> Vec<u8> {
+    json_reply(json!({
+        "id": "chatcmpl-synthetic",
+        "object": "chat.completion",
+        "choices": [{"index": 0, "message": {"role": "assistant", "content": content}, "finish_reason": "stop"}],
+    }))
+}
+
+/// Runs an OpenAI-compatible proposal against a fake server. Returns the result and the raw request.
+fn openai_propose(response: Vec<u8>) -> (Result<SecurityContract, ErrorEnvelope>, String) {
+    let (endpoint, server) = fake(response);
+    let result = openai(&endpoint).propose(
+        LM_MODEL,
+        &intent_request(AGENT),
+        ROOT,
+        &mut id_source(),
+        NOW,
+    );
+    (result, server.join().expect("server"))
+}
+
+fn openai_body(request: &str) -> Value {
+    let (_, body) = request.split_once("\r\n\r\n").expect("request split");
+    serde_json::from_str(body).expect("json body")
+}
+
+#[test]
+fn openai_status_is_ready_when_the_model_is_listed() {
+    let (endpoint, server) = fake(models(&[LM_MODEL, "other-model"]));
+    let s = openai(&endpoint).status(Some(LM_MODEL), NOW);
+    assert_eq!(s.state, LocalModelState::Ready);
+    assert_eq!(s.provider, LocalModelProvider::OpenAiCompatible);
+    assert_eq!(s.endpoint, endpoint);
+    assert_eq!(s.authority, ModelAuthority::Advisory);
+    assert_eq!(s.provenance, Provenance::Real);
+    assert!(
+        server
+            .join()
+            .expect("server")
+            .starts_with("GET /v1/models HTTP/1.1")
+    );
+}
+
+#[test]
+fn openai_status_is_not_installed_when_the_model_is_missing() {
+    let (endpoint, _server) = fake(models(&["other-model"]));
+    assert_eq!(
+        openai(&endpoint).status(Some(LM_MODEL), NOW).state,
+        LocalModelState::NotInstalled
+    );
+
+    // OpenAI-compatible ids are matched exactly. There is no `:latest` rule.
+    let (endpoint, _server) = fake(models(&[&format!("{LM_MODEL}:latest")]));
+    assert_eq!(
+        openai(&endpoint).status(Some(LM_MODEL), NOW).state,
+        LocalModelState::NotInstalled
+    );
+}
+
+#[test]
+fn openai_status_is_unreachable_or_error_on_bad_json() {
+    assert_eq!(
+        openai(&closed_endpoint()).status(Some(LM_MODEL), NOW).state,
+        LocalModelState::Unreachable
+    );
+    let (endpoint, _server) = fake(json_reply(json!({"unexpected": true})));
+    assert_eq!(
+        openai(&endpoint).status(Some(LM_MODEL), NOW).state,
+        LocalModelState::Error
+    );
+}
+
+#[test]
+fn openai_valid_output_becomes_a_local_model_proposal_that_passes_validation() {
+    let (result, _request) = openai_propose(chat_reply(json!(VALID)));
+    let contract = result.expect("proposal");
+    assert_eq!(contract.proposal_source, Some(ProposalSource::LocalModel));
+    assert_eq!(contract.status, ContractStatus::Proposed);
+    assert_eq!(contract.default_effect, DefaultEffect::Deny);
+    assert_eq!(contract.rules.len(), 3);
+    let check = ValidateContractRequest {
+        agent_id: contract.agent_id.clone(),
+        name: contract.name.clone(),
+        rules: contract
+            .rules
+            .iter()
+            .map(|r| PolicyRuleInput {
+                effect: r.effect,
+                action_kind: r.action_kind,
+                resource: r.resource.clone(),
+                description: r.description.clone(),
+                enabled: r.enabled,
+            })
+            .collect(),
+    };
+    assert!(validate_contract(&check).valid);
+}
+
+#[test]
+fn openai_request_has_messages_json_schema_and_zero_temperature() {
+    let (_result, request) = openai_propose(chat_reply(json!(VALID)));
+    assert!(request.starts_with("POST /v1/chat/completions HTTP/1.1"));
+    let body = openai_body(&request);
+
+    let mut keys: Vec<&str> = body
+        .as_object()
+        .expect("object")
+        .keys()
+        .map(String::as_str)
+        .collect();
+    keys.sort_unstable();
+    assert_eq!(
+        keys,
+        [
+            "messages",
+            "model",
+            "response_format",
+            "stream",
+            "temperature"
+        ]
+    );
+    assert_eq!(body["model"], json!(LM_MODEL));
+    assert_eq!(body["temperature"], json!(0));
+    assert_eq!(body["stream"], json!(false));
+
+    let messages = body["messages"].as_array().expect("messages");
+    assert_eq!(messages.len(), 2);
+    assert_eq!(messages[0]["role"], json!("system"));
+    assert_eq!(messages[0]["content"], json!(SYSTEM_PROMPT));
+    assert_eq!(messages[1]["role"], json!("user"));
+    assert_eq!(
+        messages[1]["content"],
+        json!(user_message(ROOT, "read the code"))
+    );
+    assert!(
+        messages[1]["content"]
+            .as_str()
+            .expect("content")
+            .contains("read the code")
+    );
+
+    assert_eq!(body["response_format"]["type"], json!("json_schema"));
+    assert_eq!(
+        body["response_format"]["json_schema"]["name"],
+        json!("contract_proposal")
+    );
+    let effects = &body["response_format"]["json_schema"]["schema"]["properties"]["rules"]["items"]
+        ["properties"]["effect"]["enum"];
+    assert_eq!(effects, &json!(["allow", "deny", "require_approval"]));
+}
+
+#[test]
+fn openai_leading_think_block_is_stripped_before_parsing() {
+    let text = format!("<think>\nread the request, deny env files\n</think>\n\n{VALID}");
+    let (result, _request) = openai_propose(chat_reply(json!(text)));
+    assert_eq!(result.expect("proposal").rules.len(), 3);
+
+    // Only a leading block is removed. An unclosed block is not guessed at.
+    let (result, _request) =
+        openai_propose(chat_reply(json!(format!("<think>never closed {VALID}"))));
+    assert_eq!(code_of(result), ErrorCode::ContractInvalid);
+}
+
+#[test]
+fn openai_missing_fields_are_local_model_unavailable() {
+    let no_choices = json_reply(json!({"id": "x", "object": "chat.completion"}));
+    assert_eq!(
+        code_of(openai_propose(no_choices).0),
+        ErrorCode::LocalModelUnavailable
+    );
+
+    let empty_choices = json_reply(json!({"choices": []}));
+    assert_eq!(
+        code_of(openai_propose(empty_choices).0),
+        ErrorCode::LocalModelUnavailable
+    );
+
+    let null_content = chat_reply(Value::Null);
+    assert_eq!(
+        code_of(openai_propose(null_content).0),
+        ErrorCode::LocalModelUnavailable
+    );
+
+    let not_found = reply(
+        "404 Not Found",
+        "Content-Type: application/json\r\nContent-Length: 27\r\n",
+        br#"{"error":"model not found"}"#,
+    );
+    assert_eq!(
+        code_of(openai_propose(not_found).0),
+        ErrorCode::LocalModelUnavailable
+    );
+}
+
+#[test]
+fn openai_non_json_content_is_contract_invalid_and_never_echoed() {
+    const MARKER: &str = "PLANTED_MARKER_LMSTUDIO_7C2D";
+    let (result, _request) = openai_propose(chat_reply(json!(format!("Sure! {MARKER}"))));
+    let err = result.expect_err("rejected");
+    assert_eq!(err.code, ErrorCode::ContractInvalid);
+    assert!(!format!("{err:?}").contains(MARKER));
+    assert!(!serde_json::to_string(&err).expect("json").contains(MARKER));
+}
+
+#[test]
+fn openai_refuses_non_loopback_endpoints() {
+    for endpoint in [
+        "http://10.0.0.1:1234",
+        "https://127.0.0.1:1234",
+        "http://example.com:1234",
+    ] {
+        let result = openai(endpoint).propose(
+            LM_MODEL,
+            &intent_request(AGENT),
+            ROOT,
+            &mut id_source(),
+            NOW,
+        );
+        assert_eq!(code_of(result), ErrorCode::InvalidArgument, "{endpoint}");
+        assert_eq!(
+            openai(endpoint).status(Some(LM_MODEL), NOW).state,
+            LocalModelState::Error,
+            "{endpoint}"
+        );
+    }
+}
+
+#[test]
+fn openai_unreachable_server_is_local_model_unavailable() {
+    let result = openai(&closed_endpoint()).propose(
+        LM_MODEL,
+        &intent_request(AGENT),
+        ROOT,
+        &mut id_source(),
+        NOW,
+    );
+    assert_eq!(code_of(result), ErrorCode::LocalModelUnavailable);
+}
+
+#[test]
+fn server_read_timeout_is_configurable() {
+    // A server that accepts and then stays silent. The short timeout must end the call.
+    let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+    let endpoint = format!(
+        "http://127.0.0.1:{}",
+        listener.local_addr().expect("addr").port()
+    );
+    let silent = thread::spawn(move || {
+        let (_stream, _) = listener.accept().expect("accept");
+        thread::sleep(std::time::Duration::from_secs(2));
+    });
+    let mut server = openai(&endpoint);
+    server.read_timeout = std::time::Duration::from_millis(200);
+    let result = server.propose(
+        LM_MODEL,
+        &intent_request(AGENT),
+        ROOT,
+        &mut id_source(),
+        NOW,
+    );
+    assert_eq!(code_of(result), ErrorCode::LocalModelUnavailable);
+    silent.join().expect("silent server");
 }

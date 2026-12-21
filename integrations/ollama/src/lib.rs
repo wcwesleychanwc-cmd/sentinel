@@ -1,5 +1,6 @@
-//! Local Ollama client for contract proposals (P6-D1-03).
+//! Local model client for contract proposals (P6-D1-03).
 //!
+//! Two dialects over loopback HTTP: Ollama, and OpenAI-compatible servers such as LM Studio.
 //! Advisory only. Functions here return status values or `proposed` contracts. They never decide
 //! anything, and the crate does not depend on `sentinel-policy` or `sentinel-ipc`. Endpoints are
 //! loopback only. Error messages are fixed text, and model output is never echoed or logged.
@@ -16,7 +17,7 @@ use sentinel_types::{
     ValidateContractRequest, ValidationError,
 };
 use serde::Deserialize;
-use serde_json::json;
+use serde_json::{Value, json};
 
 use http::{Endpoint, HttpError};
 
@@ -30,49 +31,230 @@ const MAX_NAME_CHARS: usize = 120;
 const MAX_RULES: usize = 50;
 const MAX_DESCRIPTION_CHARS: usize = 200;
 
-/// Reports the local model state with `GET /api/tags`. Never fails: every problem becomes a state.
-/// An endpoint that breaks the loopback policy is reported as `error` without any network call.
-/// `ready` means the server answered and the model (or any model, when none is named) is installed.
-pub fn status(endpoint: &str, model_name: Option<&str>, now: &str) -> LocalModelStatus {
-    let state = match Endpoint::parse(endpoint) {
-        None => LocalModelState::Error,
-        Some(ep) => match http::request(&ep, "GET", "/api/tags", b"", READ_TIMEOUT) {
-            Err(HttpError::Unreachable) => LocalModelState::Unreachable,
-            Err(_) => LocalModelState::Error,
-            Ok(body) => match serde_json::from_slice::<Tags>(&body) {
+/// Which local API a server speaks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Dialect {
+    /// Ollama: `GET /api/tags`, `POST /api/generate`.
+    Ollama,
+    /// OpenAI-compatible servers such as LM Studio: `GET /v1/models`, `POST /v1/chat/completions`.
+    OpenAiCompatible,
+}
+
+impl Dialect {
+    fn provider(self) -> LocalModelProvider {
+        match self {
+            Self::Ollama => LocalModelProvider::Ollama,
+            Self::OpenAiCompatible => LocalModelProvider::OpenAiCompatible,
+        }
+    }
+}
+
+/// A local model server: its dialect, its loopback endpoint (scheme, host and port only) and how
+/// long one response may take. A first LM Studio call loads the model, so it may need more time.
+#[derive(Debug, Clone)]
+pub struct Server {
+    pub dialect: Dialect,
+    pub endpoint: String,
+    pub read_timeout: Duration,
+}
+
+impl Server {
+    pub fn new(dialect: Dialect, endpoint: &str) -> Self {
+        Self {
+            dialect,
+            endpoint: endpoint.to_owned(),
+            read_timeout: READ_TIMEOUT,
+        }
+    }
+
+    /// Reports the local model state. Never fails: every problem becomes a state.
+    /// An endpoint that breaks the loopback policy is reported as `error` without any network call.
+    /// `ready` means the server answered and the model (or any model, when none is named) is installed.
+    pub fn status(&self, model_name: Option<&str>, now: &str) -> LocalModelStatus {
+        let state = match Endpoint::parse(&self.endpoint) {
+            None => LocalModelState::Error,
+            Some(ep) => match self.list_models(&ep) {
+                Err(HttpError::Unreachable) => LocalModelState::Unreachable,
                 Err(_) => LocalModelState::Error,
-                Ok(tags) => {
+                Ok(listed) => {
                     let installed = model_name.is_none_or(|wanted| {
-                        tags.models
-                            .iter()
-                            .any(|listed| same_model(&listed.name, wanted))
+                        listed.iter().any(|name| self.same_model(name, wanted))
                     });
                     if installed {
                         LocalModelState::Ready
                     } else {
-                        // Server reachable, model not pulled.
+                        // Server reachable, model not installed.
                         LocalModelState::NotInstalled
                     }
                 }
             },
-        },
-    };
-    status_with(state, endpoint, model_name, now)
+        };
+        status_with(
+            self.dialect.provider(),
+            state,
+            &self.endpoint,
+            model_name,
+            now,
+        )
+    }
+
+    /// The status to report when the user has turned the local model off. No network call is made.
+    pub fn disabled_status(&self, model_name: Option<&str>, now: &str) -> LocalModelStatus {
+        status_with(
+            self.dialect.provider(),
+            LocalModelState::Disabled,
+            &self.endpoint,
+            model_name,
+            now,
+        )
+    }
+
+    /// Asks the model for a proposal and returns it as a `proposed` contract. Only the intent and
+    /// the workspace root are sent.
+    ///
+    /// `ids` receives `ctr_` once, then `rul_` once per rule, as in `propose_from_template`.
+    /// Errors: `invalid_argument` for a bad endpoint, workspace root, agent id or oversized intent;
+    /// `local_model_unavailable` when the model cannot be reached or answers without the expected
+    /// fields; the rest as for `parse_proposal`.
+    pub fn propose(
+        &self,
+        model: &str,
+        req: &GenerateProposedContractRequest,
+        workspace_root: &str,
+        ids: &mut dyn FnMut(&str) -> String,
+        now: &str,
+    ) -> Result<SecurityContract, ErrorEnvelope> {
+        let ep = Endpoint::parse(&self.endpoint).ok_or_else(endpoint_error)?;
+        check_request(req, workspace_root)?;
+        let text = match self.dialect {
+            Dialect::Ollama => self.generate(&ep, model, req, workspace_root)?,
+            Dialect::OpenAiCompatible => self.chat(&ep, model, req, workspace_root)?,
+        };
+        parse_proposal(&text, req, workspace_root, ids, now)
+    }
+
+    /// Model names the server lists.
+    fn list_models(&self, ep: &Endpoint) -> Result<Vec<String>, HttpError> {
+        match self.dialect {
+            Dialect::Ollama => {
+                let body = http::request(ep, "GET", "/api/tags", b"", self.read_timeout)?;
+                let tags: Tags = serde_json::from_slice(&body).map_err(|_| HttpError::Malformed)?;
+                Ok(tags.models.into_iter().map(|m| m.name).collect())
+            }
+            Dialect::OpenAiCompatible => {
+                let body = http::request(ep, "GET", "/v1/models", b"", self.read_timeout)?;
+                let list: ModelList =
+                    serde_json::from_slice(&body).map_err(|_| HttpError::Malformed)?;
+                Ok(list.data.into_iter().map(|m| m.id).collect())
+            }
+        }
+    }
+
+    /// Ollama names may omit the tag (`:latest`). OpenAI-compatible ids are matched exactly.
+    fn same_model(&self, listed: &str, wanted: &str) -> bool {
+        match self.dialect {
+            Dialect::Ollama => with_tag(listed) == with_tag(wanted),
+            Dialect::OpenAiCompatible => listed == wanted,
+        }
+    }
+
+    /// `POST /api/generate` with `format: json`. The model text is the `response` field.
+    fn generate(
+        &self,
+        ep: &Endpoint,
+        model: &str,
+        req: &GenerateProposedContractRequest,
+        workspace_root: &str,
+    ) -> Result<String, ErrorEnvelope> {
+        let body = json!({
+            "model": model,
+            "system": SYSTEM_PROMPT,
+            "prompt": user_message(workspace_root, &req.intent),
+            "stream": false,
+            "format": "json",
+        });
+        let raw = self.post(ep, "/api/generate", &body)?;
+        let generated: Generated = serde_json::from_slice(&raw).map_err(|_| unavailable())?;
+        Ok(generated.response)
+    }
+
+    /// `POST /v1/chat/completions` with a `json_schema` response format. The model text is
+    /// `choices[0].message.content`, without a leading `<think>` block.
+    fn chat(
+        &self,
+        ep: &Endpoint,
+        model: &str,
+        req: &GenerateProposedContractRequest,
+        workspace_root: &str,
+    ) -> Result<String, ErrorEnvelope> {
+        let body = json!({
+            "model": model,
+            "messages": [
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {"role": "user", "content": user_message(workspace_root, &req.intent)},
+            ],
+            "temperature": 0,
+            "stream": false,
+            "response_format": {
+                "type": "json_schema",
+                "json_schema": {"name": "contract_proposal", "schema": proposal_schema()},
+            },
+        });
+        let raw = self.post(ep, "/v1/chat/completions", &body)?;
+        let reply: ChatReply = serde_json::from_slice(&raw).map_err(|_| unavailable())?;
+        let content = reply
+            .choices
+            .into_iter()
+            .next()
+            .and_then(|choice| choice.message.content)
+            .ok_or_else(unavailable)?;
+        Ok(strip_think(&content).to_owned())
+    }
+
+    fn post(&self, ep: &Endpoint, path: &str, body: &Value) -> Result<Vec<u8>, ErrorEnvelope> {
+        let bytes =
+            serde_json::to_vec(body).map_err(|_| error(ErrorCode::Internal, "request failed"))?;
+        http::request(ep, "POST", path, &bytes, self.read_timeout).map_err(|e| match e {
+            HttpError::TooLarge => error(
+                ErrorCode::ContractInvalid,
+                "local model response is too large",
+            ),
+            HttpError::Unreachable | HttpError::Malformed => unavailable(),
+        })
+    }
 }
 
-/// The status to report when the user has turned the local model off. No network call is made.
+/// Reports the Ollama model state with `GET /api/tags`. See `Server::status`.
+pub fn status(endpoint: &str, model_name: Option<&str>, now: &str) -> LocalModelStatus {
+    Server::new(Dialect::Ollama, endpoint).status(model_name, now)
+}
+
+/// The Ollama `disabled` status. See `Server::disabled_status`.
 pub fn disabled_status(endpoint: &str, model_name: Option<&str>, now: &str) -> LocalModelStatus {
-    status_with(LocalModelState::Disabled, endpoint, model_name, now)
+    Server::new(Dialect::Ollama, endpoint).disabled_status(model_name, now)
+}
+
+/// Asks Ollama for a proposal with `POST /api/generate`. See `Server::propose`.
+pub fn propose(
+    endpoint: &str,
+    model: &str,
+    req: &GenerateProposedContractRequest,
+    workspace_root: &str,
+    ids: &mut dyn FnMut(&str) -> String,
+    now: &str,
+) -> Result<SecurityContract, ErrorEnvelope> {
+    Server::new(Dialect::Ollama, endpoint).propose(model, req, workspace_root, ids, now)
 }
 
 fn status_with(
+    provider: LocalModelProvider,
     state: LocalModelState,
     endpoint: &str,
     model_name: Option<&str>,
     now: &str,
 ) -> LocalModelStatus {
     LocalModelStatus {
-        provider: LocalModelProvider::Ollama,
+        provider,
         state,
         endpoint: endpoint.to_owned(),
         model_name: model_name.map(str::to_owned),
@@ -85,50 +267,6 @@ fn status_with(
 /// The user message sent with `SYSTEM_PROMPT`. It holds only the workspace root and the intent.
 pub fn user_message(workspace_root: &str, intent: &str) -> String {
     format!("Workspace root: {workspace_root}\nIntent: {intent}")
-}
-
-/// Asks the local model for a proposal (`POST /api/generate`, `stream: false`, `format: json`) and
-/// returns it as a `proposed` contract. Only the intent and the workspace root are sent.
-///
-/// `ids` receives `ctr_` once, then `rul_` once per rule, as in `propose_from_template`.
-/// Errors: `invalid_argument` for a bad endpoint, workspace root, agent id or oversized intent;
-/// `local_model_unavailable` when the model cannot be reached or answers with an error; the rest
-/// as for `parse_proposal`.
-pub fn propose(
-    endpoint: &str,
-    model: &str,
-    req: &GenerateProposedContractRequest,
-    workspace_root: &str,
-    ids: &mut dyn FnMut(&str) -> String,
-    now: &str,
-) -> Result<SecurityContract, ErrorEnvelope> {
-    let ep = Endpoint::parse(endpoint).ok_or_else(|| {
-        error(
-            ErrorCode::InvalidArgument,
-            "endpoint must be a loopback http URL",
-        )
-    })?;
-    check_request(req, workspace_root)?;
-
-    let body = json!({
-        "model": model,
-        "system": SYSTEM_PROMPT,
-        "prompt": user_message(workspace_root, &req.intent),
-        "stream": false,
-        "format": "json",
-    });
-    let body =
-        serde_json::to_vec(&body).map_err(|_| error(ErrorCode::Internal, "request failed"))?;
-    let raw =
-        http::request(&ep, "POST", "/api/generate", &body, READ_TIMEOUT).map_err(|e| match e {
-            HttpError::TooLarge => error(
-                ErrorCode::ContractInvalid,
-                "local model response is too large",
-            ),
-            HttpError::Unreachable | HttpError::Malformed => unavailable(),
-        })?;
-    let generated: Generated = serde_json::from_slice(&raw).map_err(|_| unavailable())?;
-    parse_proposal(&generated.response, req, workspace_root, ids, now)
 }
 
 /// Turns the model's text into a `proposed` contract. This is everything after the HTTP call, and
@@ -292,11 +430,47 @@ fn inside_root(resource: &str, root: &str) -> bool {
         })
 }
 
-/// Compares names the way Ollama does: a name without a tag means `:latest`.
-fn same_model(listed: &str, wanted: &str) -> bool {
-    with_tag(listed) == with_tag(wanted)
+/// JSON schema of the proposal shape, sent as the OpenAI-compatible `json_schema` response format.
+/// The parser is still strict, so this only steers the model.
+fn proposal_schema() -> Value {
+    json!({
+        "type": "object",
+        "properties": {
+            "name": {"type": "string"},
+            "rules": {
+                "type": "array",
+                "items": {
+                    "type": "object",
+                    "properties": {
+                        "effect": {"type": "string", "enum": ["allow", "deny", "require_approval"]},
+                        "actionKind": {"type": "string", "enum": [
+                            "file_read", "file_write", "file_delete", "shell_exec",
+                            "network_connect", "mcp_call", "secret_access",
+                        ]},
+                        "resource": {"type": "string"},
+                        "description": {"type": "string"},
+                    },
+                    "required": ["effect", "actionKind", "resource"],
+                    "additionalProperties": false,
+                },
+            },
+        },
+        "required": ["name", "rules"],
+        "additionalProperties": false,
+    })
 }
 
+/// Drops a leading `<think>...</think>` block that some reasoning models emit. Anything else,
+/// including an unclosed block, is returned unchanged and then fails the parser.
+fn strip_think(content: &str) -> &str {
+    content
+        .trim_start()
+        .strip_prefix("<think>")
+        .and_then(|rest| rest.split_once("</think>"))
+        .map_or(content, |(_, after)| after)
+}
+
+/// Compares Ollama names the way Ollama does: a name without a tag means `:latest`.
 fn with_tag(name: &str) -> String {
     if name.contains(':') {
         name.to_owned()
@@ -305,7 +479,7 @@ fn with_tag(name: &str) -> String {
     }
 }
 
-/// Response of `GET /api/tags`. Other fields are ignored.
+/// Response of Ollama `GET /api/tags`. Other fields are ignored.
 #[derive(Deserialize)]
 struct Tags {
     models: Vec<Tag>,
@@ -316,10 +490,37 @@ struct Tag {
     name: String,
 }
 
-/// Response of `POST /api/generate` with `stream: false`. Other fields are ignored.
+/// Response of OpenAI-compatible `GET /v1/models`. Other fields are ignored.
+#[derive(Deserialize)]
+struct ModelList {
+    data: Vec<ModelId>,
+}
+
+#[derive(Deserialize)]
+struct ModelId {
+    id: String,
+}
+
+/// Response of Ollama `POST /api/generate` with `stream: false`. Other fields are ignored.
 #[derive(Deserialize)]
 struct Generated {
     response: String,
+}
+
+/// Response of OpenAI-compatible `POST /v1/chat/completions`. Other fields are ignored.
+#[derive(Deserialize)]
+struct ChatReply {
+    choices: Vec<Choice>,
+}
+
+#[derive(Deserialize)]
+struct Choice {
+    message: ChatMessage,
+}
+
+#[derive(Deserialize)]
+struct ChatMessage {
+    content: Option<String>,
 }
 
 /// The only shape accepted from the model. Unknown fields are rejected, so a model cannot set
@@ -338,6 +539,13 @@ struct ModelRule {
     action_kind: ActionKind,
     resource: String,
     description: Option<String>,
+}
+
+fn endpoint_error() -> ErrorEnvelope {
+    error(
+        ErrorCode::InvalidArgument,
+        "endpoint must be a loopback http URL",
+    )
 }
 
 fn unavailable() -> ErrorEnvelope {
