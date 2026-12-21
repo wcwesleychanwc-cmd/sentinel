@@ -38,7 +38,7 @@ flowchart LR
 | Approvals, revoking and audit log in the desktop app | Connected to the real backend, with a simulated session |
 | Evidence reports (JSON or Markdown) | Work, and list everything that is not verified |
 | Contract editor and Blast Radius view | Built, but still use labelled mock data |
-| Contract drafts from AI | The app's backend can draft with your own Claude Code or Codex sign-in (tested for real on macOS) or a local model (tested against a fake server). No screen for it yet |
+| Contract drafts from AI | The app's backend can draft with your own Claude Code or Codex sign-in (tested for real on macOS) or a local model (tested against a fake server). The "Draft with AI" screen shows the rules and what changes, and creates nothing until you confirm |
 | Operating-system isolation | Not built |
 | Windows | The app opens, but the hook denies everything |
 

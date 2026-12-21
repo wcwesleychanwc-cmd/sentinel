@@ -28,7 +28,7 @@ Developers who let AI agents work on their own machines, and small teams that wa
 4. Approvals work once and expire after two minutes. You can revoke a rule at any time.
 5. Decisions go into a local log, and you can export a report that also states what has not been verified.
 
-**TO CONFIRM:** the drafting screen. The backend for step 1 works, but the app has no screen for it yet.
+**TO CONFIRM:** the drafting screen in the app window. It works in a browser against the real backend with both accounts, but nobody has clicked through it in the desktop app yet.
 
 ## How we built it
 
