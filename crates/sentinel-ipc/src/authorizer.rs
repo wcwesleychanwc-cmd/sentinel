@@ -1,21 +1,39 @@
 use std::io::{BufRead, BufReader, Read, Write};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Condvar, Mutex};
+use std::time::{Duration, Instant};
 
 use sentinel_policy::{evaluate, search_root_verdict};
 use sentinel_sandbox::{Context, Workspace, normalize};
+use sentinel_sessions::{ApprovalError, ApprovalQueue};
 use sentinel_types::{
-    ActionKind, ActionRequest, ActionSource, Effect, ProtectedSession, SecurityContract,
+    ActionKind, ActionRequest, ActionSource, ApprovalRequest, ApprovalStatus, Effect,
+    ListApprovalsRequest, ProtectedSession, Resolution, SecurityContract,
 };
 
-use crate::{HookRequest, HookResponse, MAX_MESSAGE_BYTES, PROTOCOL_VERSION};
+use crate::{
+    DEFAULT_APPROVAL_WINDOW_SECS, HookRequest, HookResponse, MAX_MESSAGE_BYTES, PROTOCOL_VERSION,
+    utc_now,
+};
+
+/// Longest sleep between expiry checks while waiting. A decision wakes the waiter at once.
+const POLL: Duration = Duration::from_millis(250);
+
+/// Called with (approval id, action kind, tool name) when an approval opens. Never gets the resource.
+type ApprovalObserver = Box<dyn Fn(&str, ActionKind, &str) + Send + Sync>;
 
 /// Holds one session and its contract and answers hook requests. Not wired into a running app yet.
+/// A `require_approval` verdict blocks the caller until `resolve_approval` decides or the window ends.
 pub struct Authorizer {
     session: ProtectedSession,
     contract: SecurityContract,
     token: String,
     workspace: Workspace,
     counter: AtomicU64,
+    approvals: Mutex<ApprovalQueue>,
+    wake: Condvar,
+    window_secs: u32,
+    observer: Option<ApprovalObserver>,
 }
 
 /// Compares without an early exit on the first differing byte.
@@ -40,6 +58,101 @@ impl Authorizer {
             token,
             workspace,
             counter: AtomicU64::new(0),
+            approvals: Mutex::new(ApprovalQueue::default()),
+            wake: Condvar::new(),
+            window_secs: DEFAULT_APPROVAL_WINDOW_SECS,
+            observer: None,
+        }
+    }
+
+    /// Approval window in seconds. A value outside the queue's 1 to 600 limit makes every approval request deny.
+    pub fn with_approval_window(mut self, secs: u32) -> Self {
+        self.window_secs = secs;
+        self
+    }
+
+    /// Reports each opened approval, so a backend can tell its operator what to decide.
+    pub fn with_approval_observer(
+        mut self,
+        f: impl Fn(&str, ActionKind, &str) + Send + Sync + 'static,
+    ) -> Self {
+        self.observer = Some(Box::new(f));
+        self
+    }
+
+    /// Approves or denies a pending approval and wakes its waiting request. Backend side only: the
+    /// hook socket has no such command, because the agent can reach the socket and holds the token.
+    pub fn resolve_approval(&self, id: &str, approve: bool) -> Result<(), ApprovalError> {
+        let resolution = if approve {
+            Resolution::Approve
+        } else {
+            Resolution::Deny
+        };
+        let mut queue = self.approvals.lock().map_err(|_| ApprovalError::NotFound)?;
+        let result = queue.resolve(id, resolution, &utc_now()).map(|_| ());
+        drop(queue);
+        self.wake.notify_all();
+        result
+    }
+
+    /// Approvals still waiting for a decision.
+    pub fn pending_approvals(&self) -> Vec<ApprovalRequest> {
+        let Ok(mut queue) = self.approvals.lock() else {
+            return Vec::new();
+        };
+        queue.expire_due(&utc_now());
+        pending(&queue).into_iter().cloned().collect()
+    }
+
+    /// Opens an approval for `action` and blocks until it is decided or expires. Allows only when
+    /// `consume` allows; every error path denies.
+    fn await_approval(&self, n: u64, action: &ActionRequest, tool: &str) -> HookResponse {
+        let id = format!("apr_{n:026}");
+        let unavailable = || HookResponse::deny("approval unavailable");
+        let Ok(mut queue) = self.approvals.lock() else {
+            return unavailable();
+        };
+        let window = self.window_secs;
+        if queue
+            .request(id.clone(), action, Some(window), &utc_now())
+            .is_err()
+        {
+            return unavailable();
+        }
+        drop(queue);
+        if let Some(observer) = &self.observer {
+            observer(&id, action.action_kind, tool);
+        }
+        // Backstop if the wall clock is broken and expiry never fires.
+        let deadline = Instant::now() + Duration::from_secs(u64::from(window) + 2);
+        let Ok(mut queue) = self.approvals.lock() else {
+            return unavailable();
+        };
+        loop {
+            queue.expire_due(&utc_now());
+            if !pending(&queue).iter().any(|a| a.id == id) {
+                break;
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                break;
+            }
+            queue = match self.wake.wait_timeout(queue, left.min(POLL)) {
+                Ok((guard, _)) => guard,
+                Err(_) => return unavailable(),
+            };
+        }
+        let denied = queue
+            .list(&ListApprovalsRequest {
+                status: None,
+                session_id: None,
+            })
+            .iter()
+            .any(|a| a.id == id && a.status == ApprovalStatus::Denied);
+        match queue.consume(&id, &action.id, &utc_now()) {
+            Effect::Allow => HookResponse::new(Effect::Allow, "Approved."),
+            _ if denied => HookResponse::deny("Approval was denied."),
+            _ => HookResponse::deny("Approval expired."),
         }
     }
 
@@ -77,8 +190,7 @@ impl Authorizer {
             normalized_resource: Some(normalized.clone()),
             source: ActionSource::ClaudeCodeHook,
             payload_summary: None,
-            // shortcut: epoch placeholder; real clock arrives with the audit log (P6-D1-01).
-            requested_at: "1970-01-01T00:00:00Z".into(),
+            requested_at: utc_now(),
             provenance: self.session.provenance,
         };
         let mut v = evaluate(&action, Some(&self.session), Some(&self.contract));
@@ -91,8 +203,18 @@ impl Authorizer {
         {
             v = hit;
         }
+        if v.effect == Effect::RequireApproval {
+            return self.await_approval(n, &action, &req.tool_name);
+        }
         HookResponse::new(v.effect, &v.reason)
     }
+}
+
+fn pending(queue: &ApprovalQueue) -> Vec<&ApprovalRequest> {
+    queue.list(&ListApprovalsRequest {
+        status: Some(ApprovalStatus::Pending),
+        session_id: None,
+    })
 }
 
 /// Reads one request line, answers once. Parse failure or oversize answers deny.
@@ -124,6 +246,7 @@ mod tests {
         SessionState,
     };
     use std::path::PathBuf;
+    use std::sync::Arc;
 
     const TOKEN: &str = "tok";
 
@@ -333,15 +456,156 @@ mod tests {
         assert_eq!(tool(&a, "Read", &format!("{w}/src")), Effect::Allow);
         assert_eq!(tool(&a, "Read", &format!("{w}/src/.env")), Effect::Deny);
         // Only an approval rule: gated for search tools, free for plain reads.
-        let b = authorizer_with(&ws, TOKEN, &[(Effect::RequireApproval, "/**/*.pem")]);
+        // The approval wait now blocks, so use a 1 s window: gated means it opened an approval and expired.
+        let b = authorizer_with(&ws, TOKEN, &[(Effect::RequireApproval, "/**/*.pem")])
+            .with_approval_window(1);
+        let gated = HookRequest {
+            tool_name: "Grep".into(),
+            ..req(ActionKind::FileRead, &format!("{w}/src"))
+        };
+        let r = b.authorize(&gated);
         assert_eq!(
-            tool(&b, "Grep", &format!("{w}/src")),
-            Effect::RequireApproval
+            (r.effect, r.reason.as_str()),
+            (Effect::Deny, "Approval expired.")
         );
+        assert_eq!(b.approvals.lock().unwrap().list(&all()).len(), 1);
         assert_eq!(tool(&b, "Read", &format!("{w}/src/main.rs")), Effect::Allow);
         // A rule that cannot reach below the root does not hit.
         let c = authorizer_with(&ws, TOKEN, &[(Effect::Deny, "/src/.env")]);
         assert_eq!(tool(&c, "Grep", &format!("{w}/other")), Effect::Allow);
         assert_eq!(tool(&c, "Grep", &format!("{w}/src")), Effect::Deny);
+    }
+
+    fn all() -> ListApprovalsRequest {
+        ListApprovalsRequest {
+            status: None,
+            session_id: None,
+        }
+    }
+
+    /// An authorizer where `*.pem` reads need approval, with the given window.
+    fn gated(name: &str, window: u32) -> (Arc<Authorizer>, String) {
+        let (ws, _) = dirs(name);
+        let a = authorizer_with(&ws, TOKEN, &[(Effect::RequireApproval, "/**/*.pem")])
+            .with_approval_window(window);
+        (Arc::new(a), format!("{}/k.pem", ws.display()))
+    }
+
+    fn spawn_req(a: &Arc<Authorizer>, path: &str) -> std::thread::JoinHandle<HookResponse> {
+        let (a, path) = (Arc::clone(a), path.to_owned());
+        std::thread::spawn(move || a.authorize(&req(ActionKind::FileRead, &path)))
+    }
+
+    /// Waits for a pending approval that is not in `known`.
+    fn wait_pending(a: &Authorizer, known: &[String]) -> ApprovalRequest {
+        for _ in 0..200 {
+            if let Some(p) = a
+                .pending_approvals()
+                .into_iter()
+                .find(|p| !known.contains(&p.id))
+            {
+                return p;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        panic!("no pending approval appeared");
+    }
+
+    #[test]
+    fn approve_from_another_thread_allows() {
+        let (a, path) = gated("approve", 5);
+        let h = spawn_req(&a, &path);
+        let p = wait_pending(&a, &[]);
+        assert_eq!(p.status, ApprovalStatus::Pending);
+        a.resolve_approval(&p.id, true).unwrap();
+        let r = h.join().unwrap();
+        assert_eq!(r.effect, Effect::Allow, "{}", r.reason);
+    }
+
+    #[test]
+    fn deny_from_another_thread_denies() {
+        let (a, path) = gated("denyres", 5);
+        let h = spawn_req(&a, &path);
+        let p = wait_pending(&a, &[]);
+        a.resolve_approval(&p.id, false).unwrap();
+        let r = h.join().unwrap();
+        assert_eq!(
+            (r.effect, r.reason.as_str()),
+            (Effect::Deny, "Approval was denied.")
+        );
+    }
+
+    #[test]
+    fn no_decision_expires_to_deny_and_late_resolution_is_rejected() {
+        let (a, path) = gated("expire", 1);
+        let t = Instant::now();
+        let r = a.authorize(&req(ActionKind::FileRead, &path));
+        assert_eq!(
+            (r.effect, r.reason.as_str()),
+            (Effect::Deny, "Approval expired.")
+        );
+        assert!(t.elapsed() < Duration::from_secs(5));
+        assert!(a.pending_approvals().is_empty());
+        let id = a.approvals.lock().unwrap().list(&all())[0].id.clone();
+        assert_eq!(a.resolve_approval(&id, true), Err(ApprovalError::Expired));
+        assert_eq!(
+            a.resolve_approval("apr_nope", true),
+            Err(ApprovalError::NotFound)
+        );
+    }
+
+    #[test]
+    fn approval_is_single_use_and_a_repeat_opens_a_new_one() {
+        let (a, path) = gated("single", 5);
+        let h = spawn_req(&a, &path);
+        let first = wait_pending(&a, &[]);
+        a.resolve_approval(&first.id, true).unwrap();
+        assert_eq!(h.join().unwrap().effect, Effect::Allow);
+        assert_eq!(
+            a.resolve_approval(&first.id, true),
+            Err(ApprovalError::NotPending)
+        );
+        // The identical call must wait for its own decision, not ride on the used approval.
+        let h2 = spawn_req(&a, &path);
+        let second = wait_pending(&a, std::slice::from_ref(&first.id));
+        assert_ne!(second.id, first.id);
+        assert_ne!(second.action_id, first.action_id);
+        a.resolve_approval(&second.id, false).unwrap();
+        assert_eq!(h2.join().unwrap().effect, Effect::Deny);
+    }
+
+    #[test]
+    fn allow_and_deny_rules_never_open_an_approval() {
+        let (ws, _) = dirs("noopen");
+        let a = authorizer_with(&ws, TOKEN, &[(Effect::Deny, "/**/*.pem")]);
+        let w = ws.display();
+        assert_eq!(
+            effect(&a, ActionKind::FileRead, &format!("{w}/a.txt")),
+            Effect::Allow
+        );
+        assert_eq!(
+            effect(&a, ActionKind::FileRead, &format!("{w}/k.pem")),
+            Effect::Deny
+        );
+        assert_eq!(
+            effect(&a, ActionKind::ShellExec, "git status"),
+            Effect::Allow
+        );
+        assert!(a.approvals.lock().unwrap().list(&all()).is_empty());
+    }
+
+    #[test]
+    fn poisoned_approval_state_denies() {
+        let (a, path) = gated("poison", 5);
+        let b = Arc::clone(&a);
+        let _ = std::thread::spawn(move || {
+            let _guard = b.approvals.lock().unwrap();
+            panic!("poison the lock");
+        })
+        .join();
+        let r = a.authorize(&req(ActionKind::FileRead, &path));
+        assert_eq!(r.effect, Effect::Deny);
+        assert!(a.resolve_approval("apr_x", true).is_err());
+        assert!(a.pending_approvals().is_empty());
     }
 }

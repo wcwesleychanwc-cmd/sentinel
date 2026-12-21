@@ -6,7 +6,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, ExitStatus, Stdio};
+use std::process::{Child, ChildStderr, Command, ExitStatus, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -82,12 +82,19 @@ impl Drop for Scratch {
 /// A running dev server. Killed on drop, so a failing test does not leave a server behind.
 struct Server {
     child: Child,
+    log: BufReader<ChildStderr>,
+    /// Stderr lines already read.
+    seen: String,
 }
 
 impl Server {
     fn spawn(scratch: &Scratch, contract: &Path) -> Self {
+        Self::spawn_with(scratch, contract, &[])
+    }
+
+    fn spawn_with(scratch: &Scratch, contract: &Path, extra: &[&str]) -> Self {
         let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
-        let child = Command::new(cargo)
+        let mut child = Command::new(cargo)
             .args([
                 "run",
                 "-q",
@@ -103,14 +110,42 @@ impl Server {
             .arg(contract)
             .arg("--socket")
             .arg(scratch.socket())
+            .args(extra)
             // The server uses its working directory as the workspace.
             .current_dir(scratch.workspace())
-            .stdin(Stdio::null())
+            .stdin(Stdio::piped())
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
             .spawn()
             .unwrap();
-        Self { child }
+        let log = BufReader::new(child.stderr.take().unwrap());
+        Self {
+            child,
+            log,
+            seen: String::new(),
+        }
+    }
+
+    /// Reads stderr until a line contains `needle` and returns it.
+    fn wait_log(&mut self, needle: &str) -> String {
+        loop {
+            let mut line = String::new();
+            assert!(
+                self.log.read_line(&mut line).unwrap() > 0,
+                "server stderr closed before {needle:?}: {}",
+                self.seen
+            );
+            self.seen.push_str(&line);
+            if line.contains(needle) {
+                return line;
+            }
+        }
+    }
+
+    fn command(&mut self, line: &str) {
+        let stdin = self.child.stdin.as_mut().unwrap();
+        writeln!(stdin, "{line}").unwrap();
+        stdin.flush().unwrap();
     }
 
     /// Waits until the socket exists with mode 0600, which is the server's ready signal.
@@ -153,14 +188,9 @@ impl Server {
     fn stop(&mut self) -> String {
         let _ = self.child.kill();
         let _ = self.child.wait();
-        let mut stderr = String::new();
-        self.child
-            .stderr
-            .take()
-            .unwrap()
-            .read_to_string(&mut stderr)
-            .unwrap();
-        stderr
+        let mut rest = String::new();
+        self.log.read_to_string(&mut rest).unwrap();
+        std::mem::take(&mut self.seen) + &rest
     }
 }
 
@@ -224,7 +254,8 @@ fn refuses_non_active_contract() {
 fn serves_decisions_over_the_socket_and_logs_without_secrets() {
     let scratch = Scratch::new();
     let contract = scratch.contract_file(None);
-    let mut server = Server::spawn(&scratch, &contract);
+    // A 1 s window: nobody decides the `git status` approval, so it must expire to deny.
+    let mut server = Server::spawn_with(&scratch, &contract, &["--approval-window-secs", "1"]);
     server.wait_ready(&scratch.socket());
 
     let token_file = scratch.token_file();
@@ -245,23 +276,24 @@ fn serves_decisions_over_the_socket_and_logs_without_secrets() {
     let denied = ask(&socket, &token, "Read", ActionKind::FileRead, &secret);
     assert_eq!(denied.effect, Effect::Deny, "{}", denied.reason);
     let approval = ask(&socket, &token, "Bash", ActionKind::ShellExec, "git status");
-    assert_eq!(
-        approval.effect,
-        Effect::RequireApproval,
-        "{}",
-        approval.reason
-    );
+    // Undecided approvals expire to deny; require_approval is never returned to the hook.
+    assert_eq!(approval.effect, Effect::Deny, "{}", approval.reason);
+    assert_eq!(approval.reason, "Approval expired.");
     let wrong = ask(&socket, WRONG_TOKEN, "Read", ActionKind::FileRead, &read_ok);
     assert_eq!(wrong.effect, Effect::Deny, "{}", wrong.reason);
 
     let logs = server.stop();
-    let lines = log_lines(&logs);
+    // The approval-opened line is checked in its own test.
+    let lines: Vec<&str> = log_lines(&logs)
+        .into_iter()
+        .filter(|l| !l.contains(" approval apr_"))
+        .collect();
     assert_eq!(lines.len(), 5, "one log line per request: {logs}");
     let expected = [
         "file_read allow",
         "file_write allow",
         "file_read deny",
-        "shell_exec require_approval",
+        "shell_exec deny",
         "file_read deny",
     ];
     for (line, want) in lines.iter().zip(expected) {
@@ -348,4 +380,62 @@ fn example_contract_validates_after_substitution() {
         "example contract is invalid: {} errors",
         resp.errors.len()
     );
+}
+
+/// Sends a `git status` request (needs approval) from a thread, then decides it over stdin.
+fn decide(command: &str, want: Effect, reason: &str) {
+    let scratch = Scratch::new();
+    let contract = scratch.contract_file(None);
+    let mut server = Server::spawn(&scratch, &contract);
+    server.wait_ready(&scratch.socket());
+    let token = fs::read_to_string(scratch.token_file())
+        .unwrap()
+        .trim()
+        .to_owned();
+    let socket = scratch.socket();
+    let asker =
+        thread::spawn(move || ask(&socket, &token, "Bash", ActionKind::ShellExec, "git status"));
+
+    let line = server.wait_log(" approval apr_");
+    let fields: Vec<&str> = line.split_whitespace().collect();
+    // <UTC time> approval <id> <actionKind> <toolName> (stdin: ...)
+    assert_eq!(&fields[1], &"approval", "{line}");
+    assert_eq!(&fields[3..5], &["shell_exec", "Bash"], "{line}");
+    let id = fields[2].to_owned();
+    assert!(
+        !line.contains("git"),
+        "approval log must not hold the resource: {line}"
+    );
+
+    server.command(&format!("{command} {id}"));
+    let resp = asker.join().unwrap();
+    assert_eq!(resp.effect, want, "{}", resp.reason);
+    assert_eq!(resp.reason, reason);
+    let logs = server.stop();
+    assert!(
+        !logs.contains("git status"),
+        "log must not hold the resource: {logs}"
+    );
+}
+
+#[test]
+fn stdin_approve_allows_the_waiting_request() {
+    decide("approve", Effect::Allow, "Approved.");
+}
+
+#[test]
+fn stdin_deny_denies_the_waiting_request() {
+    decide("deny", Effect::Deny, "Approval was denied.");
+}
+
+#[test]
+fn unknown_stdin_command_prints_usage_and_decides_nothing() {
+    let scratch = Scratch::new();
+    let contract = scratch.contract_file(None);
+    let mut server = Server::spawn(&scratch, &contract);
+    server.wait_ready(&scratch.socket());
+    server.command("approve-all");
+    server.wait_log("usage: approve <id> | deny <id>");
+    server.command("approve apr_unknown");
+    server.wait_log("cannot resolve approval");
 }

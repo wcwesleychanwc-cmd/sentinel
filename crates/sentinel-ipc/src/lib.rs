@@ -2,13 +2,17 @@
 //! connection) and the minimal authorizer behind it. Any error denies.
 
 mod authorizer;
+mod clock;
 
 pub use authorizer::{Authorizer, serve_one};
+pub use clock::utc_now;
 
 use sentinel_types::{ActionKind, Effect};
 use serde::{Deserialize, Serialize};
 
 pub const PROTOCOL_VERSION: u32 = 1;
+/// How long a `require_approval` request waits for a human decision before it denies (INTERFACES.md: 2 minutes).
+pub const DEFAULT_APPROVAL_WINDOW_SECS: u32 = 120;
 /// Largest accepted line, in either direction.
 pub const MAX_MESSAGE_BYTES: usize = 64 * 1024;
 

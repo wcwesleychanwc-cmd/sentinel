@@ -125,7 +125,7 @@ fn backend_require_approval_exits_2() {
     let p = server(reply("require_approval", 1));
     let o = run_hook(&input("Read", READ), Some(&p), Some(TOKEN), None);
     assert_eq!(o.code, 2);
-    assert!(o.stderr.contains("approval required"));
+    assert!(o.stderr.contains("unexpected approval reply"));
 }
 
 #[test]
