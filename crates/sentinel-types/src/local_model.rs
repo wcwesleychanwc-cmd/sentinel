@@ -8,6 +8,9 @@ use crate::common::Provenance;
 #[ts(export)]
 pub enum LocalModelProvider {
     Ollama,
+    /// LM Studio and other OpenAI-compatible local servers. Loopback only.
+    #[serde(rename = "openai_compatible")]
+    OpenAiCompatible,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]

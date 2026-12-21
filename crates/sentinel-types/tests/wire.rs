@@ -820,7 +820,10 @@ fn enum_wire_strings_are_exact() {
         (ReportFormat::Json, "json"),
         (ReportFormat::Markdown, "markdown"),
     ]);
-    assert_wire(&[(LocalModelProvider::Ollama, "ollama")]);
+    assert_wire(&[
+        (LocalModelProvider::Ollama, "ollama"),
+        (LocalModelProvider::OpenAiCompatible, "openai_compatible"),
+    ]);
     assert_wire(&[
         (LocalModelState::Disabled, "disabled"),
         (LocalModelState::NotInstalled, "not_installed"),

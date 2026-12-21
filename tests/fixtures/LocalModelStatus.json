@@ -3,5 +3,6 @@
   { "provider": "ollama", "state": "not_installed", "endpoint": "http://127.0.0.1:11434", "authority": "advisory", "lastCheckedAt": "2026-12-20T08:01:00Z", "provenance": "mock" },
   { "provider": "ollama", "state": "unreachable", "endpoint": "http://127.0.0.1:11434", "authority": "advisory", "lastCheckedAt": "2026-12-20T08:02:00Z", "provenance": "mock" },
   { "provider": "ollama", "state": "ready", "endpoint": "http://127.0.0.1:11434", "modelName": "demo-model:mock", "authority": "advisory", "lastCheckedAt": "2026-12-20T10:00:00Z", "provenance": "mock" },
-  { "provider": "ollama", "state": "error", "endpoint": "http://127.0.0.1:11434", "authority": "advisory", "lastCheckedAt": "2026-12-20T09:30:00Z", "provenance": "mock" }
+  { "provider": "ollama", "state": "error", "endpoint": "http://127.0.0.1:11434", "authority": "advisory", "lastCheckedAt": "2026-12-20T09:30:00Z", "provenance": "mock" },
+  { "provider": "openai_compatible", "state": "ready", "endpoint": "http://127.0.0.1:1234", "modelName": "meta-llama-3.1-8b-instruct", "authority": "advisory", "lastCheckedAt": "2026-12-20T10:01:00Z", "provenance": "mock" }
 ]
