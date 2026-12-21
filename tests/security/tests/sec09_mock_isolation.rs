@@ -1,6 +1,6 @@
 //! SEC-09 (threat T11): mock or simulated data cannot produce `enforced` or `verified: true`.
 //! Checks the backend's own status report and the evaluator's provenance gate. The wire-type half
-//! (a mock object claiming `enforced` and `verified`) is `#[ignore]`d as a real gap, see below.
+//! (a mock object claiming `enforced` and `verified`) is covered below.
 //!
 //! Deeper tests: `crates/sentinel-core/tests/status.rs`, `crates/sentinel-types/tests/wire.rs`
 //! (`mock_enforcement_never_reports_verified`), `crates/sentinel-types/tests/fixtures.rs`
@@ -102,12 +102,9 @@ fn sec09_real_request_is_not_allowed_by_simulated_or_mock_state() {
     assert_eq!(v.reason_code, ReasonCode::EvaluatorError);
 }
 
-/// SEC-09 / T11, real gap: a mock or simulated capability list that claims `enforced` and
-/// `verified: true` (with no evidence) deserializes without error. The criterion says such a claim
-/// is rejected or downgraded; no type or constructor does either, so only the backend's own
-/// discipline (`app_status` above) keeps it from being produced.
+/// SEC-09 / T11: a mock or simulated capability list that claims `enforced` or `verified: true`
+/// is rejected at deserialization.
 #[test]
-#[ignore = "BUG: sentinel-types accepts a mock/simulated EnforcementCapabilities with status enforced and verified true and no evidenceRef; nothing rejects or downgrades it (SEC-09)"]
 fn sec09_mock_claiming_enforced_and_verified_is_rejected() {
     for prov in ["mock", "simulated"] {
         let v = json!({
@@ -124,7 +121,6 @@ fn sec09_mock_claiming_enforced_and_verified_is_rejected() {
 
 /// SEC-09 / T11: a `verified: true` capability must carry evidence, for any provenance.
 #[test]
-#[ignore = "BUG: sentinel-types accepts verified true without evidenceRef although the schema says evidenceRef is required then (SEC-09)"]
 fn sec09_verified_without_evidence_is_rejected() {
     let v = json!({"platform": "macos", "provenance": "real",
         "capabilities": [{"name": "approval_gate", "status": "advisory", "verified": true}]});
