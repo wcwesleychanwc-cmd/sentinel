@@ -771,21 +771,13 @@ mod tests {
 
     type Seen = Arc<Mutex<Vec<PolicyDecision>>>;
     type Notices = Arc<Mutex<Vec<(String, ApprovalStatus)>>>;
+    type Rejected = Arc<Mutex<Vec<Rejection>>>;
+    type Observed = (Arc<Authorizer>, String, Seen, Notices, Rejected);
 
     /// Wraps a gated authorizer with all three observers.
-    fn observed(
-        name: &str,
-        window: u32,
-    ) -> (
-        Arc<Authorizer>,
-        String,
-        Seen,
-        Notices,
-        Arc<Mutex<Vec<Rejection>>>,
-    ) {
+    fn observed(name: &str, window: u32) -> Observed {
         let (ws, _) = dirs(name);
-        let (seen, notices, rejected): (Seen, Notices, Arc<Mutex<Vec<Rejection>>>) =
-            Default::default();
+        let (seen, notices, rejected): (Seen, Notices, Rejected) = Default::default();
         let (s2, n2, r2) = (seen.clone(), notices.clone(), Arc::clone(&rejected));
         let a = authorizer_with(&ws, TOKEN, &[(Effect::RequireApproval, "/**/*.pem")])
             .with_approval_window(window)
