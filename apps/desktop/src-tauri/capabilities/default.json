@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The main window may call the approval, audit and contract commands and nothing else. No plugins.",
+  "description": "The main window may call the approval, audit, contract and local model commands and nothing else. No plugins.",
   "windows": ["main"],
   "permissions": [
     "allow-get-app-status",
@@ -10,6 +10,13 @@
     "allow-get-audit-history",
     "allow-export-evidence-report",
     "allow-list-contracts",
-    "allow-revoke-permissions"
+    "allow-revoke-permissions",
+    "allow-list-agents",
+    "allow-validate-contract",
+    "allow-create-contract",
+    "allow-calculate-permission-diff",
+    "allow-generate-proposed-contract",
+    "allow-configure-local-model",
+    "allow-get-local-model-status"
   ]
 }

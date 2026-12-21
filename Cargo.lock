@@ -2425,6 +2425,7 @@ dependencies = [
  "sentinel-contracts",
  "sentinel-core",
  "sentinel-ipc",
+ "sentinel-ollama",
  "sentinel-sandbox",
  "sentinel-sessions",
  "sentinel-types",

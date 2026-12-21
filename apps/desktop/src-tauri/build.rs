@@ -13,6 +13,13 @@ fn main() {
         "export_evidence_report",
         "list_contracts",
         "revoke_permissions",
+        "list_agents",
+        "validate_contract",
+        "create_contract",
+        "calculate_permission_diff",
+        "generate_proposed_contract",
+        "configure_local_model",
+        "get_local_model_status",
     ];
     tauri_build::try_build(Attributes::new().app_manifest(AppManifest::new().commands(commands)))
         .expect("tauri build failed");

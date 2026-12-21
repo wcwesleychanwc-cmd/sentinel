@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-configure-local-model"
+description = "Enables the configure_local_model command without any pre-configured scope."
+commands.allow = ["configure_local_model"]
+
+[[permission]]
+identifier = "deny-configure-local-model"
+description = "Denies the configure_local_model command without any pre-configured scope."
+commands.deny = ["configure_local_model"]

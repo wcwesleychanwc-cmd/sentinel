@@ -9,13 +9,16 @@ use sentinel_audit::{AuditError, AuditLog};
 use sentinel_ipc::{Authorizer, utc_now};
 use sentinel_sessions::ApprovalError;
 use sentinel_types::{
-    AppStatus, ApprovalRequest, ApprovalStatus, ErrorCode, ErrorEnvelope, EvidenceReport,
-    ExportEvidenceReportRequest, GetAuditHistoryRequest, GetAuditHistoryResponse,
-    ListApprovalsRequest, ListContractsRequest, ReportScope, Resolution, ResolveApprovalRequest,
-    RevokePermissionsRequest, RevokePermissionsResponse, SecurityContract, SecurityEvent,
+    Agent, AgentKind, AgentStatus, AppStatus, ApprovalRequest, ApprovalStatus, ErrorCode,
+    ErrorEnvelope, EvidenceReport, ExportEvidenceReportRequest, GetAuditHistoryRequest,
+    GetAuditHistoryResponse, ListApprovalsRequest, ListContractsRequest, Provenance, ReportScope,
+    Resolution, ResolveApprovalRequest, RevokePermissionsRequest, RevokePermissionsResponse,
+    SecurityContract, SecurityEvent,
 };
 use serde::de::DeserializeOwned;
 use serde_json::Value;
+
+use crate::contracts::Ai;
 
 /// Newest resolved or expired approvals kept in a listing. Pending ones are never dropped.
 pub const HISTORY_LIMIT: usize = 50;
@@ -107,6 +110,11 @@ pub struct AppState {
     authorizer: Option<Arc<Authorizer>>,
     /// `None` when the audit log is not open: audit commands then fail closed.
     audit: Option<Arc<AuditStore>>,
+    /// The one agent: that of the loaded contract. A new contract must name it.
+    pub(crate) agent: Option<Agent>,
+    /// Serialises create and revoke, so each reads, records and changes one contract.
+    pub(crate) changes: Mutex<()>,
+    pub(crate) ai: Ai,
 }
 
 pub fn envelope(code: ErrorCode, message: &str) -> ErrorEnvelope {
@@ -117,20 +125,27 @@ pub fn envelope(code: ErrorCode, message: &str) -> ErrorEnvelope {
     }
 }
 
-fn internal() -> ErrorEnvelope {
+pub(crate) fn internal() -> ErrorEnvelope {
     envelope(ErrorCode::Internal, "Unexpected error.")
 }
 
-fn parse<T: DeserializeOwned>(request: Value) -> Result<T, ErrorEnvelope> {
+pub(crate) fn parse<T: DeserializeOwned>(request: Value) -> Result<T, ErrorEnvelope> {
     serde_json::from_value(request)
         .map_err(|_| envelope(ErrorCode::InvalidArgument, "Invalid request."))
 }
 
 impl AppState {
     pub fn new(authorizer: Option<Arc<Authorizer>>) -> Self {
+        let agent = authorizer
+            .as_ref()
+            .and_then(|a| a.contract())
+            .map(|c| loaded_agent(c.agent_id));
         Self {
             authorizer,
             audit: None,
+            agent,
+            changes: Mutex::new(()),
+            ai: Ai::default(),
         }
     }
 
@@ -139,7 +154,7 @@ impl AppState {
         self
     }
 
-    fn audit(&self) -> Result<&AuditStore, ErrorEnvelope> {
+    pub(crate) fn audit(&self) -> Result<&AuditStore, ErrorEnvelope> {
         self.audit.as_deref().ok_or_else(|| {
             envelope(
                 ErrorCode::TransportUnavailable,
@@ -148,7 +163,7 @@ impl AppState {
         })
     }
 
-    fn authorizer(&self) -> Result<&Authorizer, ErrorEnvelope> {
+    pub(crate) fn authorizer(&self) -> Result<&Authorizer, ErrorEnvelope> {
         self.authorizer.as_deref().ok_or_else(|| {
             envelope(
                 ErrorCode::TransportUnavailable,
@@ -191,15 +206,18 @@ impl AppState {
             .map_err(map_error)
     }
 
-    /// The contracts this host holds: exactly one, returned when it matches the filter.
+    /// The current contract and the superseded ones that match the filter, newest `updatedAt` first.
     pub fn list_contracts(&self, request: Value) -> Result<Vec<SecurityContract>, ErrorEnvelope> {
         let authorizer = self.authorizer()?;
         let filter: ListContractsRequest = parse(request)?;
-        let contract = authorizer.contract().ok_or_else(internal)?;
-        Ok(std::iter::once(contract)
-            .filter(|c| filter.status.is_none_or(|s| s == c.status))
-            .filter(|c| filter.agent_id.as_ref().is_none_or(|a| *a == c.agent_id))
-            .collect())
+        let mut contracts = authorizer.contracts().ok_or_else(internal)?;
+        contracts.retain(|c| {
+            filter.status.is_none_or(|s| s == c.status)
+                && filter.agent_id.as_ref().is_none_or(|a| *a == c.agent_id)
+        });
+        // Stable: on equal timestamps the current contract stays first.
+        contracts.sort_by(|a, b| b.updated_at.cmp(&a.updated_at));
+        Ok(contracts)
     }
 
     /// Revokes allow rules or the whole contract. It applies from the next ActionRequest. A whole revoke also
@@ -213,9 +231,12 @@ impl AppState {
         let authorizer = self.authorizer()?;
         let audit = self.audit()?;
         let req: RevokePermissionsRequest = parse(request)?;
-        let current = authorizer.contract().ok_or_else(internal)?;
-        if req.contract_id != current.id {
-            return Err(envelope(ErrorCode::NotFound, "Contract not found."));
+        let _changes = self.changes.lock().map_err(|_| internal())?;
+        let contracts = authorizer.contracts().ok_or_else(internal)?;
+        match contracts.iter().position(|c| c.id == req.contract_id) {
+            Some(0) => {}
+            Some(_) => return Err(envelope(ErrorCode::Conflict, "Contract is not current.")),
+            None => return Err(envelope(ErrorCode::NotFound, "Contract not found.")),
         }
         let response = authorizer.revoke(req.rule_ids.as_deref())?;
         let session = authorizer.session().ok_or_else(internal)?;
@@ -262,6 +283,20 @@ impl AppState {
                 &audit.evidence_dir,
             )
         })
+    }
+}
+
+/// The agent a loaded contract names. Nothing checks that its hook is registered, so it is `unconfigured`.
+fn loaded_agent(id: String) -> Agent {
+    let now = utc_now();
+    Agent {
+        id,
+        kind: AgentKind::ClaudeCode,
+        display_name: "Claude Code".to_owned(),
+        status: AgentStatus::Unconfigured,
+        provenance: Provenance::Simulated,
+        created_at: now.clone(),
+        updated_at: now,
     }
 }
 

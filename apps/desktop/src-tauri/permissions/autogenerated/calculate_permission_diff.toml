@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-calculate-permission-diff"
+description = "Enables the calculate_permission_diff command without any pre-configured scope."
+commands.allow = ["calculate_permission_diff"]
+
+[[permission]]
+identifier = "deny-calculate-permission-diff"
+description = "Denies the calculate_permission_diff command without any pre-configured scope."
+commands.deny = ["calculate_permission_diff"]

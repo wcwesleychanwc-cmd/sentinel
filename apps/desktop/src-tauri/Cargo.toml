@@ -15,14 +15,13 @@ tauri-build = "=2.8.1"
 
 [dependencies]
 sentinel-audit = { path = "../../../crates/sentinel-audit" }
+sentinel-contracts = { path = "../../../crates/sentinel-contracts" }
 sentinel-core = { path = "../../../crates/sentinel-core" }
 sentinel-ipc = { path = "../../../crates/sentinel-ipc" }
+sentinel-ollama = { path = "../../../integrations/ollama" }
 sentinel-sandbox = { path = "../../../crates/sentinel-sandbox" }
 sentinel-sessions = { path = "../../../crates/sentinel-sessions" }
 sentinel-types = { path = "../../../crates/sentinel-types" }
 serde.workspace = true
 serde_json.workspace = true
 tauri = "=2.13.1"
-
-[dev-dependencies]
-sentinel-contracts = { path = "../../../crates/sentinel-contracts" }
