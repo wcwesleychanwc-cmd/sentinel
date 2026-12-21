@@ -45,7 +45,7 @@ Every authenticated hook request's final decision (after any approval wait), and
 
 | | Location |
 |--|--|
-| Audit log | `audit.sqlite` in the app data directory (macOS: `~/Library/Application Support/dev.sentinel.desktop/`), mode 0700 directory. Never in the repository |
+| Audit log | `audit.sqlite` in the app data directory (macOS: `~/Library/Application Support/dev.sentinel.desktop/`), mode 0700 directory, mode 0600 file. Never in the repository |
 | Evidence reports | `evidence/<report id>.json` or `.md` in the same directory, mode 0600 |
 | Override | `SENTINEL_DATA_DIR=<dir>` replaces the app data directory (tests, demos) |
 

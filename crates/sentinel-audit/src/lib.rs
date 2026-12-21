@@ -109,13 +109,34 @@ impl From<serde_json::Error> for AuditError {
     }
 }
 
+/// Runs before SQLite opens the file, so it is never readable by others. An existing file is changed by
+/// path, because opening and closing it here would drop the locks of another connection in this process.
+#[cfg(unix)]
+fn make_owner_only(path: &Path) -> std::io::Result<()> {
+    use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
+    let created = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(path);
+    match created {
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
+        }
+        other => other.map(drop),
+    }
+}
+
 pub struct AuditLog {
     conn: Connection,
 }
 
 impl AuditLog {
-    /// Opens or creates the database file and its schema, in WAL mode.
+    /// Opens or creates the database file and its schema, in WAL mode. On Unix the file is owner-only
+    /// (0600); SQLite gives the `-wal` and `-shm` files the same mode.
     pub fn open(path: &Path) -> Result<Self, AuditError> {
+        #[cfg(unix)]
+        make_owner_only(path)?;
         let conn = Connection::open(path)?;
         conn.pragma_update(None, "journal_mode", "WAL")?;
         conn.execute_batch(SCHEMA)?;
