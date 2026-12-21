@@ -1,0 +1,122 @@
+//! Starts the hook server from the environment. Any problem leaves the server off, so approvals fail closed.
+//! Unix only: on other platforms nothing starts and the approval commands return `transport_unavailable`.
+
+#[cfg(unix)]
+mod unix {
+    use std::fs;
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+    use std::path::{Path, PathBuf};
+    use std::sync::Arc;
+
+    use sentinel_ipc::server::{ServerHandle, bind, load_active_contract, simulated_session};
+    use sentinel_ipc::{Authorizer, DEFAULT_APPROVAL_WINDOW_SECS};
+    use sentinel_sandbox::Workspace;
+
+    unsafe extern "C" {
+        safe fn geteuid() -> u32;
+    }
+
+    /// A running hook server. Dropping `server` removes the socket and token file this app created.
+    pub struct Hook {
+        pub authorizer: Arc<Authorizer>,
+        pub server: ServerHandle,
+        pub socket: PathBuf,
+        pub token_file: PathBuf,
+    }
+
+    /// `<temp dir>/sentinel-<euid>`, mode 0700, owned by this user. Anything else is refused,
+    /// so another user cannot pre-create the directory and read the socket path.
+    pub fn runtime_dir() -> Result<PathBuf, String> {
+        let uid = geteuid();
+        let dir = std::env::temp_dir().join(format!("sentinel-{uid}"));
+        match fs::DirBuilder::new().mode(0o700).create(&dir) {
+            Ok(()) => {}
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+            Err(e) => return Err(format!("cannot create runtime directory: {e}")),
+        }
+        let meta = fs::symlink_metadata(&dir)
+            .map_err(|e| format!("cannot inspect runtime directory: {e}"))?;
+        if !meta.is_dir() || meta.uid() != uid || meta.mode() & 0o077 != 0 {
+            return Err("runtime directory is not a private directory owned by you".to_owned());
+        }
+        Ok(dir)
+    }
+
+    /// Loads the active contract, builds a simulated session over `workspace` and serves
+    /// `hook.sock` and `hook.token` inside `dir`. Both must not exist yet.
+    pub fn start_hook_server(
+        contract: &Path,
+        workspace: &Path,
+        dir: &Path,
+        window_secs: u32,
+    ) -> Result<Hook, String> {
+        let contract = load_active_contract(contract)?;
+        let workspace_root = workspace
+            .to_str()
+            .ok_or("workspace path is not valid UTF-8")?
+            .to_owned();
+        let session = simulated_session(&contract, &workspace_root);
+        let workspace =
+            Workspace::new(workspace).map_err(|e| format!("cannot open workspace: {e:?}"))?;
+        let (socket, token_file) = (dir.join("hook.sock"), dir.join("hook.token"));
+        let bound = bind(&socket, &token_file)?;
+        let authorizer = Arc::new(
+            Authorizer::new(session, contract, bound.token.clone(), workspace)
+                .with_approval_window(window_secs),
+        );
+        let server = bound.serve(Arc::clone(&authorizer), |_, _| {});
+        Ok(Hook {
+            authorizer,
+            server,
+            socket,
+            token_file,
+        })
+    }
+
+    pub fn from_env() -> Result<Hook, String> {
+        let var = |name: &str| {
+            std::env::var_os(name)
+                .map(PathBuf::from)
+                .ok_or_else(|| format!("{name} is not set"))
+        };
+        let (contract, workspace) = (var("SENTINEL_CONTRACT")?, var("SENTINEL_WORKSPACE")?);
+        start_hook_server(
+            &contract,
+            &workspace,
+            &runtime_dir()?,
+            DEFAULT_APPROVAL_WINDOW_SECS,
+        )
+    }
+}
+
+#[cfg(unix)]
+pub use unix::{Hook, runtime_dir, start_hook_server};
+
+/// What the app holds for the hook server until it exits.
+#[cfg(unix)]
+pub type ServerGuard = sentinel_ipc::server::ServerHandle;
+#[cfg(not(unix))]
+pub struct ServerGuard;
+
+/// Starts the hook server when `SENTINEL_CONTRACT` and `SENTINEL_WORKSPACE` allow it.
+/// Prints the socket and token-file paths to stderr, never the token.
+pub fn start_from_env() -> (crate::AppState, Option<ServerGuard>) {
+    #[cfg(unix)]
+    match unix::from_env() {
+        Ok(hook) => {
+            eprintln!(
+                "sentinel-desktop: hook socket {} (token file {}); simulated session, not protection",
+                hook.socket.display(),
+                hook.token_file.display()
+            );
+            return (
+                crate::AppState::new(Some(hook.authorizer)),
+                Some(hook.server),
+            );
+        }
+        Err(reason) => eprintln!("sentinel-desktop: hook server not started: {reason}"),
+    }
+    #[cfg(not(unix))]
+    eprintln!("sentinel-desktop: hook server not started: unsupported platform");
+    (crate::AppState::new(None), None)
+}
