@@ -209,6 +209,33 @@ main {
   color: var(--amber-approval);
 }
 
+.decision {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 8px 16px;
+  margin: 0;
+}
+
+.decision dt {
+  font-weight: 600;
+}
+
+.decision dd {
+  margin: 0;
+}
+
+.decision-allow {
+  color: var(--text-primary);
+}
+
+.decision-approval {
+  color: var(--amber-approval);
+}
+
+.decision-deny {
+  color: var(--red-denied);
+}
+
 .rule-list {
   display: flex;
   flex-direction: column;
