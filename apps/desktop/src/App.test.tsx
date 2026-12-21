@@ -19,7 +19,7 @@ const failingTransport = transportWith(() => Promise.reject({ code: "transport_u
 describe("App shell", () => {
   it("puts the skip link first and points it at #main", async () => {
     render(<App transport={mockTransport} />);
-    await screen.findByRole("img", { name: "Data provenance: mock" });
+    await screen.findByText("Mock data", { selector: ".badge" });
 
     const skip = screen.getByRole("link", { name: "Skip to main content" });
     const firstFocusable = document.querySelector<HTMLElement>(
@@ -32,7 +32,7 @@ describe("App shell", () => {
 
   it("has header, navigation and main landmarks", async () => {
     render(<App transport={mockTransport} />);
-    await screen.findByRole("img", { name: "Data provenance: mock" });
+    await screen.findByText("Mock data", { selector: ".badge" });
     expect(screen.getByRole("banner")).toBeTruthy();
     expect(screen.getByRole("navigation", { name: "Sections" })).toBeTruthy();
     expect(screen.getByRole("main")).toBeTruthy();
@@ -40,7 +40,7 @@ describe("App shell", () => {
 
   it("lists all seven sections in order", async () => {
     render(<App transport={mockTransport} />);
-    await screen.findByRole("img", { name: "Data provenance: mock" });
+    await screen.findByText("Mock data", { selector: ".badge" });
     const nav = screen.getByRole("navigation", { name: "Sections" });
     expect(within(nav).getAllByRole("button").map((b) => b.textContent)).toEqual([
       "Status",
@@ -56,7 +56,7 @@ describe("App shell", () => {
 
   it("switches section on activation, marks it current and moves focus to its heading", async () => {
     render(<App transport={mockTransport} />);
-    await screen.findByRole("img", { name: "Data provenance: mock" });
+    await screen.findByText("Mock data", { selector: ".badge" });
 
     const approvals = screen.getByRole("button", { name: "Approvals" });
     fireEvent.click(approvals);
@@ -70,14 +70,14 @@ describe("App shell", () => {
 
   it("shows the mock banner and the demo title for mock provenance", async () => {
     render(<App transport={mockTransport} />);
-    await screen.findByRole("img", { name: "Data provenance: mock" });
+    await screen.findByText("Mock data", { selector: ".badge" });
     expect(screen.getByRole("status").textContent).toBe("Demo mode: mock data. This is not real protection.");
     expect(document.title).toBe("SENTINEL (DEMO: mock data)");
   });
 
   it("shows real data with a neutral badge", async () => {
     render(<App transport={realTransport} />);
-    await screen.findByRole("img", { name: "Data provenance: real" });
+    await screen.findByText("Real data", { selector: ".badge" });
     expect(screen.getByText("Real data").className).toBe("badge badge-real");
   });
 
@@ -89,14 +89,14 @@ describe("App shell", () => {
 
   it("passes an axe check on the shell", async () => {
     const { container } = render(<App transport={mockTransport} />);
-    await screen.findByRole("img", { name: "Data provenance: mock" });
+    await screen.findByText("Mock data", { selector: ".badge" });
     await expectNoAxeViolations(container);
   });
 
   it("gives the injected transport to the Contracts section", async () => {
     const listContracts = vi.fn(async () => [] as SecurityContract[]);
     render(<App transport={transportWith(async () => mockStatus, { listContracts })} />);
-    await screen.findByRole("img", { name: "Data provenance: mock" });
+    await screen.findByText("Mock data", { selector: ".badge" });
     fireEvent.click(screen.getByRole("button", { name: "Contracts" }));
     expect(await screen.findByText("No contracts yet.")).toBeTruthy();
     expect(listContracts).toHaveBeenCalledWith({});

@@ -37,7 +37,7 @@ export function Contracts({ transport }: { transport: Transport }) {
   const [notice, setNotice] = useState("");
   const [alert, setAlert] = useState("");
   const [editing, setEditing] = useState(false);
-  const noticeRef = useRef<HTMLParagraphElement>(null);
+  const noticeRef = useRef<HTMLOutputElement>(null);
   const newRef = useRef<HTMLButtonElement>(null);
   const returnToNew = useRef(false);
 
@@ -56,7 +56,6 @@ export function Contracts({ transport }: { transport: Transport }) {
 
   useEffect(() => {
     let active = true;
-    setLoad({ state: "loading" });
     transport.listContracts(filter === "" ? {} : { status: filter }).then(
       (contracts) => {
         if (active) setLoad({ state: "ready", contracts });
@@ -206,7 +205,10 @@ export function Contracts({ transport }: { transport: Transport }) {
         <select
           id="contract-status"
           value={filter}
-          onChange={(event) => setFilter(event.target.value as ContractStatus | "")}
+          onChange={(event) => {
+            setLoad({ state: "loading" });
+            setFilter(event.target.value as ContractStatus | "");
+          }}
         >
           <option value="">All</option>
           {STATUSES.map((status) => (
@@ -216,9 +218,9 @@ export function Contracts({ transport }: { transport: Transport }) {
           ))}
         </select>
       </div>
-      <p role="status" className="notice" ref={noticeRef} tabIndex={-1}>
+      <output className="notice" ref={noticeRef} tabIndex={-1}>
         {notice}
-      </p>
+      </output>
       {alert !== "" && (
         <p role="alert" className="notice-error">
           {alert}
