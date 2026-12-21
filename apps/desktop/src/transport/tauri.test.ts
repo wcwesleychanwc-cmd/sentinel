@@ -54,13 +54,37 @@ describe("TauriTransport", () => {
     expect(error).toEqual({ code: "not_found", message: "Session not found." });
   });
 
+  it("listContracts and revokePermissions pass the request under `request` and keep backend errors", async () => {
+    invoke.mockResolvedValueOnce([]);
+    await expect(new TauriTransport().listContracts({ status: "active" })).resolves.toEqual([]);
+    expect(invoke).toHaveBeenCalledWith("list_contracts", { request: { status: "active" } });
+    invoke.mockResolvedValueOnce({ contract: { id: "ctr_1" }, revokedRuleIds: ["rul_1"] });
+    const req = { contractId: "ctr_1", ruleIds: ["rul_1"] };
+    await expect(new TauriTransport().revokePermissions(req)).resolves.toEqual({
+      contract: { id: "ctr_1" },
+      revokedRuleIds: ["rul_1"],
+    });
+    expect(invoke).toHaveBeenCalledWith("revoke_permissions", { request: req });
+    invoke.mockRejectedValueOnce({ code: "invalid_argument", message: "Invalid request." });
+    const error = await new TauriTransport().revokePermissions({ contractId: "ctr_1" }).catch((e: unknown) => e);
+    expect(error).toEqual({ code: "invalid_argument", message: "Invalid request." });
+  });
+
   it("every other operation rejects transport_unavailable without calling the backend", async () => {
     const transport = new TauriTransport();
-    const real = ["getAppStatus", "listApprovals", "resolveApproval", "getAuditHistory", "exportEvidenceReport"];
+    const real = [
+      "getAppStatus",
+      "listApprovals",
+      "resolveApproval",
+      "getAuditHistory",
+      "exportEvidenceReport",
+      "listContracts",
+      "revokePermissions",
+    ];
     const names = (Object.getOwnPropertyNames(transport) as (keyof Transport)[]).filter(
       (n) => !real.includes(n),
     );
-    expect(names).toHaveLength(16);
+    expect(names).toHaveLength(14);
     for (const name of names) {
       const method = transport[name] as unknown as (...args: unknown[]) => Promise<unknown>;
       const error = await method({}, () => {}).catch((e: unknown) => e);

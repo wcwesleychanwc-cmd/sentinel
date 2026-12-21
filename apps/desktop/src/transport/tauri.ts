@@ -10,7 +10,11 @@ import type {
   GetAuditHistoryRequest,
   GetAuditHistoryResponse,
   ListApprovalsRequest,
+  ListContractsRequest,
   ResolveApprovalRequest,
+  RevokePermissionsRequest,
+  RevokePermissionsResponse,
+  SecurityContract,
   Transport,
 } from "@sentinel/shared-types";
 
@@ -54,7 +58,7 @@ const notYet = (): Promise<never> =>
     message: "Not available in this build yet.",
   } satisfies ErrorEnvelope);
 
-/** The Tauri shell backs status, approvals, audit history and evidence export; every other operation is unavailable. */
+/** The Tauri shell backs status, approvals, audit history, evidence export, the contract list and permission revoke; every other operation is unavailable. */
 export class TauriTransport implements Transport {
   getAppStatus(_req: GetAppStatusRequest): Promise<AppStatus> {
     return call("get_app_status");
@@ -72,17 +76,21 @@ export class TauriTransport implements Transport {
   exportEvidenceReport(req: ExportEvidenceReportRequest): Promise<EvidenceReport> {
     return call("export_evidence_report", { request: req });
   }
+  listContracts(req: ListContractsRequest): Promise<SecurityContract[]> {
+    return call("list_contracts", { request: req });
+  }
+  revokePermissions(req: RevokePermissionsRequest): Promise<RevokePermissionsResponse> {
+    return call("revoke_permissions", { request: req });
+  }
 
   registerAgent = notYet;
   listAgents = notYet;
   createContract = notYet;
   validateContract = notYet;
-  listContracts = notYet;
   generateProposedContract = notYet;
   calculatePermissionDiff = notYet;
   startSession = notYet;
   stopSession = notYet;
-  revokePermissions = notYet;
   configureLocalModel = notYet;
   getLocalModelStatus = notYet;
   configureCloudModel = notYet;
