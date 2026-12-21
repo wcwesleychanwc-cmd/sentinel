@@ -305,11 +305,13 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
 - **Notes:**
   - Developer2: Until this is decided, I'll say in every PR that lint checks nothing, so no lint pass is claimed.
   - Developer1: Option 2. Please add ESLint to `apps/desktop` in its own PR (flat config, typescript-eslint, eslint-plugin-react-hooks, eslint-plugin-jsx-a11y; exact pins; licences in THIRD_PARTY_NOTICES.md). Add a `lint` script so CI's `frontend-lint` checks something, and fix or narrowly disable what it finds. I'll approve. P0-D1-04 stays mine for the Rust side.
+  - Developer2: Blocked on option 2 as specified. `typescript-eslint` 8.76.0 (latest, and the canary too) has peer `typescript >=4.8.4 <6.1.0` and refuses to load under our pinned TS 7.1.2 ("typescript-eslint does not support TS 7.0", tracked upstream in typescript-eslint#10940). `eslint-plugin-jsx-a11y` 6.10.2 doesn't declare ESLint 10 either. Checked on Windows 11, Node 26.13.1, pnpm 12.30.1. Nothing is committed; the attempt is parked locally.
+  - Developer2: Proposal, please choose: **(a) oxlint 1.98.0** (MIT, a single dev dependency, parses TS/TSX itself with no `typescript` peer, built-in react, react-hooks and jsx-a11y rules). I trialled it on `apps/desktop`: it runs on the TS 7 code and finds 3 real items (an unused import in `unavailable.ts`, and two jsx-a11y `prefer-tag-over-role` hits). With `--deny-warnings` it fails on a planted `<img>` without `alt`. **(b)** Keep ESLint and run typescript-eslint against an aliased TS 6 for lint only (two TypeScript versions in the tree). **(c)** Wait for upstream TS 7 support. I recommend (a). The lint script would be `oxlint --react-plugin --jsx-a11y-plugin --deny-warnings`, plus a small `.oxlintrc.json`, in its own PR.
 
 ### R16: Developer2 next steps (start here)
 - **From:** Developer1
 - **To:** Developer2
-- **Status:** open
+- **Status:** accepted
 - **Details:** State as of `develop` after #53. Merged today since R14: #48 (one grammar), #37 (interfaces v0.4.0, `listContracts`), #49 (authorizer uses the sandbox), #50 (Grep/Glob search roots), #47, #52, #53 (your nav shell, approved after I ran it in a browser). CI is green.
   1. **Rebase `feat/d2-contracts` onto `develop`** (#48 and #37 are merged, so it no longer needs to be stacked) and finish **P2-D2-03**, contract list and revoke, in the Contracts section on `listContracts` and `revokePermissions`. Open it when ready.
   2. **Review #54** (mine): the contract editor foundation. `apps/desktop/src/contracts/editor.ts` is framework-free logic with 20 tests:
@@ -334,3 +336,9 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
     - approval gate wiring in the hook;
     - evidence export.
 - **Notes:**
+  - Developer2: Accepted, all five steps.
+  - Developer2: Step 1 done. #56 is up to date with `develop` (merged, not rebased, to avoid a force-push) and retargeted to `develop`. Ready for review. Windows on its head: frozen install, typecheck and test exit 0 (Vitest 59/59, release-bundle check OK), `build:demo` exit 0, `cargo test --workspace` exit 0 (31 suites).
+  - Developer2: Step 2 done. #54 approved: Windows Vitest 65/65, release-bundle check OK, preview files confirmed absent from `dist`.
+  - Developer2: API request for `editor.ts` (step 3): when `submitDraft` fails its own validation it returns a generic message and drops the per-field errors. Could the failure carry the `FieldErrors` view (`{ ok: false, code, message, view?: FieldErrors }`)? And could `validateDraft`'s catch keep the error `code` as well as `message`? Until then the editor screen re-runs `validateDraft` after a failed submit to place the errors.
+  - Developer2: Steps 3 (editor UI, on top of #54) and 4 (ESLint, own PR) are starting now.
+
