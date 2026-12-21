@@ -66,13 +66,13 @@ mod unix {
             Workspace::new(workspace).map_err(|e| format!("cannot open workspace: {e:?}"))?;
         let (socket, token_file) = (dir.join("hook.sock"), dir.join("hook.token"));
         let bound = bind(&socket, &token_file)?;
-        let (session_id, provenance) = (session.id.clone(), session.provenance);
+        let provenance = session.provenance;
         let (on_decision, on_notice, on_reject) = (Arc::clone(&audit), Arc::clone(&audit), audit);
         let authorizer = Arc::new(
             Authorizer::new(session, contract, bound.token.clone(), workspace)
                 .with_approval_window(window_secs)
-                .with_decision_observer(move |d| {
-                    on_decision.record(&decision_event(&session_id, d))
+                .with_decision_observer(move |session_id, d| {
+                    on_decision.record(&decision_event(session_id, d))
                 })
                 .with_approval_notice_observer(move |n| {
                     let _ = on_notice.record(&approval_event(

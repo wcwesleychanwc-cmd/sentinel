@@ -101,6 +101,11 @@ impl Workspace {
         Ok(Self { root })
     }
 
+    /// The canonical root.
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
     /// Resolves `p` (absolute, lexically clean) through symlinks to a canonical path that need not
     /// fully exist: the longest existing prefix is canonicalized and the rest is appended.
     fn resolve(&self, p: &str) -> Result<PathBuf, NormalizeError> {

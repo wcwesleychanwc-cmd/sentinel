@@ -9,9 +9,9 @@ use sentinel_policy::{evaluate, search_root_verdict};
 use sentinel_sandbox::{Context, Workspace, normalize};
 use sentinel_sessions::{ApprovalError, ApprovalQueue};
 use sentinel_types::{
-    ActionKind, ActionRequest, ActionSource, ApprovalRequest, ApprovalStatus, Effect, ErrorCode,
-    ErrorEnvelope, ListApprovalsRequest, PolicyDecision, ProtectedSession, ReasonCode, Resolution,
-    RevokePermissionsResponse, SecurityContract, SessionState,
+    ActionKind, ActionRequest, ActionSource, ApprovalRequest, ApprovalStatus, ContractStatus,
+    Effect, ErrorCode, ErrorEnvelope, ListApprovalsRequest, PolicyDecision, ProtectedSession,
+    ReasonCode, Resolution, RevokePermissionsResponse, SecurityContract, SessionState,
 };
 
 use crate::{
@@ -24,24 +24,51 @@ const POLL: Duration = Duration::from_millis(250);
 
 /// Called with (approval id, action kind, tool name) when an approval opens. Never gets the resource.
 type ApprovalObserver = Box<dyn Fn(&str, ActionKind, &str) + Send + Sync>;
-/// Called once per `authorize` that got past the version and token checks, with the final decision.
+/// Called once per `authorize` that got past the version and token checks, with the session id and the final decision.
 /// `Err` means it could not be recorded: an allow then becomes a deny.
-type DecisionObserver = Box<dyn Fn(&PolicyDecision) -> Result<(), ()> + Send + Sync>;
+type DecisionObserver = Box<dyn Fn(&str, &PolicyDecision) -> Result<(), ()> + Send + Sync>;
 /// Called when an approval opens (pending) and again when it ends (approved, denied or expired).
 type NoticeObserver = Box<dyn Fn(&ApprovalNotice) + Send + Sync>;
 /// Called for a request refused before it was authenticated.
 type RejectionObserver = Box<dyn Fn(Rejection) + Send + Sync>;
 
-/// The session and contract a request is judged against. Replaced whole by `revoke`, never edited in place.
+/// Newest superseded contracts kept for listing and diffing.
+const SUPERSEDED_LIMIT: usize = 20;
+
+/// The session and contract a request is judged against. Replaced whole by `revoke` and `replace_contract`,
+/// never edited in place.
 struct Live {
     session: ProtectedSession,
     contract: SecurityContract,
+    /// Earlier contracts, newest first. Never judged against.
+    superseded: Vec<SecurityContract>,
+}
+
+/// Why an approval of `session_id` can no longer be used under `live`, or `None` if it still can.
+fn voided(live: &Live, session_id: &str) -> Option<(&'static str, ReasonCode)> {
+    if live.session.id != session_id {
+        Some(("The contract was replaced.", ReasonCode::NoApprovedContract))
+    } else if live.session.state != SessionState::Active {
+        Some(("The contract was revoked.", ReasonCode::Revoked))
+    } else {
+        None
+    }
+}
+
+fn internal() -> ErrorEnvelope {
+    ErrorEnvelope {
+        code: ErrorCode::Internal,
+        message: "Unexpected error.".to_owned(),
+        details: None,
+    }
 }
 
 /// Holds one session and its contract and answers hook requests. Not wired into a running app yet.
 /// A `require_approval` verdict blocks the caller until `resolve_approval` decides or the window ends.
 ///
-/// The contract and session sit behind a lock so `revoke` can narrow them while the server runs. Each request
+/// Lock order where both are held: `live`, then `approvals`.
+///
+/// The contract and session sit behind a lock so `revoke` and `replace_contract` can change them while the server runs. Each request
 /// takes one snapshot when it starts, so it is judged against a single consistent state: a request that
 /// already has its verdict is not changed by a later revoke, and the next request sees the revoke.
 pub struct Authorizer {
@@ -84,7 +111,11 @@ impl Authorizer {
         workspace: Workspace,
     ) -> Self {
         Self {
-            live: RwLock::new(Arc::new(Live { session, contract })),
+            live: RwLock::new(Arc::new(Live {
+                session,
+                contract,
+                superseded: Vec::new(),
+            })),
             token,
             workspace,
             counter: AtomicU64::new(id_base()),
@@ -119,7 +150,7 @@ impl Authorizer {
     /// ("audit log unavailable"). A deny that fails to record stays a deny.
     pub fn with_decision_observer(
         mut self,
-        f: impl Fn(&PolicyDecision) -> Result<(), ()> + Send + Sync + 'static,
+        f: impl Fn(&str, &PolicyDecision) -> Result<(), ()> + Send + Sync + 'static,
     ) -> Self {
         self.decision_observer = Some(Box::new(f));
         self
@@ -202,6 +233,60 @@ impl Authorizer {
         self.snapshot().map(|l| l.session.clone())
     }
 
+    /// The current contract followed by the superseded ones (newest first), from one snapshot.
+    pub fn contracts(&self) -> Option<Vec<SecurityContract>> {
+        self.snapshot().map(|l| {
+            std::iter::once(&l.contract)
+                .chain(&l.superseded)
+                .cloned()
+                .collect()
+        })
+    }
+
+    /// The canonical workspace directory. `None` if it is not valid UTF-8.
+    pub fn workspace_root(&self) -> Option<&str> {
+        self.workspace.root().to_str()
+    }
+
+    /// Makes `contract` and `session` the state every later request is judged against. The old contract is
+    /// kept as `superseded` (a revoked one stays revoked) and every open approval of the old session is denied
+    /// before the new state is visible. `session` must have a new id. This WIDENS access: the caller confirms
+    /// with the user, validates and records the audit event before calling.
+    pub fn replace_contract(
+        &self,
+        contract: SecurityContract,
+        session: ProtectedSession,
+    ) -> Result<(), ErrorEnvelope> {
+        {
+            let mut live = self.live.write().map_err(|_| internal())?;
+            let mut old = live.contract.clone();
+            if old.status == ContractStatus::Active {
+                old.status = ContractStatus::Superseded;
+                old.updated_at = contract.updated_at.clone();
+            }
+            let superseded = std::iter::once(old)
+                .chain(live.superseded.iter().cloned())
+                .take(SUPERSEDED_LIMIT)
+                .collect();
+            self.cancel_approvals(&live.session.id);
+            *live = Arc::new(Live {
+                session,
+                contract,
+                superseded,
+            });
+        }
+        self.wake.notify_all();
+        Ok(())
+    }
+
+    /// Called with the `live` write lock held, so no approval of this session can be resolved in between
+    /// the cancel and the state change. A poisoned queue already denies every approval.
+    fn cancel_approvals(&self, session_id: &str) {
+        if let Ok(mut queue) = self.approvals.lock() {
+            queue.cancel_for_session(session_id);
+        }
+    }
+
     /// Revokes allow rules (`rule_ids`) or the whole contract (`None`), through
     /// `sentinel_contracts::revoke_permissions`. On success the narrower contract replaces the old one before
     /// this returns, so the next `authorize` sees it. An error changes nothing. A whole-contract revoke also
@@ -213,31 +298,27 @@ impl Authorizer {
         &self,
         rule_ids: Option<&[String]>,
     ) -> Result<RevokePermissionsResponse, ErrorEnvelope> {
-        let internal = || ErrorEnvelope {
-            code: ErrorCode::Internal,
-            message: "Unexpected error.".to_owned(),
-            details: None,
-        };
         let now = utc_now();
-        let (response, session_id) = {
+        let response = {
             // The write lock spans read, check and swap, so two revokes cannot overwrite each other.
             let mut live = self.live.write().map_err(|_| internal())?;
             let response = revoke_permissions(&live.contract, rule_ids, &now)?;
             let mut session = live.session.clone();
-            if rule_ids.is_none() && session.state == SessionState::Active {
-                session.state = SessionState::Stopping;
+            if rule_ids.is_none() {
+                if session.state == SessionState::Active {
+                    session.state = SessionState::Stopping;
+                }
+                self.cancel_approvals(&session.id);
             }
-            let session_id = session.id.clone();
+            let superseded = live.superseded.clone();
             *live = Arc::new(Live {
                 session,
                 contract: response.contract.clone(),
+                superseded,
             });
-            (response, session_id)
+            response
         };
         if rule_ids.is_none() {
-            if let Ok(mut queue) = self.approvals.lock() {
-                queue.cancel_for_session(&session_id);
-            }
             self.wake.notify_all();
         }
         Ok(response)
@@ -269,17 +350,26 @@ impl Authorizer {
                 None,
             )
         };
-        let Ok(mut queue) = self.approvals.lock() else {
-            return unavailable();
-        };
         let window = self.window_secs;
-        if queue
-            .request(id.clone(), action, Some(window), &utc_now())
-            .is_err()
         {
-            return unavailable();
+            // Held across the insert: the request was judged under an earlier snapshot, and a revoke or
+            // replace since then has already cancelled the approvals it knew about.
+            let Ok(live) = self.live.read() else {
+                return unavailable();
+            };
+            if let Some((reason, code)) = voided(&live, &action.session_id) {
+                return (HookResponse::deny(reason), code, None);
+            }
+            let Ok(mut queue) = self.approvals.lock() else {
+                return unavailable();
+            };
+            if queue
+                .request(id.clone(), action, Some(window), &utc_now())
+                .is_err()
+            {
+                return unavailable();
+            }
         }
-        drop(queue);
         if let Some(observer) = &self.observer {
             observer(&id, action.action_kind, tool);
         }
@@ -303,6 +393,14 @@ impl Authorizer {
                 Err(_) => return unavailable(),
             };
         }
+        drop(queue);
+        // Consume under the `live` lock, so no revoke or replace can slip in between the check and the allow.
+        let Ok(live) = self.live.read() else {
+            return unavailable();
+        };
+        let Ok(mut queue) = self.approvals.lock() else {
+            return unavailable();
+        };
         let denied = queue
             .list(&ListApprovalsRequest {
                 status: None,
@@ -310,25 +408,20 @@ impl Authorizer {
             })
             .iter()
             .any(|a| a.id == id && a.status == ApprovalStatus::Denied);
-        let allowed = queue.consume(&id, &action.id, &utc_now()) == Effect::Allow;
+        let voided = voided(&live, &action.session_id);
+        let allowed =
+            voided.is_none() && queue.consume(&id, &action.id, &utc_now()) == Effect::Allow;
         drop(queue);
-        // Revoking the whole contract voided this approval (it reads as expired in the queue).
-        let revoked = !allowed
-            && self
-                .snapshot()
-                .is_none_or(|l| l.session.state != SessionState::Active);
+        drop(live);
         let (resp, code, status) = if allowed {
             (
                 HookResponse::new(Effect::Allow, "Approved."),
                 ReasonCode::ApprovalRequired,
                 ApprovalStatus::Approved,
             )
-        } else if revoked {
-            (
-                HookResponse::deny("The contract was revoked."),
-                ReasonCode::Revoked,
-                ApprovalStatus::Expired,
-            )
+        } else if let Some((reason, code)) = voided {
+            // The queue reads a cancelled approval as expired.
+            (HookResponse::deny(reason), code, ApprovalStatus::Expired)
         } else if denied {
             (
                 HookResponse::deny("Approval was denied."),
@@ -370,7 +463,7 @@ impl Authorizer {
         };
         let (resp, decision) = self.decide(n, req, &live);
         if let Some(observer) = &self.decision_observer
-            && observer(&decision).is_err()
+            && observer(&live.session.id, &decision).is_err()
             && resp.effect == Effect::Allow
         {
             return HookResponse::deny("audit log unavailable");
@@ -919,7 +1012,7 @@ mod tests {
         let (s2, n2, r2) = (seen.clone(), notices.clone(), Arc::clone(&rejected));
         let a = authorizer_with(&ws, TOKEN, &[(Effect::RequireApproval, "/**/*.pem")])
             .with_approval_window(window)
-            .with_decision_observer(move |d| {
+            .with_decision_observer(move |_, d| {
                 s2.lock().unwrap().push(d.clone());
                 Ok(())
             })
@@ -1057,7 +1150,7 @@ mod tests {
         let (ws, _) = dirs("recorder-fails");
         let calls = Arc::new(Mutex::new(0u32));
         let c2 = Arc::clone(&calls);
-        let a = authorizer(&ws, TOKEN).with_decision_observer(move |_| {
+        let a = authorizer(&ws, TOKEN).with_decision_observer(move |_, _| {
             *c2.lock().unwrap() += 1;
             Err(())
         });
@@ -1078,7 +1171,7 @@ mod tests {
     fn recorded(a: Authorizer) -> (Authorizer, Arc<Mutex<Vec<ReasonCode>>>) {
         let codes = Arc::new(Mutex::new(Vec::new()));
         let c2 = Arc::clone(&codes);
-        let a = a.with_decision_observer(move |d| {
+        let a = a.with_decision_observer(move |_, d| {
             c2.lock().unwrap().push(d.reason_code);
             Ok(())
         });
@@ -1181,5 +1274,64 @@ mod tests {
         a.revoke(Some(&["rul_2".to_owned()])).unwrap();
         a.resolve_approval(&p.id, true).unwrap();
         assert_eq!(h.join().unwrap().effect, Effect::Allow);
+    }
+
+    /// A request judged before a revoke or replace reaches the approval gate after it: no approval may
+    /// open, so nothing can be approved for it.
+    #[test]
+    fn a_request_from_an_old_snapshot_opens_no_approval() {
+        for (name, replace, code) in [
+            ("late-replace", true, ReasonCode::NoApprovedContract),
+            ("late-revoke", false, ReasonCode::Revoked),
+        ] {
+            let (a, path) = gated(name, 1);
+            let old = a.session().unwrap();
+            let action = ActionRequest {
+                id: "act_late".into(),
+                session_id: old.id.clone(),
+                agent_id: old.agent_id.clone(),
+                action_kind: ActionKind::FileRead,
+                resource: path.clone(),
+                normalized_resource: Some(path),
+                source: ActionSource::ClaudeCodeHook,
+                payload_summary: None,
+                requested_at: utc_now(),
+                provenance: old.provenance,
+            };
+            if replace {
+                let session = ProtectedSession {
+                    id: "ses_2".into(),
+                    ..old
+                };
+                a.replace_contract(a.contract().unwrap(), session).unwrap();
+            } else {
+                a.revoke(None).unwrap();
+            }
+            let (resp, got, approval) = a.await_approval(1, &action, "Read");
+            assert_eq!((resp.effect, got, approval), (Effect::Deny, code, None));
+            assert!(a.approvals.lock().unwrap().list(&all()).is_empty());
+        }
+    }
+
+    #[test]
+    fn superseded_contracts_are_capped_and_a_revoked_one_stays_revoked() {
+        let (ws, _) = dirs("superseded");
+        let a = authorizer(&ws, TOKEN);
+        a.revoke(None).unwrap();
+        for i in 0..SUPERSEDED_LIMIT + 2 {
+            let contract = SecurityContract {
+                id: format!("ctr_new{i}"),
+                status: ContractStatus::Active,
+                ..a.contract().unwrap()
+            };
+            a.replace_contract(contract, a.session().unwrap()).unwrap();
+            let kept = a.contracts().unwrap();
+            assert_eq!(kept.len(), (i + 2).min(SUPERSEDED_LIMIT + 1));
+            if i == 0 {
+                assert_eq!(kept[1].status, ContractStatus::Revoked);
+            } else {
+                assert_eq!(kept[1].status, ContractStatus::Superseded);
+            }
+        }
     }
 }
