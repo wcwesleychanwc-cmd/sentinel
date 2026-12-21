@@ -112,9 +112,14 @@ export class MockTransport implements Transport {
   private readonly report: EvidenceReport = (reportFixtures as EvidenceReport[])[0];
 
   constructor() {
-    // Demo clock: fixture expiry times are static and long past, so reopen every pending window.
-    const expiresAt = new Date(Date.now() + 10 * 60_000).toISOString().replace(/\.\d{3}Z$/, "Z");
-    for (const approval of this.approvals) if (approval.status === "pending") approval.expiresAt = expiresAt;
+    // Demo clock: fixture times are static and long past, so re-time each pending window to open now, same length.
+    const start = Date.now();
+    for (const approval of this.approvals) {
+      if (approval.status !== "pending") continue;
+      const windowMs = Date.parse(approval.expiresAt) - Date.parse(approval.requestedAt);
+      approval.requestedAt = new Date(start).toISOString().replace(/\.\d{3}Z$/, "Z");
+      approval.expiresAt = new Date(start + windowMs).toISOString().replace(/\.\d{3}Z$/, "Z");
+    }
   }
 
   private need<T extends { id: string }>(items: T[], id: unknown, what: string): T {
