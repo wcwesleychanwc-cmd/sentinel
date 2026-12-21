@@ -57,9 +57,9 @@ export function App({ transport: injected }: { transport?: Transport }) {
         Skip to main content
       </a>
       {showMock && (
-        <div className="mock-banner" role="status">
+        <output className="mock-banner">
           {MOCK_BANNER}
-        </div>
+        </output>
       )}
       <header className="app-header">
         <span className="app-name">SENTINEL</span>

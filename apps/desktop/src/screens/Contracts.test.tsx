@@ -97,8 +97,8 @@ describe("Contracts list", () => {
     const headings = screen.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
     expect(headings).toEqual(["Newer proposal", "Older contract"]);
     expect(screen.getByText("Active")).toBeTruthy();
-    expect(screen.getByRole("img", { name: "Data provenance: simulated" }).textContent).toBe("Simulated");
-    expect(screen.getByRole("img", { name: "Data provenance: mock" }).textContent).toBe("Mock data");
+    expect(screen.getByText("Simulated", { selector: ".badge" }).className).toBe("badge badge-mock");
+    expect(screen.getByText("Mock data", { selector: ".badge" }).className).toBe("badge badge-mock");
     expect(screen.getByText("Source: Template")).toBeTruthy();
     expect(document.querySelector('time[datetime="2026-12-01T10:00:00Z"]')?.textContent).toBe("2026-12-01T10:00:00Z");
   });
@@ -205,7 +205,7 @@ describe("Contract revoke", () => {
     expect(within(card).getByText("Revoked")).toBeTruthy();
     expect(within(card).queryByRole("button", { name: "Revoke contract Older contract" })).toBeNull();
     // The trigger is gone, so focus lands on the result instead of <body>.
-    await waitFor(() => expect(document.activeElement?.getAttribute("role")).toBe("status"));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("status")));
   });
 
   it("opens the rule dialog with the rule consequence and revokes only that rule", async () => {

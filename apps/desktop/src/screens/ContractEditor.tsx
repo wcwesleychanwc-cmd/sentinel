@@ -357,9 +357,9 @@ export function ContractEditor({
         Add rule
       </button>
 
-      <p role="status" className="check-status">
+      <output className="check-status">
         {statusText}
-      </p>
+      </output>
       <div className="editor-actions">
         <button type="button" className="button" disabled={busy} onClick={() => void runCheck()}>
           {check.state === "checking" ? "Checking…" : "Check with backend"}

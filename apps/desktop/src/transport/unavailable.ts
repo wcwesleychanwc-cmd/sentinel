@@ -1,4 +1,4 @@
-import type { AppStatus, ErrorEnvelope, Transport } from "@sentinel/shared-types";
+import type { ErrorEnvelope, Transport } from "@sentinel/shared-types";
 
 // Replaced by the real Tauri transport once the backend exposes commands (owned by Developer1).
 const unavailable = (): Promise<never> =>
