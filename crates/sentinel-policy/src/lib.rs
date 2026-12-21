@@ -166,5 +166,20 @@ pub fn evaluate(
             return verdict(effect, code, ids, cid);
         }
     }
-    deny(ReasonCode::NoMatchingAllow, cid)
+    // Any disabled allow rule (revoked, or created disabled) that would have matched: report `revoked`, not a miss.
+    let was_revoked = contract.rules.iter().any(|r| {
+        !r.enabled
+            && r.action_kind == kind
+            && r.effect == Effect::Allow
+            && pattern::valid_rule_pattern(kind, r.effect, &r.resource)
+            && pattern::matches(kind, &r.resource, resource)
+    });
+    deny(
+        if was_revoked {
+            ReasonCode::Revoked
+        } else {
+            ReasonCode::NoMatchingAllow
+        },
+        cid,
+    )
 }
