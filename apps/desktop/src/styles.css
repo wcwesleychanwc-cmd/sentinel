@@ -464,3 +464,26 @@ main {
 .blast-unknown {
   border-left: 4px dotted var(--red-denied);
 }
+
+.audit-table {
+  border-collapse: collapse;
+  width: 100%;
+  margin-bottom: 0.75rem;
+}
+
+.audit-table th,
+.audit-table td {
+  border-bottom: 1px solid var(--border-strong);
+  padding: 0.375rem 0.5rem;
+  text-align: left;
+  vertical-align: top;
+}
+
+.audit-table th {
+  color: var(--text-secondary);
+}
+
+.report {
+  display: block;
+  margin-top: 0.75rem;
+}

@@ -1,0 +1,193 @@
+import { useEffect, useState } from "react";
+import type { EvidenceReport, ReportFormat, SecurityEvent, Transport } from "@sentinel/shared-types";
+import { errorLine } from "../components/errorLine";
+import { ProvenanceBadge } from "../components/ProvenanceBadge";
+
+type History =
+  | { state: "loading" }
+  | { state: "error"; text: string }
+  | { state: "ready"; items: SecurityEvent[]; nextCursor: string | null };
+
+export function Evidence({ transport }: { transport: Transport }) {
+  return (
+    <>
+      <AuditHistory transport={transport} />
+      <EvidenceExport transport={transport} />
+    </>
+  );
+}
+
+// Events are shown in the backend's order, with its redacted message as-is.
+function AuditHistory({ transport }: { transport: Transport }) {
+  const [history, setHistory] = useState<History>({ state: "loading" });
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [moreError, setMoreError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+    transport.getAuditHistory({}).then(
+      (page) => {
+        if (active) setHistory({ state: "ready", items: page.items, nextCursor: page.nextCursor });
+      },
+      (err: unknown) => {
+        if (active) setHistory({ state: "error", text: errorLine(err) });
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [transport]);
+
+  // A failed page keeps the rows already shown and the old cursor, so "Load more" can be retried.
+  const loadMore = async (items: SecurityEvent[], cursor: string): Promise<void> => {
+    setLoadingMore(true);
+    setMoreError("");
+    try {
+      const page = await transport.getAuditHistory({ cursor });
+      setHistory({ state: "ready", items: [...items, ...page.items], nextCursor: page.nextCursor });
+    } catch (err: unknown) {
+      setMoreError(errorLine(err));
+    } finally {
+      setLoadingMore(false);
+    }
+  };
+
+  return (
+    <section aria-labelledby="audit-heading">
+      <h2 id="audit-heading">Audit history</h2>
+      {history.state === "loading" && <p>Loading…</p>}
+      {history.state === "error" && <p role="alert">{history.text}</p>}
+      {history.state === "ready" && history.items.length === 0 && <p>No events recorded.</p>}
+      {history.state === "ready" && history.items.length > 0 && (
+        <table className="audit-table">
+          <thead>
+            <tr>
+              <th scope="col">Time (UTC)</th>
+              <th scope="col">Category</th>
+              <th scope="col">Severity</th>
+              <th scope="col">Message</th>
+              <th scope="col">Session</th>
+              <th scope="col">Data</th>
+            </tr>
+          </thead>
+          <tbody>
+            {history.items.map((event) => (
+              <tr key={event.id}>
+                <td>
+                  <time dateTime={event.occurredAt}>{event.occurredAt}</time>
+                </td>
+                <td>{event.category}</td>
+                <td>{event.severity}</td>
+                <td>{event.message}</td>
+                <td>{event.sessionId ?? "None"}</td>
+                <td>
+                  <ProvenanceBadge provenance={event.provenance} />
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {history.state === "ready" && history.nextCursor !== null && (
+        <button
+          type="button"
+          disabled={loadingMore}
+          onClick={() => void loadMore(history.items, history.nextCursor ?? "")}
+        >
+          {loadingMore ? "Loading…" : "Load more"}
+        </button>
+      )}
+      {moreError !== "" && <p role="alert">{moreError}</p>}
+    </section>
+  );
+}
+
+type Export =
+  | { state: "idle" }
+  | { state: "exporting" }
+  | { state: "error"; text: string }
+  | { state: "done"; report: EvidenceReport };
+
+function EvidenceExport({ transport }: { transport: Transport }) {
+  const [format, setFormat] = useState<ReportFormat>("markdown");
+  const [result, setResult] = useState<Export>({ state: "idle" });
+
+  const exportReport = async (): Promise<void> => {
+    setResult({ state: "exporting" });
+    try {
+      const report = await transport.exportEvidenceReport({ format });
+      // Fail closed: a report that is not redacted is never shown as a finished export.
+      setResult(
+        report.redacted === true
+          ? { state: "done", report }
+          : { state: "error", text: "Error: internal: The report is not redacted, so it is refused." },
+      );
+    } catch (err: unknown) {
+      setResult({ state: "error", text: errorLine(err) });
+    }
+  };
+
+  return (
+    <section aria-labelledby="export-heading">
+      <h2 id="export-heading">Evidence report</h2>
+      <p>Covers every session in the audit log. The backend redacts secrets and prompts.</p>
+      <fieldset>
+        <legend>Format</legend>
+        {(["markdown", "json"] as const).map((value) => (
+          <label key={value}>
+            <input
+              type="radio"
+              name="report-format"
+              value={value}
+              checked={format === value}
+              onChange={() => setFormat(value)}
+            />
+            {value === "markdown" ? "Markdown" : "JSON"}
+          </label>
+        ))}
+      </fieldset>
+      <button type="button" disabled={result.state === "exporting"} onClick={() => void exportReport()}>
+        {result.state === "exporting" ? "Exporting…" : "Export evidence report"}
+      </button>
+      {result.state === "error" && <p role="alert">{result.text}</p>}
+      {result.state === "done" && <ReportView report={result.report} />}
+    </section>
+  );
+}
+
+function ReportView({ report }: { report: EvidenceReport }) {
+  const { summary } = report;
+  return (
+    <output className="report">
+      <p>
+        <ProvenanceBadge provenance={report.provenance} /> Report {report.id}, generated{" "}
+        <time dateTime={report.generatedAt}>{report.generatedAt}</time>, format {report.format}.
+      </p>
+      <p>{report.outputPath !== undefined ? `Written to ${report.outputPath}` : "No file was written."}</p>
+      <dl>
+        <dt>Decisions</dt>
+        <dd>{summary.decisionsTotal}</dd>
+        <dt>Allowed</dt>
+        <dd>{summary.allowed}</dd>
+        <dt>Denied</dt>
+        <dd>{summary.denied}</dd>
+        <dt>Needed approval</dt>
+        <dd>{summary.requireApproval}</dd>
+        <dt>Approvals expired</dt>
+        <dd>{summary.approvalsExpired}</dd>
+        <dt>Events</dt>
+        <dd>{summary.eventsTotal}</dd>
+      </dl>
+      <h3>Limitations</h3>
+      {report.limitations.length === 0 ? (
+        <p>None listed.</p>
+      ) : (
+        <ul>
+          {report.limitations.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      )}
+    </output>
+  );
+}
