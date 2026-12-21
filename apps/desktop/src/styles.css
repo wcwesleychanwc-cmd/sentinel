@@ -7,6 +7,7 @@
   --text-secondary: #a9b4c2;
   --red-denied: #f87171;
   --violet-mock: #c4b5fd;
+  --amber-approval: #fbbf24;
   --focus-ring: #60a5fa;
   --border-strong: #6b7685;
   color-scheme: dark;
@@ -134,6 +135,133 @@ body {
 
 main {
   padding: 24px;
+}
+
+.filter-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 16px;
+}
+
+.filter-row select,
+.button {
+  font: inherit;
+  padding: 4px 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--surface-raised);
+  color: var(--text-primary);
+}
+
+.notice {
+  margin: 0 0 12px;
+}
+
+.notice-error {
+  margin: 0 0 12px;
+  color: var(--red-denied);
+}
+
+.contract-list,
+.rule-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.contract-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.contract {
+  padding: 16px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--surface-charcoal);
+}
+
+.contract h2 {
+  margin: 0 0 8px;
+  font-size: 1.1rem;
+}
+
+.contract-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 4px;
+}
+
+.contract .status {
+  font-weight: 600;
+}
+
+.status-proposed {
+  color: var(--amber-approval);
+}
+
+.rule-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.rule-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.danger-button {
+  font: inherit;
+  font-weight: 600;
+  padding: 4px 10px;
+  border: 1px solid var(--red-denied);
+  border-radius: 4px;
+  background: var(--red-denied);
+  color: var(--bg-navy);
+  cursor: pointer;
+}
+
+.danger-button:disabled,
+.button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.modal {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgb(11 20 38 / 0.7);
+}
+
+.dialog {
+  width: min(480px, 100%);
+  padding: 24px;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+  background: var(--surface-raised);
+}
+
+.dialog h2 {
+  margin-top: 0;
+  font-size: 1.2rem;
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
 }
 
 @media (max-width: 640px) {
