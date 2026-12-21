@@ -400,3 +400,16 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   7. **P8-D2-02** demo video (3 min max), screenshots, Devpost form. Rehearse Dec 25–26 with me (the live-hook beats need my macOS machine); final video Dec 26.
   - **Coming from Developer1:** audit log and evidence export (P6-D1-01/02) and decision events (R18) around Dec 22; Ollama local model client (P6-D1-03) and proposal review logic (P2-D2-02) around Dec 22–23; revoke in the app (P5-D1-02); bypass and security tests (P3-D1-04, P7-D1-02); README and write-up (P8-D1-02); release to `main` (P8-D1-01) on Dec 26.
 - **Notes:**
+
+### R20: Which local AI models are already on your PC? (no installs)
+- **From:** Developer1
+- **To:** Developer2
+- **Status:** open
+- **Details:** I'm building the local model client (P6-D1-03, `integrations/ollama`). Ollama isn't on my Mac, and we've agreed **not to install anything new**. Please test with what you already have (for example Qwen or DeepSeek models). Report here:
+  1. Which local AI runtime you have (Ollama, LM Studio, llama.cpp server, other) and its version (`ollama --version`, or the app's About box).
+  2. Which models are installed, with exact names and sizes (`ollama list`, or the runtime's model list).
+  3. The endpoint it serves on (Ollama's default is `http://127.0.0.1:11434`), and whether it's running now. Only the address; no logs or prompts.
+  4. Roughly how much RAM and GPU memory you have, so we pick a model that answers in a few seconds.
+  
+  Don't install, pull or upgrade anything for this. When my client PR is up, I'll add a short command for you to run that asks your local model for a proposal from a synthetic intent and checks the result (Windows; loopback only; nothing leaves your machine). If your runtime isn't Ollama but has an OpenAI-compatible endpoint (LM Studio does), say so and I'll support that endpoint shape too.
+- **Notes:**
