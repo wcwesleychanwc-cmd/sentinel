@@ -5,7 +5,7 @@ use std::time::{Duration, Instant};
 
 use sentinel_contracts::revoke_permissions;
 use sentinel_policy::EVALUATOR_VERSION;
-use sentinel_policy::{evaluate, search_root_verdict};
+use sentinel_policy::{Verdict, evaluate, search_root_verdict};
 use sentinel_sandbox::{Context, Workspace, normalize};
 use sentinel_sessions::{ApprovalError, ApprovalQueue};
 use sentinel_types::{
@@ -52,6 +52,25 @@ fn voided(live: &Live, session_id: &str) -> Option<(&'static str, ReasonCode)> {
         Some(("The contract was revoked.", ReasonCode::Revoked))
     } else {
         None
+    }
+}
+
+/// True if a deny only says that no allow rule matched. Under an alias that restricts nothing.
+fn unmatched(v: &Verdict) -> bool {
+    v.effect == Effect::Deny
+        && matches!(
+            v.reason_code,
+            ReasonCode::NoMatchingAllow | ReasonCode::Revoked
+        )
+}
+
+/// Order for keeping the strictest verdict: a rule that denies also outranks a plain miss, so it is reported.
+fn strictness(v: &Verdict) -> u8 {
+    match v.effect {
+        Effect::Allow => 0,
+        Effect::RequireApproval => 1,
+        Effect::Deny if unmatched(v) => 2,
+        Effect::Deny => 3,
     }
 }
 
@@ -336,11 +355,13 @@ impl Authorizer {
 
     /// Opens an approval for `action` and blocks until it is decided or expires. Allows only when
     /// `consume` allows; every error path denies. Returns the response, its reason code and the approval id.
+    /// `unchanged` is asked after the wait: false means the request no longer is what was judged.
     fn await_approval(
         &self,
         n: u64,
         action: &ActionRequest,
         tool: &str,
+        unchanged: impl Fn() -> bool,
     ) -> (HookResponse, ReasonCode, Option<String>) {
         let id = format!("apr_{n:026}");
         let unavailable = || {
@@ -394,6 +415,8 @@ impl Authorizer {
             };
         }
         drop(queue);
+        // Filesystem work: before the locks, and right before the approval is used.
+        let same = unchanged();
         // Consume under the `live` lock, so no revoke or replace can slip in between the check and the allow.
         let Ok(live) = self.live.read() else {
             return unavailable();
@@ -401,16 +424,22 @@ impl Authorizer {
         let Ok(mut queue) = self.approvals.lock() else {
             return unavailable();
         };
-        let denied = queue
+        let resolved = queue
             .list(&ListApprovalsRequest {
                 status: None,
                 session_id: None,
             })
             .iter()
-            .any(|a| a.id == id && a.status == ApprovalStatus::Denied);
+            .find(|a| a.id == id)
+            .map(|a| a.status);
+        let denied = resolved == Some(ApprovalStatus::Denied);
         let voided = voided(&live, &action.session_id);
+        let changed = !same && voided.is_none() && resolved == Some(ApprovalStatus::Approved);
+        if changed {
+            queue.cancel(&id);
+        }
         let allowed =
-            voided.is_none() && queue.consume(&id, &action.id, &utc_now()) == Effect::Allow;
+            voided.is_none() && same && queue.consume(&id, &action.id, &utc_now()) == Effect::Allow;
         drop(queue);
         drop(live);
         let (resp, code, status) = if allowed {
@@ -422,6 +451,12 @@ impl Authorizer {
         } else if let Some((reason, code)) = voided {
             // The queue reads a cancelled approval as expired.
             (HookResponse::deny(reason), code, ApprovalStatus::Expired)
+        } else if changed {
+            (
+                HookResponse::deny("The path changed while waiting for approval."),
+                ReasonCode::EvaluatorError,
+                ApprovalStatus::Expired,
+            )
         } else if denied {
             (
                 HookResponse::deny("Approval was denied."),
@@ -437,6 +472,39 @@ impl Authorizer {
         };
         self.notify(&id, &action.session_id, status);
         (resp, code, Some(id))
+    }
+
+    /// The normalized resource and, for a file action, every other name the request passes through.
+    fn names(&self, req: &HookRequest) -> Result<(String, Vec<String>), ()> {
+        match req.action_kind {
+            // The sandbox has no MCP normalizer; the evaluator validates the name itself.
+            ActionKind::McpCall => Ok((req.raw_resource.clone(), Vec::new())),
+            // The hook never sends these; deny rather than guess.
+            ActionKind::SecretAccess | ActionKind::FileDelete => Err(()),
+            kind => {
+                let ctx = Context {
+                    workspace: self.workspace.clone(),
+                    cwd: req.cwd.clone(),
+                };
+                let normalized = normalize(kind, &req.raw_resource, &ctx).map_err(|_| ())?;
+                let aliases = match kind {
+                    ActionKind::FileRead | ActionKind::FileWrite => self
+                        .workspace
+                        .aliases(&req.raw_resource, &req.cwd)
+                        .map_err(|_| ())?,
+                    _ => Vec::new(),
+                };
+                Ok((normalized, aliases))
+            }
+        }
+    }
+
+    /// No contract can allow this: the hook is registered there, so a write could turn it off.
+    fn writes_agent_settings(&self, kind: ActionKind, names: &(String, Vec<String>)) -> bool {
+        kind == ActionKind::FileWrite
+            && std::iter::once(&names.0)
+                .chain(&names.1)
+                .any(|p| self.workspace.is_agent_settings(p))
     }
 
     fn reject(&self, why: Rejection, reason: &str) -> HookResponse {
@@ -491,27 +559,12 @@ impl Authorizer {
             provenance: live.session.provenance,
         };
         let cid = Some(live.contract.id.clone());
-        let normalized = match req.action_kind {
-            // The sandbox has no MCP normalizer; the evaluator validates the name itself.
-            ActionKind::McpCall => Ok(req.raw_resource.clone()),
-            // The hook never sends these; deny rather than guess.
-            ActionKind::SecretAccess | ActionKind::FileDelete => Err(()),
-            kind => {
-                let ctx = Context {
-                    workspace: self.workspace.clone(),
-                    cwd: req.cwd.clone(),
-                };
-                normalize(kind, &req.raw_resource, &ctx).map_err(|_| ())
-            }
-        };
-        let Ok(normalized) = normalized else {
+        let Ok(names) = self.names(req) else {
             let resp = HookResponse::deny("resource could not be normalized");
             let d = decision(&resp, ReasonCode::EvaluatorError, Vec::new(), cid, None);
             return (resp, d);
         };
-        // No contract can allow this: the hook is registered here, so a write could turn it off.
-        if req.action_kind == ActionKind::FileWrite && self.workspace.is_agent_settings(&normalized)
-        {
+        if self.writes_agent_settings(req.action_kind, &names) {
             let resp = HookResponse::deny("Agent settings are protected.");
             let d = decision(&resp, ReasonCode::ExplicitDeny, Vec::new(), cid, None);
             return (resp, d);
@@ -522,7 +575,7 @@ impl Authorizer {
             agent_id: live.session.agent_id.clone(),
             action_kind: req.action_kind,
             resource: req.raw_resource.clone(),
-            normalized_resource: Some(normalized.clone()),
+            normalized_resource: Some(names.0.clone()),
             source: ActionSource::ClaudeCodeHook,
             payload_summary: None,
             requested_at: utc_now(),
@@ -530,16 +583,41 @@ impl Authorizer {
         };
         let mut v = evaluate(&action, Some(&live.session), Some(&live.contract));
         // Grep and Glob send a search root; a deny or approval glob rule above it can still match files below.
-        if req.action_kind == ActionKind::FileRead
-            && matches!(req.tool_name.as_str(), "Grep" | "Glob")
+        let search = req.action_kind == ActionKind::FileRead
+            && matches!(req.tool_name.as_str(), "Grep" | "Glob");
+        if search
             && v.effect != Effect::Deny
-            && let Some(hit) = search_root_verdict(&live.contract, &normalized)
+            && let Some(hit) = search_root_verdict(&live.contract, &names.0)
             && (hit.effect == Effect::Deny || v.effect == Effect::Allow)
         {
             v = hit;
         }
+        // A rule may name a link on the way. An alias only tightens: it never allows, and a missing
+        // allow rule for it does not deny.
+        for alias in &names.1 {
+            let named = ActionRequest {
+                normalized_resource: Some(alias.clone()),
+                ..action.clone()
+            };
+            let by_name = Some(evaluate(&named, Some(&live.session), Some(&live.contract)))
+                .filter(|a| !unmatched(a));
+            let below = search
+                .then(|| search_root_verdict(&live.contract, alias))
+                .flatten();
+            for hit in [by_name, below].into_iter().flatten() {
+                if strictness(&hit) > strictness(&v) {
+                    v = hit;
+                }
+            }
+        }
         if v.effect == Effect::RequireApproval {
-            let (resp, code, approval_id) = self.await_approval(n, &action, &req.tool_name);
+            let unchanged = || {
+                self.names(req).is_ok_and(|now| {
+                    now == names && !self.writes_agent_settings(req.action_kind, &now)
+                })
+            };
+            let (resp, code, approval_id) =
+                self.await_approval(n, &action, &req.tool_name, unchanged);
             let d = decision(&resp, code, v.matched_rule_ids, v.contract_id, approval_id);
             return (resp, d);
         }
@@ -985,6 +1063,187 @@ mod tests {
         assert!(a.approvals.lock().unwrap().list(&all()).is_empty());
     }
 
+    /// A rule that names a link holds, and an alias only ever tightens.
+    #[cfg(unix)]
+    #[test]
+    fn a_rule_on_a_link_name_applies() {
+        use std::os::unix::fs::symlink;
+        let (ws, _) = dirs("alias");
+        std::fs::create_dir_all(ws.join("x")).unwrap();
+        std::fs::create_dir_all(ws.join("sub")).unwrap();
+        std::fs::write(ws.join("x/dev.env"), "x").unwrap();
+        symlink("x/dev.env", ws.join(".env")).unwrap();
+        symlink("x/dev.env", ws.join("ask")).unwrap();
+        symlink("x", ws.join("private")).unwrap();
+        symlink("private", ws.join("chain")).unwrap();
+        symlink("x", ws.join("ok")).unwrap();
+        symlink("x", ws.join("é")).unwrap();
+        symlink("loop", ws.join("loop")).unwrap();
+        let (a, _) = recorded(authorizer_with(
+            &ws,
+            TOKEN,
+            &[
+                (Effect::Deny, "/.env"),
+                (Effect::Deny, "/private/**"),
+                (Effect::RequireApproval, "/ask"),
+            ],
+        ));
+        let a = a.with_approval_window(1);
+        let seen = Arc::new(Mutex::new(Vec::<PolicyDecision>::new()));
+        let s2 = Arc::clone(&seen);
+        let a = a.with_decision_observer(move |_, d| {
+            s2.lock().unwrap().push(d.clone());
+            Ok(())
+        });
+        let w = ws.display();
+        let read = |p: &str| effect(&a, ActionKind::FileRead, &format!("{w}/{p}"));
+        for p in ["x/dev.env", "ok/dev.env"] {
+            assert_eq!(read(p), Effect::Allow, "{p}");
+        }
+        for p in [".env", "private/dev.env", "private/new", "chain/dev.env"] {
+            assert_eq!(read(p), Effect::Deny, "{p}");
+            let d = seen.lock().unwrap().pop().unwrap();
+            assert_eq!(d.reason_code, ReasonCode::ExplicitDeny, "{p}");
+            assert!(d.matched_rule_ids[0].starts_with("rul_x"), "{p}");
+        }
+        // Unreadable or unfollowable names deny.
+        for p in ["é/dev.env", "loop"] {
+            assert_eq!(read(p), Effect::Deny, "{p}");
+        }
+        assert_eq!(read("ask"), Effect::Deny, "nobody answers");
+        let d = seen.lock().unwrap().pop().unwrap();
+        assert_eq!(d.reason_code, ReasonCode::ApprovalExpired);
+        assert_eq!(d.matched_rule_ids, ["rul_x2"]);
+        for p in ["private", "chain"] {
+            assert_eq!(tool(&a, "Grep", &format!("{w}/{p}")), Effect::Deny, "{p}");
+        }
+        assert_eq!(tool(&a, "Glob", &format!("{w}/ok")), Effect::Allow);
+    }
+
+    /// A glob rule below a linked search root, and an allow that covers only the target.
+    #[cfg(unix)]
+    #[test]
+    fn an_alias_never_needs_an_allow_rule() {
+        let (ws, _) = dirs("aliasallow");
+        std::fs::create_dir_all(ws.join("x")).unwrap();
+        std::os::unix::fs::symlink("x", ws.join("l")).unwrap();
+        let base = authorizer_with(&ws, TOKEN, &[(Effect::Deny, "/l/**/*.pem")]);
+        let mut contract = base.contract().unwrap();
+        contract.rules[0].resource = format!("{}/x/**", ws.display());
+        let a = Authorizer::new(
+            base.session().unwrap(),
+            contract,
+            TOKEN.into(),
+            Workspace::new(&ws).unwrap(),
+        );
+        let w = ws.display();
+        assert_eq!(
+            effect(&a, ActionKind::FileRead, &format!("{w}/l/a.txt")),
+            Effect::Allow
+        );
+        assert_eq!(
+            effect(&a, ActionKind::FileRead, &format!("{w}/l/k.pem")),
+            Effect::Deny
+        );
+        assert_eq!(tool(&a, "Grep", &format!("{w}/x")), Effect::Allow);
+        assert_eq!(tool(&a, "Grep", &format!("{w}/l")), Effect::Deny);
+    }
+
+    /// The `.claude` protection sees link names too.
+    #[cfg(unix)]
+    #[test]
+    fn agent_settings_reached_by_a_link_named_claude_are_protected() {
+        let (ws, _) = dirs("aliasclaude");
+        std::fs::create_dir_all(ws.join("sub")).unwrap();
+        std::fs::create_dir_all(ws.join("plain")).unwrap();
+        std::os::unix::fs::symlink(ws.join("plain"), ws.join("sub/.claude")).unwrap();
+        let a = authorizer(&ws, TOKEN);
+        let p = format!("{}/sub/.claude/settings.json", ws.display());
+        let r = a.authorize(&req(ActionKind::FileWrite, &p));
+        assert_eq!(
+            (r.effect, r.reason.as_str()),
+            (Effect::Deny, "Agent settings are protected.")
+        );
+    }
+
+    /// What is approved must still be what runs.
+    #[cfg(unix)]
+    #[test]
+    fn a_path_changed_during_the_wait_is_not_allowed() {
+        use std::os::unix::fs::symlink;
+        // (name, what happens to `out/s.json` or the workspace while the human decides)
+        type Change = fn(&std::path::Path);
+        let cases: [(&str, Change); 3] = [
+            ("target", |ws| {
+                std::fs::remove_dir(ws.join("out")).unwrap();
+                symlink(ws.join("other"), ws.join("out")).unwrap();
+            }),
+            ("loop", |ws| {
+                std::fs::remove_dir(ws.join("out")).unwrap();
+                symlink(ws.join("out"), ws.join("out")).unwrap();
+            }),
+            // Same names, but `.claude` now links to where they are.
+            ("settings", |ws| {
+                symlink(ws.join("out"), ws.join(".claude")).unwrap()
+            }),
+        ];
+        for (name, change) in cases {
+            let (ws, _) = dirs(&format!("swap-{name}"));
+            std::fs::create_dir_all(ws.join("out")).unwrap();
+            std::fs::create_dir_all(ws.join("other")).unwrap();
+            let base = authorizer_with(&ws, TOKEN, &[(Effect::RequireApproval, "/out/**")]);
+            let mut contract = base.contract().unwrap();
+            for r in &mut contract.rules {
+                if r.action_kind == ActionKind::FileRead {
+                    r.action_kind = ActionKind::FileWrite;
+                }
+            }
+            let (a, codes) = recorded(Authorizer::new(
+                base.session().unwrap(),
+                contract,
+                TOKEN.into(),
+                Workspace::new(&ws).unwrap(),
+            ));
+            let notices = Notices::default();
+            let n2 = Arc::clone(&notices);
+            let a = Arc::new(a.with_approval_notice_observer(move |n| {
+                n2.lock().unwrap().push((n.approval_id.clone(), n.status));
+            }));
+            let path = format!("{}/out/s.json", ws.display());
+            let write = || {
+                let (a, path) = (Arc::clone(&a), path.clone());
+                std::thread::spawn(move || a.authorize(&req(ActionKind::FileWrite, &path)))
+            };
+            // Control: unchanged, it is allowed.
+            let h = write();
+            let first = wait_pending(&a, &[]);
+            a.resolve_approval(&first.id, true).unwrap();
+            assert_eq!(h.join().unwrap().effect, Effect::Allow, "{name}");
+
+            let h = write();
+            let p = wait_pending(&a, std::slice::from_ref(&first.id));
+            change(&ws);
+            a.resolve_approval(&p.id, true).unwrap();
+            let r = h.join().unwrap();
+            assert_eq!(
+                (r.effect, r.reason.as_str()),
+                (Effect::Deny, "The path changed while waiting for approval."),
+                "{name}"
+            );
+            assert_eq!(
+                codes.lock().unwrap().last(),
+                Some(&ReasonCode::EvaluatorError)
+            );
+            assert_eq!(
+                notices.lock().unwrap().last(),
+                Some(&(p.id.clone(), ApprovalStatus::Expired))
+            );
+            let stored = a.list_approvals(&all());
+            let stored = stored.iter().find(|x| x.id == p.id).unwrap();
+            assert_eq!(stored.status, ApprovalStatus::Expired);
+        }
+    }
+
     #[test]
     fn poisoned_approval_state_denies() {
         let (a, path) = gated("poison", 5);
@@ -1307,7 +1566,7 @@ mod tests {
             } else {
                 a.revoke(None).unwrap();
             }
-            let (resp, got, approval) = a.await_approval(1, &action, "Read");
+            let (resp, got, approval) = a.await_approval(1, &action, "Read", || true);
             assert_eq!((resp.effect, got, approval), (Effect::Deny, code, None));
             assert!(a.approvals.lock().unwrap().list(&all()).is_empty());
         }

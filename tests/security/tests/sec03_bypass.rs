@@ -676,7 +676,11 @@ fn sec03_denials_come_from_authorization() {
         (fx.w("SECRET.TXT"), deny_rule),
         (fx.w("./sub/../secret.txt"), deny_rule),
         (fx.w("slink"), deny_rule),
-        (fx.w("link/../ws/secret.txt"), deny_rule),
+        // `link` leaves the workspace, so its `..` names two different places.
+        (
+            fx.w("link/../ws/secret.txt"),
+            "resource could not be normalized",
+        ),
         (fx.o("out.txt"), "resource could not be normalized"),
         (fx.w("flink"), "resource could not be normalized"),
         (

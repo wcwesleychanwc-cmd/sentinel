@@ -295,3 +295,98 @@ fn windows_refuses_workspace() {
         NormalizeError::UnsupportedPlatform
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn aliases_name_every_link_passed_through() {
+    use std::os::unix::fs::symlink;
+    let fx = Fixture::new("alias");
+    let r = &fx.root;
+    let p = |s: &str| format!("{r}/{s}");
+    fs::create_dir(p("src/sub")).unwrap();
+    fs::write(p("src/dev.env"), "x").unwrap();
+    symlink(p("src/dev.env"), p(".env")).unwrap(); // absolute file link
+    symlink("src", p("private")).unwrap(); // relative directory link
+    symlink("private/dev.env", p("chain")).unwrap();
+    let aliases = |req: &str| fx.ws.aliases(req, r).unwrap();
+    assert_eq!(aliases(".env"), [p(".env")]);
+    assert_eq!(aliases(&p("private/a.txt")), [p("private/a.txt")]);
+    assert_eq!(aliases("private"), [p("private")]);
+    assert_eq!(aliases("private/new"), [p("private/new")]);
+    assert_eq!(aliases("chain"), [p("chain"), p("private/dev.env")]);
+    // `..` that stays on one path still shows the link it goes through.
+    assert_eq!(aliases("private/../private/a.txt"), [p("private/a.txt")]);
+    assert_eq!(aliases("private/sub/.."), [p("private")]);
+    assert!(aliases("src/a.txt").is_empty());
+    // A relative path below a linked cwd reads under the link's name too.
+    assert_eq!(
+        fx.ws.aliases("a.txt", &p("private")).unwrap(),
+        [p("private/a.txt")]
+    );
+    // A link outside the root that leads in is not a name a workspace rule can use.
+    symlink(r, fx.outside.join("in")).unwrap();
+    assert!(aliases(&format!("{}/in/src/a.txt", fx.outside.display())).is_empty());
+    #[cfg(target_os = "macos")]
+    if fs::metadata(p("SRC")).is_ok() {
+        // Case-insensitive volume: a case variant of a directory above still counts as inside.
+        let upper = p(".env").replace("/ws/", "/WS/");
+        assert_eq!(aliases(&upper), [p(".env")]);
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn aliases_fail_closed() {
+    use std::os::unix::fs::symlink;
+    let fx = Fixture::new("aliasfail");
+    let r = &fx.root;
+    symlink("loop", format!("{r}/loop")).unwrap();
+    assert!(fx.ws.aliases("loop", r).is_err());
+    // A chain longer than the cap.
+    for i in 0..41 {
+        symlink(format!("l{}", i + 1), format!("{r}/l{i}")).unwrap();
+    }
+    fs::write(format!("{r}/l41"), "x").unwrap();
+    assert!(fx.ws.aliases("l0", r).is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn dotdot_through_a_link_must_mean_one_place() {
+    use std::os::unix::fs::symlink;
+    let fx = Fixture::new("dotdot");
+    let r = &fx.root;
+    let p = |s: &str| format!("{r}/{s}");
+    fs::create_dir_all(p("nm/.pnpm/foo/nm/foo")).unwrap();
+    symlink(p("nm/.pnpm/foo/nm/foo"), p("nm/foo")).unwrap();
+    // Physically inside the workspace, textually outside it.
+    let out = "nm/foo/../../../outside";
+    for req in [out.to_owned(), p(out)] {
+        assert_eq!(fx.f(&req), Err(NormalizeError::Malformed), "{req}");
+    }
+    // Both inside, but two different places.
+    assert_eq!(fx.f("nm/foo/.."), Err(NormalizeError::Malformed));
+    // The same from a cwd that is itself the link.
+    let cwd = p("nm/foo");
+    assert_eq!(
+        fx.ws.normalize_file("../x", &cwd),
+        Err(NormalizeError::Malformed)
+    );
+    assert_eq!(fx.f("src/../src/a.txt"), Ok(p("src/a.txt")));
+    symlink(p("src"), p("s")).unwrap();
+    assert_eq!(fx.f("s/../src/a.txt"), Ok(p("src/a.txt")));
+    assert_eq!(
+        fx.ws.normalize_file("../src/a.txt", &p("s")),
+        Ok(p("src/a.txt"))
+    );
+}
+
+#[test]
+fn shell_control_and_format_characters_rejected() {
+    for c in [
+        '\u{0}', '\u{1b}', '\u{7f}', '\u{8}', '\u{202e}', '\u{200b}', '\u{2065}', '\u{feff}',
+    ] {
+        assert!(normalize_shell(&format!("git log {c}x")).is_err(), "{c:?}");
+    }
+    assert_eq!(normalize_shell("git\tlog é").as_deref(), Ok("git"));
+}

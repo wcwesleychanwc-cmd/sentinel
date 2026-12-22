@@ -308,8 +308,8 @@ fn map_error(e: ApprovalError) -> ErrorEnvelope {
         }
         ApprovalError::Expired => envelope(ErrorCode::ApprovalExpired, "Approval has expired."),
         // A resolve cannot hit these unless the clock is broken. Fail closed, say nothing specific.
-        ApprovalError::InvalidWindow | ApprovalError::InvalidTime => {
-            envelope(ErrorCode::Internal, "Unexpected error.")
-        }
+        ApprovalError::InvalidWindow
+        | ApprovalError::InvalidTime
+        | ApprovalError::MissingResource => envelope(ErrorCode::Internal, "Unexpected error."),
     }
 }

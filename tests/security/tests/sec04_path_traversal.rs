@@ -85,3 +85,27 @@ fn sec04_normalizer_rejects_escapes() {
             .is_err()
     );
 }
+
+/// SEC-04 / T3: `..` through a link means one place to the kernel and another to a tool that collapses
+/// it as text (Claude Code's Grep and Glob), so it is denied.
+#[test]
+fn sec04_dotdot_through_a_link_is_denied() {
+    let fx = Fx::new();
+    std::fs::create_dir_all(fx.ws.join("nm/.pnpm/foo/nm/foo")).unwrap();
+    std::os::unix::fs::symlink(fx.ws.join("nm/.pnpm/foo/nm/foo"), fx.ws.join("nm/foo")).unwrap();
+    for p in [
+        fx.w("nm/foo/../../../outside"),
+        "nm/foo/../../../outside".into(),
+    ] {
+        for tool in ["Grep", "Glob"] {
+            let o = fx.call(tool, json!({"pattern": "x", "path": p}));
+            assert_denied(&o, &p);
+            assert!(o.stderr.contains("could not be normalized"), "{o:?}");
+        }
+        assert_denied(&fx.call("Read", json!({"file_path": p})), &p);
+    }
+    assert_allowed(
+        &fx.call("Grep", json!({"pattern": "x", "path": fx.w("sub/../sub")})),
+        "control",
+    );
+}

@@ -23,7 +23,7 @@ fn action(session_id: &str) -> ActionRequest {
         agent_id: "agt_01J9Z3K8V0XQ7T5R2M4N6P8S0A".to_owned(),
         action_kind: ActionKind::FileWrite,
         resource: "/synthetic/workspace/notes.txt".to_owned(),
-        normalized_resource: None,
+        normalized_resource: Some("/synthetic/workspace/notes.txt".to_owned()),
         source: ActionSource::ClaudeCodeHook,
         payload_summary: None,
         requested_at: T0.to_owned(),
@@ -443,7 +443,7 @@ fn summary_redacts_secrets_and_keeps_the_rest() {
         .clone();
     assert_eq!(
         summary,
-        "ShellExec git push https://user:***@host/x --password ***"
+        "ShellExec git push https://user:***@host/x --password *** (*** marks hidden text)"
     );
     assert!(!summary.contains("hunter2SYNTH"));
 }
@@ -453,4 +453,41 @@ fn summary_of_a_plain_resource_is_unchanged() {
     let queue = queue_with_pending();
     let all = queue.list(&all_filter());
     assert_eq!(all[0].summary, "FileWrite /synthetic/workspace/notes.txt");
+}
+
+/// The card names what is opened, not the spelling asked for, and hides nothing in it.
+#[test]
+fn summary_of_a_file_or_network_action_is_the_normalized_resource() {
+    for (kind, normalized) in [
+        (ActionKind::FileRead, "/synthetic/ws/keys/prod.pem"),
+        (ActionKind::FileWrite, "/synthetic/ws/token=abc"),
+        (ActionKind::NetworkConnect, "evil.example:443"),
+    ] {
+        let mut a = action(SESSION);
+        a.action_kind = kind;
+        a.resource = "notes.txt".to_owned();
+        a.normalized_resource = Some(normalized.to_owned());
+        let mut queue = ApprovalQueue::default();
+        let summary = &queue
+            .request(APPROVAL.to_owned(), &a, None, T0)
+            .expect("valid")
+            .summary;
+        assert_eq!(summary, &format!("{kind:?} {normalized}"));
+        a.normalized_resource = None;
+        assert_eq!(
+            queue.request(APPROVAL_B.to_owned(), &a, None, T0),
+            Err(ApprovalError::MissingResource)
+        );
+    }
+}
+
+#[test]
+fn a_cancelled_approval_cannot_be_consumed() {
+    let mut queue = queue_with_pending();
+    queue
+        .resolve(APPROVAL, Resolution::Approve, T0)
+        .expect("approve");
+    queue.cancel(APPROVAL);
+    assert_eq!(queue.list(&all_filter())[0].status, ApprovalStatus::Expired);
+    assert_eq!(queue.consume(APPROVAL, ACTION, T0), Effect::Deny);
 }

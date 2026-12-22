@@ -37,8 +37,8 @@ The SEC tests live in the `sentinel-security-tests` crate (`tests/security`) and
 | SEC-02 | `sec02_fail_closed.rs` | `integrations/claude-code/tests/hook.rs`, `evaluate.rs` (`sec02_*`) |
 | SEC-03 | `sec03_bypass.rs` (tool names, shell wrappers, path tricks, Grep/Glob, WebFetch, MCP, malformed input), `sec03_self_approval.rs` (T19) | `integrations/claude-code/src/mapping.rs`, `crates/sentinel-sandbox/tests/boundary.rs` |
 | SEC-04 | `sec04_path_traversal.rs` | `boundary.rs`, `crates/sentinel-ipc/src/authorizer.rs` |
-| SEC-05 | `sec05_symlink_escape.rs`. Swap after check is `#[ignore]`d: known gap until `P4-D1-02` | `boundary.rs` (`symlink_escapes_denied`) |
-| SEC-06 | `sec06_env_and_secrets.rs` (includes: the pending-approval summary has no secret) | `crates/sentinel-sandbox/tests/env.rs`, `crates/sentinel-ipc/tests/dev_server.rs` |
+| SEC-05 | `sec05_symlink_escape.rs` (includes: deny rules on symlink names, swap while an approval waits). Swap after check is `#[ignore]`d: known gap until `P4-D1-02` | `boundary.rs` (`symlink_escapes_denied`, `aliases_name_every_link_passed_through`), `authorizer.rs` |
+| SEC-06 | `sec06_env_and_secrets.rs` (includes: the pending-approval summary has no secret and shows command text) | `crates/sentinel-sandbox/tests/env.rs`, `crates/sentinel-ipc/tests/dev_server.rs` |
 | SEC-07 | `sec07_approval_expiry.rs` | `crates/sentinel-sessions/tests/approvals.rs` |
 | SEC-08 | `sec08_revocation.rs` (empty: the tests ship with the revoke-in-app PR) | `crates/sentinel-sessions/tests/state_machine.rs` |
 | SEC-09 | `sec09_mock_isolation.rs` (the wire types reject a mock or simulated `enforced`/`verified: true` claim, and `verified: true` without `evidenceRef`) | `crates/sentinel-core/tests/status.rs`, `wire.rs` |
