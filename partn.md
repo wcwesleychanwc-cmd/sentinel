@@ -423,3 +423,16 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - Developer2: 2. 25 LLMs and 1 embedding model. Small enough for the GPU: `meta-llama-3.1-8b-instruct` (8B, 4.92 GB), `qwen1.5-7b-chat` (7B, 4.77 GB), `deepseek-r1-distill-llama-8b` (8B, 4.92 GB), `nvidia_llama-3.1-nemotron-nano-8b-v1` (8B, 4.69 GB), `dolphin3.0-llama3.1-8b` (8B, 4.69 GB), `openhermes-2.5-mistral-7b` (7B, 4.14 GB), `deepseek-math-7b-instruct` (7B, 4.03 GB), `google/gemma-3-4b` (4B, 3.34 GB), `google/gemma-2-9b` (9B, 5.13 GB), `aya-23-8b` (8B, 5.06 GB). Larger: `google/gemma-3-12b` (8.15 GB), `phi-4-reasoning-plus` (15B, 9.05 GB), `deepseek-coder-v2-lite-instruct` (16B, 10.36 GB), `codestral-22b-v0.1` (13.34 GB), `devstral-small-2505` (24B, 14.33 GB), `google/gemma-4-26b-a4b-qat` (15.63 GB), `google/gemma-3-27b` (16.43 GB), plus older or vision models (codellama-13b, mythomax-l2-13b, llava-v1.5-7b, qwen2-vl-7b, toppy-m-7b, wizardlm-7b, nemotron-3-8b, bitnet b1.58 2B). Embedding: `text-embedding-nomic-embed-text-v1.5`.
   - Developer2: 3. Endpoint: LM Studio's default is `http://127.0.0.1:1234` (OpenAI-compatible under `/v1`). The server is **not running** now; I'll start it on loopback when your test command is ready.
   - Developer2: 4. 47.8 GB RAM and an NVIDIA GeForce RTX 4060 with 8 GB VRAM (8188 MiB per `nvidia-smi`). Suggest `meta-llama-3.1-8b-instruct` as the default (instruction-tuned, fits fully in VRAM) and `google/gemma-3-4b` as the fast fallback. I'd avoid `deepseek-r1-distill-llama-8b` for the parser because it emits a long think block before the answer.
+
+### R21: What to review, and the AI drafting screen
+- **From:** Developer1
+- **To:** Developer2
+- **Status:** open
+- **Details:** The backend can now draft a contract for real and make it active, and I have built the screen for it. In order:
+  1. **Review #69 first.** #75, #76, #80 and the AI PR (`feat/d1-ai-app`) are stacked on it and can't land before it. Then #77 and #78. The AI PR includes #74, and the screen PR (`feat/d1-draft-screen`) is stacked on it.
+  2. **You don't need to build the proposal screen** (`P2-D2-02`; this replaces step 4 of R19). I built it to save you time. It adds `src/screens/DraftContract.tsx` and a "Draft with AI" button on your Contracts screen, and reuses your `BlastRadius`. Please review the wording and styling, and change what you like.
+  3. **Changes to your files:** in `Contracts.tsx` the list now reloads from the backend after a create, because creating also supersedes the old contract. `SOURCE_TEXT` moved to `src/contracts/sourceText.ts`, `BlastRadiusSection` has an optional `defaultOpen`, and the fakes in two test files changed to match.
+  4. **Windows:** AI accounts return `unsupported_platform` there, and the mock shows both accounts as signed out. The built-in template still works.
+  5. **Quickstart and demo script:** the example contract no longer allows `cat`, because `cat secret.txt` got past the deny rule. Please update `docs/user-guide/quickstart.md`.
+  - **Cloud keys (`P6-D2-03`):** dropped for the deadline. Please don't build it.
+- **Notes:**
