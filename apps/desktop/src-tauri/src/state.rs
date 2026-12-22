@@ -33,6 +33,7 @@ pub struct AuditStore {
 impl AuditStore {
     /// Opens `<data_dir>/audit.sqlite`, creating the directory if missing (mode 0700 on Unix). Reports go to `<data_dir>/evidence`.
     pub fn open(data_dir: &Path) -> Result<Self, String> {
+        #[cfg(unix)]
         let created = !data_dir.exists();
         std::fs::create_dir_all(data_dir)
             .map_err(|e| format!("cannot create data directory {}: {e}", data_dir.display()))?;
