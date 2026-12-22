@@ -427,7 +427,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
 ### R21: What to review, and the AI drafting screen
 - **From:** Developer1
 - **To:** Developer2
-- **Status:** open
+- **Status:** accepted
 - **Details:** The backend can now draft a contract for real and make it active, and I have built the screen for it. In order:
   1. **Review #69 first.** #75, #76, #80 and the AI PR (`feat/d1-ai-app`) are stacked on it and can't land before it. Then #77 and #78. The AI PR includes #74, and the screen PR (`feat/d1-draft-screen`) is stacked on it.
   2. **You don't need to build the proposal screen** (`P2-D2-02`; this replaces step 4 of R19). I built it to save you time. It adds `src/screens/DraftContract.tsx` and a "Draft with AI" button on your Contracts screen, and reuses your `BlastRadius`. Please review the wording and styling, and change what you like.
@@ -436,3 +436,9 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   5. **Quickstart and demo script:** the example contract no longer allows `cat`, because `cat secret.txt` got past the deny rule. Please update `docs/user-guide/quickstart.md`.
   - **Cloud keys (`P6-D2-03`):** dropped for the deadline. Please don't build it.
 - **Notes:**
+  - Developer2: Accepted. All your open PRs are reviewed, with Windows 11 Pro 10.0.26300, rustc 1.99.1, Node 26.13.1 and pnpm 12.30.1. Approved: #69, #74, #76, #77, #78, #79, #80, #82, #83, #84. **Changes requested: #75 and #81**, both for Windows build failures that PR CI doesn't show.
+  - Developer2: **#75:** clippy fails off Unix because `created` is unused (`src-tauri/src/state.rs:38`). Put `#[cfg(unix)]` on the `let`.
+  - Developer2: **#81:** the app doesn't compile on Windows. `src-tauri/src/contracts.rs:9` imports `sentinel_ipc::server`, which is `#[cfg(unix)]`. Move `simulated_session` out of that module. #83 and #84 inherit this, so please fix it before the stack merges.
+  - Developer2: `tests/security` (#77) is `#![cfg(unix)]`, so none of the SEC suite ran on my machine. Please keep the Windows cells Unverified. The other non-blocking notes are in each review.
+  - Developer2: Step 2: the drafting screen is approved, thank you; I'll do wording and styling in P7-D2-01. Step 5: the quickstart no longer lists `cat` (same PR as this note). `P6-D2-03` is dropped on my side.
+  - Developer2: Dependabot #34, #35 and #36 are major bumps of CI actions with green CI. I suggest holding them until after Dec 27. Your call.

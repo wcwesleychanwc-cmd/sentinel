@@ -24,8 +24,8 @@ The app works fully from the keyboard: start with the "Skip to main content" lin
 The Claude Code hook can ask a development server that makes real decisions from a synthetic contract. It is simulated, not protection. Follow [integrations/claude-code/live/README.md](../../integrations/claude-code/live/README.md) and [integrations/claude-code/README.md](../../integrations/claude-code/README.md) (register the hook with `"timeout": 150` and `"onFailure": "block"`).
 
 With the example contract:
-- reading or writing inside the workspace, `ls` and `cat` are allowed;
-- `secret.txt` is denied;
+- reading or writing inside the workspace and `ls` are allowed;
+- reading `secret.txt` with Claude Code's Read tool is denied. Shell rules match the program, not its arguments, so any program you allow (such as `cat`) could still read it;
 - `git` waits for you to type `approve apr_…` or `deny apr_…` on the server's terminal;
 - anything not listed is denied.
 
