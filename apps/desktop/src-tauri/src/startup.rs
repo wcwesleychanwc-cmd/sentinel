@@ -9,7 +9,8 @@ mod unix {
     use std::sync::Arc;
 
     use sentinel_audit::events::{approval_event, decision_event, warning_event};
-    use sentinel_ipc::server::{ServerHandle, bind, load_active_contract, simulated_session};
+    use sentinel_ipc::server::{ServerHandle, bind, load_active_contract};
+    use sentinel_ipc::simulated_session;
     use sentinel_ipc::{Authorizer, DEFAULT_APPROVAL_WINDOW_SECS, Rejection, utc_now};
     use sentinel_sandbox::Workspace;
     use sentinel_types::EventCategory;

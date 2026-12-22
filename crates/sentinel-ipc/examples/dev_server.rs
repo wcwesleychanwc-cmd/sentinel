@@ -13,7 +13,8 @@ mod imp {
     use std::path::{Path, PathBuf};
     use std::sync::Arc;
 
-    use sentinel_ipc::server::{bind, load_active_contract, simulated_session};
+    use sentinel_ipc::server::{bind, load_active_contract};
+    use sentinel_ipc::simulated_session;
     use sentinel_ipc::{Authorizer, utc_now};
     use serde::Serialize;
 
