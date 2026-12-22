@@ -5,9 +5,11 @@ mod authorizer;
 mod clock;
 #[cfg(unix)]
 pub mod server;
+mod session;
 
 pub use authorizer::{Authorizer, serve_one};
 pub use clock::utc_now;
+pub use session::simulated_session;
 
 use sentinel_types::{ActionKind, ApprovalStatus, Effect};
 use serde::{Deserialize, Serialize};
