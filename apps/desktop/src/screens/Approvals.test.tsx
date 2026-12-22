@@ -39,9 +39,9 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** Fake timers also fake Date, so the countdown and the expiry check share one clock. */
+/** Fake timers also fake Date, so the countdown and the expiry check share one clock. performance is faked for the click guard. */
 const useDemoClock = () => {
-  vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+  vi.useFakeTimers({ toFake: ["Date", "performance", "setInterval", "clearInterval"] });
   vi.setSystemTime(START);
 };
 
@@ -193,6 +193,83 @@ describe("Approvals countdown", () => {
     expect(within(card).queryByRole("button")).toBeNull();
     expect(within(card).getByText("Expired — the action is denied.")).toBeTruthy();
     expect(within(card).getByText("Expired", { exact: true })).toBeTruthy();
+  });
+});
+
+describe("Approvals settle after the list moves", () => {
+  const SECOND: ApprovalRequest = {
+    ...PENDING,
+    id: "apr_01J9Z3K8V0XQ7T5R2M4NAPR103",
+    actionId: "act_01J9Z3K8V0XQ7T5R2M4NACT103",
+    summary: "Run git push",
+    expiresAt: iso(START + 10 * 60_000),
+  };
+  // The backend approves whichever request it is asked about.
+  const approvesAny = () =>
+    vi.fn(async ({ approvalId }: { approvalId: string }) => ({
+      ...(approvalId === SECOND.id ? SECOND : PENDING),
+      status: "approved" as const,
+      resolvedAt: iso(START + 1_000),
+    }));
+
+  it("two quick clicks at the same position resolve only the first request", async () => {
+    useDemoClock();
+    const resolveApproval = approvesAny();
+    await renderApprovals(fakeTransport({ listApprovals: vi.fn(async () => [PENDING, SECOND]), resolveApproval }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Approve: Run git status" }));
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: "Approve: Run git push" }));
+
+    expect(resolveApproval).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("status").textContent).toBe("Run git status: approved.");
+  });
+
+  it("after 700 ms the card that moved up can be approved", async () => {
+    useDemoClock();
+    const resolveApproval = approvesAny();
+    await renderApprovals(fakeTransport({ listApprovals: vi.fn(async () => [PENDING, SECOND]), resolveApproval }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Approve: Run git status" }));
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: "Approve: Run git push" }));
+    expect(resolveApproval).toHaveBeenCalledTimes(1);
+
+    await advance(700);
+    fireEvent.click(screen.getByRole("button", { name: "Approve: Run git push" }));
+    await act(async () => {});
+    expect(resolveApproval).toHaveBeenCalledTimes(2);
+    expect(resolveApproval).toHaveBeenLastCalledWith({ approvalId: SECOND.id, resolution: "approve" });
+  });
+
+  it("a card that expires and shifts the list blocks an immediate click", async () => {
+    useDemoClock();
+    const resolveApproval = approvesAny();
+    await renderApprovals(fakeTransport({ listApprovals: vi.fn(async () => [PENDING, SECOND]), resolveApproval }));
+
+    // The first card's window closes, its buttons go, and the second card moves up under the cursor.
+    await advance(WINDOW_MS);
+    fireEvent.click(screen.getByRole("button", { name: "Approve: Run git push" }));
+    expect(resolveApproval).not.toHaveBeenCalled();
+
+    await advance(700);
+    fireEvent.click(screen.getByRole("button", { name: "Approve: Run git push" }));
+    expect(resolveApproval).toHaveBeenCalledTimes(1);
+  });
+
+  it("a request appended at the end does not block clicks", async () => {
+    useDemoClock();
+    const resolveApproval = approvesAny();
+    const listApprovals = vi
+      .fn<Transport["listApprovals"]>()
+      .mockResolvedValueOnce([PENDING])
+      .mockResolvedValue([PENDING, SECOND]);
+    await renderApprovals(fakeTransport({ listApprovals, resolveApproval }));
+
+    await advance(2000);
+    fireEvent.click(screen.getByRole("button", { name: "Approve: Run git push" }));
+    expect(resolveApproval).toHaveBeenCalledTimes(1);
+    expect(resolveApproval).toHaveBeenCalledWith({ approvalId: SECOND.id, resolution: "approve" });
   });
 });
 

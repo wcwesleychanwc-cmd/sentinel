@@ -35,6 +35,10 @@ const CONSENT: Partial<Record<Engine, { label: string; hint: string }>> = {
 const CHECK_FAILED = "Could not check. Try again.";
 const DRAFTING = "Drafting. This usually takes a few seconds and can take up to 90.";
 const NO_RULES = "This draft has no rules, so everything would be denied.";
+const nextStep = (ruleCount: number): string =>
+  ruleCount === 0
+    ? "Next: this draft has no rules, so creating it would deny everything."
+    : `Next: check the ${ruleCount} ${ruleCount === 1 ? "rule" : "rules"} below, then create the contract to start using it.`;
 
 type Probe<T> = { state: "loading" } | { state: "done"; value: T } | { state: "failed" };
 type Readiness = { state: "checking" | "ready" | "blocked"; text: string };
@@ -222,6 +226,19 @@ export function DraftContract({
   const taskHint = `${taskField}-hint`;
   const consentField = `${idBase}-consent`;
   const consentHint = `${consentField}-hint`;
+  const draftMissingId = `${idBase}-draft-missing`;
+
+  // Names the first missing item in form order, so a disabled Draft button always says why.
+  const missing = (): string | undefined => {
+    if (canDraft || drafting || creating) return undefined;
+    if (agents.state === "loading") return "Wait for the agent list to load.";
+    if (!agentsReady) return "No agent is available to draft with.";
+    if (task.trim() === "") return "Describe the task first.";
+    if (selected === null) return "Choose who drafts it.";
+    if (!engineReady) return "Wait for the check to finish.";
+    return "Tick the consent box to draft.";
+  };
+  const draftMissing = missing();
 
   return (
     <section className="editor" aria-labelledby={`${idBase}-heading`}>
@@ -321,8 +338,19 @@ export function DraftContract({
       )}
 
       <output className="check-status">{drafting ? DRAFTING : ""}</output>
+      {draftMissing !== undefined && (
+        <p id={draftMissingId} className="hint">
+          {draftMissing}
+        </p>
+      )}
       <div className="editor-actions">
-        <button type="button" className="button" disabled={!canDraft} onClick={() => void draft()}>
+        <button
+          type="button"
+          className="button"
+          disabled={!canDraft}
+          aria-describedby={draftMissing === undefined ? undefined : draftMissingId}
+          onClick={() => void draft()}
+        >
           {drafting ? "Drafting…" : "Draft contract"}
         </button>
         <button type="button" className="button" onClick={onCancel}>
@@ -347,6 +375,21 @@ export function DraftContract({
           </p>
           <p className="muted">This is a suggestion. It protects nothing and allows nothing until you create the contract.</p>
           {proposal.intent && <p>Drafted from this task: {proposal.intent}</p>}
+          <p>{nextStep(proposal.rules.length)}</p>
+          <ConfirmControl
+            label="Create contract…"
+            busyLabel="Creating…"
+            title="Create and activate this contract?"
+            consequence="This replaces the agent's current contract, starts a new simulated session under these rules, and denies any approvals still waiting. Check every rule first: the draft may be wrong."
+            confirmLabel="Create"
+            busy={creating}
+            onConfirm={() => create(proposal)}
+          />
+          {createError !== "" && (
+            <p role="alert" className="notice-error">
+              {createError}
+            </p>
+          )}
           {proposal.rules.length === 0 ? (
             <p>{NO_RULES}</p>
           ) : (
@@ -362,27 +405,7 @@ export function DraftContract({
               ))}
             </ul>
           )}
-          <BlastRadiusSection
-            transport={transport}
-            contract={proposal}
-            cache={blastCache}
-            revision={0}
-            defaultOpen
-          />
-          <ConfirmControl
-            label="Create contract…"
-            busyLabel="Creating…"
-            title="Create and activate this contract?"
-            consequence="This replaces the agent's current contract, starts a new simulated session under these rules, and denies any approvals still waiting. Check every rule first: the draft may be wrong."
-            confirmLabel="Create"
-            busy={creating}
-            onConfirm={() => create(proposal)}
-          />
-          {createError !== "" && (
-            <p role="alert" className="notice-error">
-              {createError}
-            </p>
-          )}
+          <BlastRadiusSection transport={transport} contract={proposal} cache={blastCache} revision={0} />
         </div>
       )}
     </section>

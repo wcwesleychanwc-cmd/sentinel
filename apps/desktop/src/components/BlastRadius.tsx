@@ -62,17 +62,14 @@ export function BlastRadiusSection({
   contract,
   cache,
   revision,
-  defaultOpen = false,
 }: {
   transport: Transport;
   contract: SecurityContract;
   cache: Map<string, BlastRadiusEntry>;
   /** Changing this remounts an open panel so it reloads (the screen bumps it after a revoke). */
   revision: number;
-  /** For a screen that shows the diff straight away. */
-  defaultOpen?: boolean;
 }) {
-  const [open, setOpen] = useState(defaultOpen);
+  const [open, setOpen] = useState(false);
   const panelId = `blast-${contract.id}`;
 
   return (
