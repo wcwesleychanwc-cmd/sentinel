@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ApprovalRequest, ApprovalStatus, Transport } from "@sentinel/shared-types";
 import { errorLine } from "../components/errorLine";
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
@@ -13,6 +13,8 @@ const NOTE =
   "SENTINEL asks you before a risky action runs. Approving allows this one action once. If you don't answer in time, it is denied.";
 // An unanswered request is denied after two minutes, so new ones must appear without a click.
 const POLL_MS = 2000;
+// Clicks are ignored for this long after the cards move, so a double click cannot answer the card that slides under it.
+const SETTLE_MS = 700;
 const LAPSED = "Expired — the action is denied.";
 
 type Load = { state: "loading" } | { state: "ready"; approvals: ApprovalRequest[] } | { state: "error"; text: string };
@@ -23,6 +25,10 @@ const formatLeft = (ms: number): string => {
   const seconds = Math.max(0, Math.ceil(ms / 1000));
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 };
+
+/** A pending request whose window is still open. Its buttons are shown only while this holds. */
+const isOpen = (approval: ApprovalRequest, clock: number): boolean =>
+  approval.status === "pending" && Date.parse(approval.expiresAt) - clock > 0;
 
 function ApprovalCard({
   approval,
@@ -40,7 +46,7 @@ function ApprovalCard({
 }) {
   // Display only: the backend stays authoritative, and a refresh shows its status.
   const left = Date.parse(approval.expiresAt) - clock;
-  const open = approval.status === "pending" && left > 0;
+  const open = isOpen(approval, clock);
   const lapsed = approval.status === "pending" && left <= 0;
 
   return (
@@ -106,11 +112,28 @@ export function Approvals({ transport, now = Date.now }: { transport: Transport;
   const [notice, setNotice] = useState("");
   const [alert, setAlert] = useState("");
   const noticeRef = useRef<HTMLOutputElement>(null);
+  // Each pending card as it is drawn, with whether its buttons show. Used to spot cards that move.
+  const pendingDrawn =
+    load.state === "ready"
+      ? load.approvals.filter((a) => a.status === "pending").map((a) => `${a.id}:${isOpen(a, clock)}`)
+      : [];
+  const shownPending = useRef<string[]>([]);
+  // performance.now(), not the countdown clock: tests freeze that clock, and the guard must still run.
+  const settledUntil = useRef(0);
 
   // A resolved card leaves the buttons that had focus, so move focus to the result.
   useEffect(() => {
     if (notice !== "") noticeRef.current?.focus();
   }, [notice]);
+
+  // Runs on every commit, before paint, so the guard starts with the new layout. An appended request
+  // keeps every earlier card in place, so it is not a move.
+  useLayoutEffect(() => {
+    if (shownPending.current.some((key, i) => pendingDrawn[i] !== key)) {
+      settledUntil.current = performance.now() + SETTLE_MS;
+    }
+    shownPending.current = pendingDrawn;
+  });
 
   useEffect(() => {
     const id = setInterval(() => setClock(now()), 1000);
@@ -145,6 +168,7 @@ export function Approvals({ transport, now = Date.now }: { transport: Transport;
   }, [transport, reloads, now]);
 
   const resolve = async (approval: ApprovalRequest, resolution: Resolution): Promise<void> => {
+    if (performance.now() < settledUntil.current) return;
     resolves.current += 1;
     setSendingId(approval.id);
     setNotice("");
@@ -162,6 +186,8 @@ export function Approvals({ transport, now = Date.now }: { transport: Transport;
       setAlert(errorLine(err));
     } finally {
       resolves.current += 1;
+      // The result text and the card's move land with this answer, so the list settles from here.
+      settledUntil.current = performance.now() + SETTLE_MS;
       setSendingId(undefined);
     }
   };

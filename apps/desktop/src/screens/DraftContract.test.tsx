@@ -199,6 +199,7 @@ describe("Draft with AI: choosing who drafts", () => {
     pick("Built-in template (no AI)");
     typeTask();
     expect(draftButton().hasAttribute("disabled")).toBe(true);
+    expect(described(draftButton())).toBe("No agent is available to draft with.");
   });
 
   it("says when no agents are registered", async () => {
@@ -314,6 +315,69 @@ describe("Draft with AI: choosing who drafts", () => {
     expect(screen.queryByRole("checkbox")).toBeNull();
     typeTask();
     expect(draftButton().hasAttribute("disabled")).toBe(true);
+  });
+});
+
+describe("Draft with AI: what is missing", () => {
+  it("names the first missing item in form order, and says nothing once Draft is ready", async () => {
+    await renderDraft(fakeTransport());
+    expect(described(draftButton())).toBe("Describe the task first.");
+
+    typeTask();
+    expect(described(draftButton())).toBe("Choose who drafts it.");
+
+    pick("Claude Code");
+    expect(described(draftButton())).toBe("Tick the consent box to draft.");
+
+    fireEvent.click(screen.getByRole("checkbox", { name: CLAUDE_CONSENT }));
+    expect(draftButton().hasAttribute("disabled")).toBe(false);
+    expect(draftButton().hasAttribute("aria-describedby")).toBe(false);
+    expect(screen.queryByText(/^Tick the consent box/)).toBeNull();
+  });
+
+  it("says the agent list is still loading", () => {
+    render(
+      <main>
+        <DraftContract
+          transport={fakeTransport({ listAgents: vi.fn(() => new Promise<Agent[]>(() => {})) })}
+          onCreated={vi.fn()}
+          onCancel={vi.fn()}
+        />
+      </main>,
+    );
+    expect(described(draftButton())).toBe("Wait for the agent list to load.");
+  });
+
+  it("says the chosen engine's check is running again after Check again", async () => {
+    const transport = fakeTransport({
+      listAiAccounts: vi
+        .fn<Transport["listAiAccounts"]>()
+        .mockResolvedValueOnce([account("claude_code", "ready"), account("codex", "ready")])
+        .mockReturnValueOnce(new Promise(() => {})),
+    });
+    await renderDraft(transport);
+    pick("Claude Code");
+    fireEvent.click(screen.getByRole("checkbox", { name: CLAUDE_CONSENT }));
+    typeTask();
+    expect(draftButton().hasAttribute("disabled")).toBe(false);
+
+    fireEvent.click(screen.getByRole("button", { name: "Check again" }));
+    expect(described(draftButton())).toBe("Wait for the check to finish.");
+  });
+
+  it("after a failed draft, says the consent box has to be ticked again", async () => {
+    const transport = fakeTransport({
+      generateProposedContract: vi.fn(() => Promise.reject({ code: "transport_unavailable", message: "down" } satisfies ErrorEnvelope)),
+    });
+    await renderDraft(transport);
+    pick("Claude Code");
+    fireEvent.click(screen.getByRole("checkbox", { name: CLAUDE_CONSENT }));
+    typeTask();
+    fireEvent.click(draftButton());
+
+    await screen.findByRole("alert");
+    expect(draftButton().hasAttribute("disabled")).toBe(true);
+    expect(described(draftButton())).toBe("Tick the consent box to draft.");
   });
 });
 
@@ -441,6 +505,7 @@ describe("Draft with AI: request", () => {
 
     expect(transport.generateProposedContract).toHaveBeenCalledTimes(1);
     expect(screen.getByText("Drafting. This usually takes a few seconds and can take up to 90.")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Drafting…" }).hasAttribute("aria-describedby")).toBe(false);
     expect((screen.getByLabelText("Describe the task") as HTMLTextAreaElement).disabled).toBe(true);
     expect(radio("Built-in template (no AI)").disabled).toBe(true);
 
@@ -528,7 +593,7 @@ describe("Draft with AI: suggestion", () => {
     expect(within(card).getByText("Source: Template")).toBeTruthy();
   });
 
-  it("shows the rules and the backend diff against the active contract, open from the start", async () => {
+  it("shows the rules, and the backend diff against the active contract once the blast radius is opened", async () => {
     const transport = fakeTransport();
     await renderDraft(transport);
     await draftWithClaude();
@@ -537,6 +602,7 @@ describe("Draft with AI: suggestion", () => {
     expect(card.querySelector(".rule-list")?.textContent).toContain(
       "Effect: allow, action: file_read, resource: /ws/src/**, enabled",
     );
+    fireEvent.click(within(card).getByRole("button", { name: "Show blast radius" }));
     expect(await within(card).findByText("Compared with Older contract (active).")).toBeTruthy();
     expect(transport.listContracts).toHaveBeenCalledWith({ agentId: "agt_one", status: "active" });
     expect(transport.calculatePermissionDiff).toHaveBeenCalledWith({
@@ -554,6 +620,36 @@ describe("Draft with AI: suggestion", () => {
     const card = suggestionCard("AI suggestion: Drafted contract");
     expect(within(card).getByText("This draft has no rules, so everything would be denied.")).toBeTruthy();
     expect(card.querySelector(".rule-list")).toBeNull();
+  });
+
+  it("puts the next step and Create above the rule list, with the blast radius closed", async () => {
+    const transport = fakeTransport();
+    await renderDraft(transport);
+    await draftWithClaude();
+
+    const card = suggestionCard("AI suggestion: Drafted contract");
+    const next = within(card).getByText("Next: check the 1 rule below, then create the contract to start using it.");
+    const create = within(card).getByRole("button", { name: "Create contract…" });
+    const rules = card.querySelector(".rule-list") as HTMLElement;
+    expect(next.compareDocumentPosition(create) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(create.compareDocumentPosition(rules) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    expect(within(card).getByRole("button", { name: "Show blast radius" }).getAttribute("aria-expanded")).toBe("false");
+    expect(transport.calculatePermissionDiff).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    [0, "Next: this draft has no rules, so creating it would deny everything."],
+    [2, "Next: check the 2 rules below, then create the contract to start using it."],
+  ])("with %i rules, the next step says: %s", async (count, text) => {
+    const rule = draftContract().rules[0];
+    const rules = Array.from({ length: count }, (_, i) => ({ ...rule, id: `rul_${i}` }));
+    await renderDraft(fakeTransport({ generateProposedContract: vi.fn(async () => draftContract({ rules })) }));
+    pick("Built-in template (no AI)");
+    typeTask();
+    fireEvent.click(draftButton());
+
+    expect(await screen.findByText(text)).toBeTruthy();
   });
 });
 
@@ -597,7 +693,9 @@ describe("Draft with AI: accessibility", () => {
     await expectNoAxeViolations(document.body);
 
     await draftWithClaude();
-    await within(suggestionCard("AI suggestion: Drafted contract")).findByText("Compared with Older contract (active).");
+    const card = suggestionCard("AI suggestion: Drafted contract");
+    fireEvent.click(within(card).getByRole("button", { name: "Show blast radius" }));
+    await within(card).findByText("Compared with Older contract (active).");
     await expectNoAxeViolations(document.body);
   });
 });
