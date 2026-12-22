@@ -11,6 +11,8 @@ const STATUS_TEXT: Record<ApprovalStatus, string> = {
 };
 const NOTE =
   "SENTINEL asks you before a risky action runs. Approving allows this one action once. If you don't answer in time, it is denied.";
+// An unanswered request is denied after two minutes, so new ones must appear without a click.
+const POLL_MS = 2000;
 const LAPSED = "Expired — the action is denied.";
 
 type Load = { state: "loading" } | { state: "ready"; approvals: ApprovalRequest[] } | { state: "error"; text: string };
@@ -96,6 +98,9 @@ function ApprovalCard({
 export function Approvals({ transport, now = Date.now }: { transport: Transport; now?: () => number }) {
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [reloads, setReloads] = useState(0);
+  const [checkedAt, setCheckedAt] = useState<number | undefined>(undefined);
+  // Bumped when a resolve starts and ends, so a list read before the answer never overwrites it.
+  const resolves = useRef(0);
   const [clock, setClock] = useState(now);
   const [sendingId, setSendingId] = useState<string | undefined>(undefined);
   const [notice, setNotice] = useState("");
@@ -114,22 +119,33 @@ export function Approvals({ transport, now = Date.now }: { transport: Transport;
 
   useEffect(() => {
     let active = true;
-    transport.listApprovals({}).then(
-      (approvals) => {
-        if (!active) return;
-        setClock(now());
-        setLoad({ state: "ready", approvals });
-      },
-      (err: unknown) => {
-        if (active) setLoad({ state: "error", text: errorLine(err) });
-      },
-    );
+    let busy = false;
+    const check = async (): Promise<void> => {
+      if (busy) return;
+      busy = true;
+      const before = resolves.current;
+      let next: Load;
+      try {
+        next = { state: "ready", approvals: await transport.listApprovals({}) };
+      } catch (err) {
+        next = { state: "error", text: errorLine(err) };
+      }
+      busy = false;
+      if (!active || resolves.current !== before) return;
+      setClock(now());
+      setCheckedAt(now());
+      setLoad(next);
+    };
+    void check();
+    const id = setInterval(() => void check(), POLL_MS);
     return () => {
       active = false;
+      clearInterval(id);
     };
   }, [transport, reloads, now]);
 
   const resolve = async (approval: ApprovalRequest, resolution: Resolution): Promise<void> => {
+    resolves.current += 1;
     setSendingId(approval.id);
     setNotice("");
     setAlert("");
@@ -145,6 +161,7 @@ export function Approvals({ transport, now = Date.now }: { transport: Transport;
     } catch (err) {
       setAlert(errorLine(err));
     } finally {
+      resolves.current += 1;
       setSendingId(undefined);
     }
   };
@@ -191,16 +208,13 @@ export function Approvals({ transport, now = Date.now }: { transport: Transport;
     <>
       <p>{NOTE}</p>
       <div className="toolbar">
-        <button
-          type="button"
-          className="button"
-          onClick={() => {
-            setLoad({ state: "loading" });
-            setReloads((n) => n + 1);
-          }}
-        >
+        <button type="button" className="button" onClick={() => setReloads((n) => n + 1)}>
           Refresh
         </button>
+        <span className="muted">
+          Updates by itself.
+          {checkedAt !== undefined && ` Last checked ${new Date(checkedAt).toLocaleTimeString()}.`}
+        </span>
       </div>
       <output className="notice" ref={noticeRef} tabIndex={-1}>
         {notice}

@@ -123,6 +123,54 @@ describe("Approvals list", () => {
     expect(listApprovals).toHaveBeenCalledTimes(2);
   });
 
+  it("Refresh shows when the list was last checked", async () => {
+    useDemoClock();
+    await renderApprovals(fakeTransport());
+    vi.setSystemTime(START + 61_000);
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await act(async () => {});
+    expect(screen.getByText(/Last checked/).textContent).toContain(new Date(START + 61_000).toLocaleTimeString());
+  });
+
+  it("shows a new request without a click, recovers from a failed check, and stops after unmount", async () => {
+    useDemoClock();
+    const listApprovals = vi
+      .fn<Transport["listApprovals"]>()
+      .mockResolvedValueOnce([])
+      .mockRejectedValueOnce({ code: "transport_unavailable", message: "down" })
+      .mockResolvedValue([PENDING]);
+    const { unmount } = await renderApprovals(fakeTransport({ listApprovals }));
+    expect(screen.getByText("No approval requests.")).toBeTruthy();
+
+    await advance(2000);
+    expect(screen.getByRole("alert").textContent).toBe("Error: transport_unavailable: down");
+    await advance(2000);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("button", { name: "Approve: Run git status" })).toBeTruthy();
+
+    unmount();
+    await advance(10_000);
+    expect(listApprovals).toHaveBeenCalledTimes(3);
+  });
+
+  it("a list read before an answer never puts the answered request back", async () => {
+    useDemoClock();
+    let finishStale!: (list: ApprovalRequest[]) => void;
+    const listApprovals = vi
+      .fn<Transport["listApprovals"]>()
+      .mockResolvedValueOnce([PENDING])
+      .mockReturnValueOnce(new Promise((resolve) => (finishStale = resolve)));
+    const resolveApproval = vi.fn(async () => ({ ...PENDING, status: "denied" as const, resolvedAt: iso(START + 3_000) }));
+    await renderApprovals(fakeTransport({ listApprovals, resolveApproval }));
+
+    await advance(2000);
+    fireEvent.click(screen.getByRole("button", { name: "Deny: Run git status" }));
+    await act(async () => {});
+    await act(async () => finishStale([PENDING]));
+    expect(screen.queryByRole("button", { name: "Approve: Run git status" })).toBeNull();
+    expect(within(cardFor("Run git status")).getByText("Denied", { exact: true })).toBeTruthy();
+  });
+
   it("passes an axe check on the loaded list", async () => {
     useDemoClock();
     const { container } = await renderApprovals(fakeTransport());
