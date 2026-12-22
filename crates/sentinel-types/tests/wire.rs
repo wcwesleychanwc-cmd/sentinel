@@ -54,7 +54,7 @@ fn enforcement_json() -> Value {
             { "name": "action_authorization", "status": "advisory", "verified": false },
             {
                 "name": "approval_gate",
-                "status": "enforced",
+                "status": "advisory",
                 "verified": false,
                 "notes": "Synthetic"
             }

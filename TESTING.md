@@ -27,6 +27,25 @@ Each criterion is a test in `tests/security`. A failing SEC test blocks merge.
 | SEC-09 | Mock isolation: mock or simulated data cannot produce `enforced` or `verified: true` | Test asserts both fields are rejected or downgraded |
 | SEC-10 | UI cannot decide: no operation accepts a PolicyDecision, capability change or `verified` flag | Test asserts such fields are rejected at the boundary |
 
+## Security suite
+
+The SEC tests live in the `sentinel-security-tests` crate (`tests/security`) and run with `cargo test --workspace` (or `cargo test -p sentinel-security-tests`). They run the real `sentinel-hook` binary against a real `Authorizer` on a Unix socket with a synthetic default-deny contract, so they are Unix only. Each test names its SEC and threat id in its doc comment, and each group has a positive control so a deny is not the only outcome the harness can produce. **These runs are not platform protection:** nothing here changes the matrix below.
+
+| ID | Suite file (`tests/security/tests/`) | Existing deeper tests |
+|----|--------------------------------------|-----------------------|
+| SEC-01 | `sec01_deny_by_default.rs` | `crates/sentinel-policy/tests/evaluate.rs` (`sec01_*`, `session_gates`, `contract_gates`) |
+| SEC-02 | `sec02_fail_closed.rs` | `integrations/claude-code/tests/hook.rs`, `evaluate.rs` (`sec02_*`) |
+| SEC-03 | `sec03_bypass.rs` (tool names, shell wrappers, path tricks, Grep/Glob, WebFetch, MCP, malformed input), `sec03_self_approval.rs` (T19) | `integrations/claude-code/src/mapping.rs`, `crates/sentinel-sandbox/tests/boundary.rs` |
+| SEC-04 | `sec04_path_traversal.rs` | `boundary.rs`, `crates/sentinel-ipc/src/authorizer.rs` |
+| SEC-05 | `sec05_symlink_escape.rs`. Swap after check is `#[ignore]`d: known gap until `P4-D1-02` | `boundary.rs` (`symlink_escapes_denied`) |
+| SEC-06 | `sec06_env_and_secrets.rs` (includes: the pending-approval summary has no secret) | `crates/sentinel-sandbox/tests/env.rs`, `crates/sentinel-ipc/tests/dev_server.rs` |
+| SEC-07 | `sec07_approval_expiry.rs` | `crates/sentinel-sessions/tests/approvals.rs` |
+| SEC-08 | `sec08_revocation.rs` (empty: the tests ship with the revoke-in-app PR) | `crates/sentinel-sessions/tests/state_machine.rs` |
+| SEC-09 | `sec09_mock_isolation.rs` (the wire types reject a mock or simulated `enforced`/`verified: true` claim, and `verified: true` without `evidenceRef`) | `crates/sentinel-core/tests/status.rs`, `wire.rs` |
+| SEC-10 | `sec10_ui_cannot_decide.rs` | `crates/sentinel-types/tests/wire.rs` |
+
+Ignored tests are listed, not hidden: `cargo test -p sentinel-security-tests -- --ignored` runs them and they fail today. Set `SENTINEL_TEST_HOOK_BIN` to point the suite at a different hook binary (used to check that the suite catches a hook that exits 0).
+
 ## Platform compatibility matrix
 
 A cell changes from Unverified to a result only when a linked test run proves it. Enforcement cells stay Unverified until the enforcement tests in `P7-D1-01` pass on that platform.

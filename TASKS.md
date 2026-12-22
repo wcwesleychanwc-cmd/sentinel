@@ -50,7 +50,7 @@ Work one task ID per branch. Update this file in the same PR. Status values: `to
 | P3-D1-01 | Claude Code hook coverage spike: which tool calls can be intercepted | D1 | P2-D1-03 | in-progress | Coverage table written into `docs/architecture/claude-code-hooks.md`. Uncovered paths listed as limitations | - |
 | P3-D1-02 | Authorization hook: ActionRequest to decision, fail closed on error or timeout | D1 | P3-D1-01 | in-progress | Hook denies on backend error, timeout or missing decision. Tests cover each case | - |
 | P3-D1-03 | Approval gate: ApprovalRequest with finite expiry and default deny | D1 | P3-D1-02 | in-progress | Expired approval denies. Late resolution returns `approval_expired` (SEC-07) | Desktop host and commands: `apps/desktop/src-tauri/tests` (unit and socket integration). No live UI run yet |
-| P3-D1-04 | Bypass-attempt security tests for covered tool paths | D1 | P3-D1-02 | todo | Tests in `tests/security` pass (SEC-03). Failing bypass blocks the PR | - |
+| P3-D1-04 | Bypass-attempt security tests for covered tool paths | D1 | P3-D1-02 | done | Tests in `tests/security` pass (SEC-03). Failing bypass blocks the PR | `tests/security/tests/sec03_bypass.rs`, `sec03_self_approval.rs` |
 | P3-D2-01 | Approval UI: pending card, expiry countdown, approve and deny by keyboard | D2 | P1-D2-01 | in-progress | Countdown is announced accessibly. Expired state shows as denied. Works with keyboard only | - |
 | P3-D2-02 | Live Lens event feed with provenance labels, using `subscribe_events` | D2 | P1-D2-01 | todo | Events render from mock stream with visible `mock` labels. Respects reduced motion | - |
 | P3-D2-03 | Decision detail view showing effect, reason code, matched rule IDs and evaluator version | D2 | P1-D2-01 | in-progress | Every decision shows all four fields. Non-real decisions carry a visible provenance label | - |
@@ -91,7 +91,7 @@ Work one task ID per branch. Update this file in the same PR. Status values: `to
 | ID | Description | Owner | Depends on | Status | Acceptance criteria | PR |
 |----|-------------|-------|------------|--------|---------------------|----|
 | P7-D1-01 | Enforcement tests per platform, updating TESTING.md matrix | D1 | P4-D1-02 | todo | A cell becomes Verified only with a linked passing test | - |
-| P7-D1-02 | Full security regression suite (SEC-01 to SEC-10) in CI and on native runs | D1 | P7-D1-01 | todo | All SEC tests pass. Results linked from TESTING.md | - |
+| P7-D1-02 | Full security regression suite (SEC-01 to SEC-10) in CI and on native runs | D1 | P7-D1-01 | in-progress | All SEC tests pass. Results linked from TESTING.md | `tests/security` (SEC-08 and native runs pending) |
 | P7-D2-01 | Usability and accessibility testing: keyboard-only, screen reader, reduced motion | D2 | P5-D2-01, P4-D2-02 | todo | Findings recorded with severity. Blocking issues fixed before P8 | - |
 
 ## P8: Demo, docs and submission
