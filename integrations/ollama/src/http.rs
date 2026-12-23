@@ -1,5 +1,5 @@
 //! Minimal HTTP/1.1 client for a loopback Ollama server: plain TCP, `Connection: close`, no TLS.
-//! Responses are read whole (bounded), then parsed in memory.
+//! Responses are read up to the end of the framed message (bounded), then parsed in memory.
 
 use std::io::{ErrorKind, Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
@@ -121,15 +121,22 @@ pub fn request(
                     return Err(HttpError::TooLarge);
                 }
                 raw.extend_from_slice(&buf[..n]);
+                // A keep-alive server does not close, so stop at the end of the message.
+                // `Malformed` here may only mean incomplete, so keep reading.
+                match parse_response(&raw, false) {
+                    Err(HttpError::Malformed) => {}
+                    done => return done,
+                }
             }
             Err(e) if e.kind() == ErrorKind::Interrupted => {}
             Err(_) => return Err(HttpError::Unreachable),
         }
     }
-    parse_response(&raw)
+    parse_response(&raw, true)
 }
 
-fn parse_response(raw: &[u8]) -> Result<Vec<u8>, HttpError> {
+/// `closed` says the server has closed, which is what ends a body with no framing.
+fn parse_response(raw: &[u8], closed: bool) -> Result<Vec<u8>, HttpError> {
     let split = raw
         .windows(4)
         .position(|w| w == b"\r\n\r\n")
@@ -182,6 +189,8 @@ fn parse_response(raw: &[u8]) -> Result<Vec<u8>, HttpError> {
         (false, None) => {
             if body.len() > MAX_BODY_BYTES {
                 Err(HttpError::TooLarge)
+            } else if !closed {
+                Err(HttpError::Malformed)
             } else {
                 Ok(body.to_vec())
             }
@@ -267,50 +276,56 @@ mod tests {
     #[test]
     fn chunked_bodies_decode_and_bad_framing_is_malformed() {
         let good = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n3;ext=1\r\nabc\r\n4\r\ndefg\r\n0\r\n\r\n";
-        assert_eq!(parse_response(good), Ok(b"abcdefg".to_vec()));
+        assert_eq!(parse_response(good, true), Ok(b"abcdefg".to_vec()));
 
         let no_crlf = b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n5\r\nab\r\n";
-        assert_eq!(parse_response(no_crlf), Err(HttpError::Malformed));
+        assert_eq!(parse_response(no_crlf, true), Err(HttpError::Malformed));
 
         let bad_size =
             b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\nzz\r\nab\r\n0\r\n\r\n";
-        assert_eq!(parse_response(bad_size), Err(HttpError::Malformed));
+        assert_eq!(parse_response(bad_size, true), Err(HttpError::Malformed));
 
         let big = format!(
             "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n{:x}\r\n{}\r\n0\r\n\r\n",
             MAX_BODY_BYTES + 1,
             "a".repeat(MAX_BODY_BYTES + 1)
         );
-        assert_eq!(parse_response(big.as_bytes()), Err(HttpError::TooLarge));
+        assert_eq!(
+            parse_response(big.as_bytes(), true),
+            Err(HttpError::TooLarge)
+        );
     }
 
     #[test]
     fn status_line_and_length_rules() {
         assert_eq!(
-            parse_response(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n"),
+            parse_response(b"HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\n\r\n", true),
             Err(HttpError::Malformed)
         );
         assert_eq!(
-            parse_response(b"HTTP/2 200 OK\r\nContent-Length: 2\r\n\r\nhi"),
+            parse_response(b"HTTP/2 200 OK\r\nContent-Length: 2\r\n\r\nhi", true),
             Err(HttpError::Malformed)
         );
         assert_eq!(
-            parse_response(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhi"),
+            parse_response(b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhi", true),
             Err(HttpError::Malformed),
             "truncated body"
         );
         assert_eq!(
-            parse_response(b"HTTP/1.1 200 OK\r\nContent-Length: 1\r\nContent-Length: 1\r\n\r\nh"),
+            parse_response(
+                b"HTTP/1.1 200 OK\r\nContent-Length: 1\r\nContent-Length: 1\r\n\r\nh",
+                true
+            ),
             Err(HttpError::Malformed),
             "duplicate length"
         );
         assert_eq!(
-            parse_response(b"HTTP/1.1 200 OK\r\nContent-Length: 1\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n"),
+            parse_response(b"HTTP/1.1 200 OK\r\nContent-Length: 1\r\nTransfer-Encoding: chunked\r\n\r\n0\r\n\r\n", true),
             Err(HttpError::Malformed),
             "both framings"
         );
         assert_eq!(
-            parse_response(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nhi"),
+            parse_response(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nhi", true),
             Ok(b"hi".to_vec())
         );
     }
@@ -332,5 +347,37 @@ mod tests {
         );
         assert_eq!(result, Err(HttpError::Unreachable));
         server.join().expect("server thread");
+    }
+
+    #[test]
+    fn a_complete_message_does_not_wait_for_the_server_to_close() {
+        let send = |response: &'static str, timeout: Duration| {
+            let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
+            let endpoint = endpoint_at(listener.local_addr().expect("addr").port());
+            let server = thread::spawn(move || {
+                let (mut stream, _) = listener.accept().expect("accept");
+                stream.write_all(response.as_bytes()).expect("write");
+                // Keep-alive: hold the connection until the client drops it.
+                let _ = stream.read_to_end(&mut Vec::new());
+            });
+            let result = request(&endpoint, "GET", "/api/tags", b"", timeout);
+            server.join().expect("server thread");
+            result
+        };
+        for complete in [
+            "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nhi",
+            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nhi\r\n0\r\n\r\n",
+        ] {
+            let result = send(complete, Duration::from_secs(5));
+            assert_eq!(result, Ok(b"hi".to_vec()), "{complete:?}");
+        }
+        for incomplete in [
+            "HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhi",
+            "HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nhi\r\n",
+            "HTTP/1.1 200 OK\r\n\r\nhi",
+        ] {
+            let result = send(incomplete, Duration::from_millis(200));
+            assert_eq!(result, Err(HttpError::Unreachable), "{incomplete:?}");
+        }
     }
 }

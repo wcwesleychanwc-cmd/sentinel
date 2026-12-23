@@ -91,12 +91,12 @@ fn deny_root_secrets(
             Effect::Deny,
             action_kind,
             format!("{ws}/{name}"),
-            "Never touch workspace secret files",
+            "Never touch these .env files at the workspace root",
         )
     })
 }
 
-// shortcut: only root .env files are denied. Globbed secret forms (.env.*, **/.env, *.pem, *.key, id_rsa*, id_ed25519*) are not valid resource syntax, so nested secrets stay readable, upgrade when the pattern syntax allows them.
+// shortcut: only the listed .env files at the workspace root are denied, so other and nested secrets (.env.*, **/.env, *.pem, *.key, id_rsa*, id_ed25519*) stay readable. Deny rules accept such globs, upgrade once the product decision to generate them is made.
 fn read_only_rules(ws: &str) -> Vec<PolicyRuleInput> {
     let mut rules = vec![rule(
         Effect::Allow,

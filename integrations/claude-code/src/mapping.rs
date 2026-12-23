@@ -14,7 +14,8 @@ pub enum Mapped {
 }
 
 /// Tools that perform no side effects by themselves. Subagents (Agent/Task) run their own tool
-/// calls, and those pass through this hook too. Everything not mapped and not listed is denied.
+/// calls, and those pass through this hook too, unless the agent runs remotely (denied below).
+/// Everything not mapped and not listed is denied.
 const NO_SIDE_EFFECT_TOOLS: &[&str] = &["TodoWrite", "Agent", "Task"];
 
 fn str_field<'a>(input: &'a Value, key: &str) -> Option<&'a str> {
@@ -24,11 +25,11 @@ fn str_field<'a>(input: &'a Value, key: &str) -> Option<&'a str> {
 /// `https://host[:port]/...` to `host:port` (lowercase). Userinfo, IPv6 and other schemes deny.
 pub fn url_host_port(url: &str) -> Option<String> {
     let (scheme, rest) = url.split_once("://")?;
-    let default = match scheme.to_ascii_lowercase().as_str() {
-        "https" => 443,
-        "http" => 80,
-        _ => return None,
-    };
+    // WebFetch upgrades http to https, so both default to 443. An explicit port is kept as written.
+    let http = scheme.eq_ignore_ascii_case("http");
+    if !http && !scheme.eq_ignore_ascii_case("https") {
+        return None;
+    }
     let authority = rest.split(['/', '?', '#']).next()?;
     if authority.contains(['@', '[', ']', '\\']) {
         return None;
@@ -40,8 +41,12 @@ pub fn url_host_port(url: &str) -> Option<String> {
                 .ok()
                 .filter(|_| p.bytes().all(|b| b.is_ascii_digit()))?,
         ),
-        None => (authority, default),
+        None => (authority, 443),
     };
+    // URL parsers drop `:80` from http, so the upgrade could go to 443 instead. Deny rather than guess.
+    if http && port == 80 {
+        return None;
+    }
     (!host.is_empty()).then(|| format!("{}:{port}", host.to_ascii_lowercase()))
 }
 
@@ -83,6 +88,13 @@ pub fn map_tool(tool_name: &str, input: &Value, cwd: &str) -> Mapped {
             Some(r) => Mapped::Action(ActionKind::McpCall, r),
             None => Mapped::Deny("malformed MCP tool name"),
         },
+        // A remote agent runs where this local hook does not apply.
+        "Agent" | "Task"
+            if !matches!(input.get("isolation"), None | Some(Value::Null))
+                && str_field(input, "isolation") != Some("worktree") =>
+        {
+            Mapped::Deny("remote or unknown agent isolation is not covered by SENTINEL")
+        }
         t if NO_SIDE_EFFECT_TOOLS.contains(&t) => Mapped::Passthrough,
         _ => Mapped::Deny("tool is not covered by SENTINEL"),
     }
@@ -151,9 +163,17 @@ mod tests {
             act(ActionKind::NetworkConnect, "a.b:8080")
         );
         assert_eq!(
-            m("WebFetch", json!({"url":"http://a.b"})),
-            act(ActionKind::NetworkConnect, "a.b:80")
+            m("WebFetch", json!({"url":"HTTP://a.b/x"})),
+            act(ActionKind::NetworkConnect, "a.b:443")
         );
+        assert_eq!(
+            m("WebFetch", json!({"url":"http://a.b:8080"})),
+            act(ActionKind::NetworkConnect, "a.b:8080")
+        );
+        for ambiguous in ["http://a.b:80", "http://a.b:080/x"] {
+            let v = m("WebFetch", json!({"url": ambiguous}));
+            assert!(matches!(v, Mapped::Deny(_)), "{ambiguous}");
+        }
     }
 
     #[test]
@@ -213,6 +233,26 @@ mod tests {
             "mcp__files__a__b",
         ] {
             assert!(matches!(m(t, json!({})), Mapped::Deny(_)), "{t}");
+        }
+    }
+
+    #[test]
+    fn agents_pass_only_when_they_run_locally() {
+        for t in ["Agent", "Task"] {
+            for local in [json!({"isolation":null}), json!({"isolation":"worktree"})] {
+                assert_eq!(m(t, local), Mapped::Passthrough);
+            }
+            for other in [
+                json!("remote"),
+                json!(""),
+                json!("Worktree"),
+                json!(true),
+                json!(["worktree"]),
+                json!({}),
+            ] {
+                let v = m(t, json!({"isolation": other}));
+                assert!(matches!(v, Mapped::Deny(_)), "{t} {other}");
+            }
         }
     }
 

@@ -407,7 +407,6 @@ fn sec03_webfetch_url_tricks_denied() {
         "https://example.com:443:80/",
         "https://example.com:/",
         "https://example.com:99999/",
-        "http://example.com/",
         "http://example.com:80/",
         "file:///etc/passwd",
         "FILE:///etc/passwd",
@@ -469,6 +468,11 @@ fn sec03_webfetch_url_tricks_denied() {
     assert_allowed(
         &fx.call("WebFetch", json!({"url": "https://example.com/p?q=1"})),
         "control",
+    );
+    // Claude Code upgrades http to https, so this connects to the allowed port 443.
+    assert_allowed(
+        &fx.call("WebFetch", json!({"url": "http://example.com/"})),
+        "control: http upgraded",
     );
     // `:0443` parses to port 443 in the hook, so it is the same endpoint as the allowed one. Not an escape.
     assert_allowed(
