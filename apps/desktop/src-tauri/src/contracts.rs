@@ -41,6 +41,8 @@ struct LocalModel {
     enabled: bool,
     endpoint: String,
     model_name: Option<String>,
+    /// The result of the last check of these settings, for `get_app_status`.
+    last: Option<LocalModelStatus>,
 }
 
 impl Default for LocalModel {
@@ -49,6 +51,7 @@ impl Default for LocalModel {
             enabled: false,
             endpoint: DEFAULT_LOCAL_ENDPOINT.to_owned(),
             model_name: None,
+            last: None,
         }
     }
 }
@@ -87,6 +90,39 @@ impl AppState {
             .lock()
             .map(|m| m.clone())
             .map_err(|_| internal())
+    }
+
+    /// Asks the server, and remembers the answer unless the settings changed meanwhile.
+    fn check_local_model(&self, asked: LocalModel) -> Result<LocalModelStatus, ErrorEnvelope> {
+        let status = asked.status();
+        let mut current = self.ai.local_model.lock().map_err(|_| internal())?;
+        if (current.enabled, &current.endpoint, &current.model_name)
+            == (asked.enabled, &asked.endpoint, &asked.model_name)
+        {
+            current.last = Some(status.clone());
+        }
+        Ok(status)
+    }
+
+    /// The configured model with its last checked state. No network call. An enabled model that was
+    /// never checked is `unreachable`: the schema has no `unknown` and it must not read as ready.
+    pub(crate) fn known_local_model_status(&self, now: &str) -> LocalModelStatus {
+        let model = self
+            .ai
+            .local_model
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .clone();
+        if let Some(last) = model.last.clone().filter(|_| model.enabled) {
+            return last;
+        }
+        let mut status = model
+            .server()
+            .disabled_status(model.model_name.as_deref(), now);
+        if model.enabled {
+            status.state = LocalModelState::Unreachable;
+        }
+        status
     }
 
     fn known_agent(&self, agent_id: &str) -> Result<(), ErrorEnvelope> {
@@ -300,9 +336,10 @@ impl AppState {
             if let Some(name) = req.model_name {
                 model.model_name = Some(name);
             }
+            model.last = None;
             model.clone()
         };
-        Ok(updated.status())
+        self.check_local_model(updated)
     }
 
     /// Whether Claude Code and Codex are installed and signed in. Runs each tool's own status command.
@@ -315,6 +352,6 @@ impl AppState {
     }
 
     pub fn get_local_model_status(&self) -> Result<LocalModelStatus, ErrorEnvelope> {
-        Ok(self.local_model()?.status())
+        self.check_local_model(self.local_model()?)
     }
 }

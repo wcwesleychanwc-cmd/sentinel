@@ -109,6 +109,15 @@ fn bad_contract_does_not_start_a_server() {
     let path = scratch.0.join("c.json");
     std::fs::write(&path, contract.to_string()).unwrap();
     let audit = || Arc::new(AuditStore::in_memory(scratch.0.join("evidence")).unwrap());
+    // An invalid active contract is refused with the field, instead of starting and denying everything.
+    let mut invalid = scratch.contract_json();
+    invalid["rules"][0]["resource"] = "not a program".into();
+    let invalid_path = scratch.0.join("invalid.json");
+    std::fs::write(&invalid_path, invalid.to_string()).unwrap();
+    let why = start_hook_server(&invalid_path, &scratch.workspace(), &scratch.0, 30, audit())
+        .err()
+        .unwrap();
+    assert!(why.contains("rules[0].resource"), "{why}");
     assert!(start_hook_server(&path, &scratch.workspace(), &scratch.0, 30, audit()).is_err());
     assert!(
         start_hook_server(
@@ -121,4 +130,53 @@ fn bad_contract_does_not_start_a_server() {
         .is_err()
     );
     assert!(!scratch.0.join("hook.sock").exists() && !scratch.0.join("hook.token").exists());
+}
+
+#[test]
+fn why_it_did_not_start_reaches_every_command() {
+    // Only meaningful without the variables, which is how tests run.
+    if std::env::var_os("SENTINEL_CONTRACT").is_some() {
+        return;
+    }
+    let scratch = Scratch::new();
+    let (state, server) = sentinel_desktop::start_from_env(&scratch.0.join("data"));
+    assert!(server.is_none());
+    let expected = "SENTINEL is not connected to an agent: SENTINEL_CONTRACT is not set. \
+                    Set it to the path of an active contract file, then restart SENTINEL.";
+    for error in [
+        state.list_approvals(json!({})).unwrap_err(),
+        state.list_ai_accounts().unwrap_err(),
+        state.list_agents().unwrap_err(),
+    ] {
+        assert_eq!(error.message, expected);
+    }
+    // The log is open, so history still works.
+    assert!(state.get_audit_history(json!({})).is_ok());
+}
+
+#[test]
+fn each_run_has_its_own_recorded_session() {
+    let scratch = Scratch::new();
+    let audit = Arc::new(AuditStore::in_memory(scratch.0.join("evidence")).unwrap());
+    let run = || {
+        let hook = start_hook_server(
+            &scratch.contract_file(),
+            &scratch.workspace(),
+            &scratch.0,
+            30,
+            Arc::clone(&audit),
+        )
+        .unwrap();
+        hook.authorizer.session().unwrap().id
+    };
+    let (first, second) = (run(), run());
+    assert!(first.starts_with("ses_") && second.starts_with("ses_"));
+    assert_ne!(first, second);
+    let events = AppState::new(None)
+        .with_audit(Arc::clone(&audit))
+        .get_audit_history(json!({ "sessionId": second }))
+        .unwrap()
+        .items;
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0].category, sentinel_types::EventCategory::Session);
 }

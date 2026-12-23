@@ -114,6 +114,18 @@ pub fn build_report(
     if events.iter().any(|e| e.provenance == Provenance::Mock) {
         limitations.push("mock data: some events are synthetic demo data.".to_owned());
     }
+    let lost = log.recorded_losses(&scope)? + u64::from(log.unreported_losses());
+    if lost > 0 {
+        limitations.push(format!(
+            "{lost} audit record(s) could not be written in this time range (any session), so this report is incomplete."
+        ));
+    }
+    // Threat model T17.
+    limitations.push(
+        "uncovered paths: actions that never pass a hook are not checked or listed here, including @ mentions, \
+         skill shell commands, Monitor, some subagent and cloud paths, and MCP servers outside a gateway."
+            .to_owned(),
+    );
     if unreadable > 0 {
         limitations.push(format!(
             "{unreadable} decision event(s) could not be read and are counted in the total only."
@@ -210,7 +222,7 @@ pub fn render_markdown(report: &EvidenceReport, decisions: &[PolicyDecision]) ->
 }
 
 /// Builds the report and writes it to `<out_dir>/<report id>.json|.md` (new file, mode 0600 on Unix).
-/// Returns the report with `outputPath` set. Refuses a report that is not `redacted`.
+/// Returns the report with `outputPath` set (the file itself has no `outputPath`). Refuses a report that is not `redacted`.
 pub fn export_report(
     log: &AuditLog,
     scope: ReportScope,
@@ -229,7 +241,6 @@ pub fn export_report(
         ReportFormat::Markdown => "md",
     };
     let path = out_dir.join(format!("{}.{ext}", report.id));
-    report.output_path = Some(path.to_string_lossy().into_owned());
     let body = match format {
         ReportFormat::Json => serde_json::to_string_pretty(&report)?,
         ReportFormat::Markdown => render_markdown(&report, &decisions),
@@ -239,5 +250,7 @@ pub fn export_report(
     #[cfg(unix)]
     std::os::unix::fs::OpenOptionsExt::mode(&mut opts, 0o600);
     opts.open(&path)?.write_all(body.as_bytes())?;
+    // Set after the body: a shared report must not carry the local path, which names the user.
+    report.output_path = Some(path.to_string_lossy().into_owned());
     Ok(report)
 }

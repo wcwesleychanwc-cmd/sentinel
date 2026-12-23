@@ -148,7 +148,8 @@ fn every_decision_is_recorded_without_the_resource_and_exports_are_redacted() {
     assert_eq!(decisions.len(), 3, "allow, deny and approved-allow");
     assert_eq!(by(EventCategory::Approval).len(), 2, "opened and approved");
     assert_eq!(by(EventCategory::Integration).len(), 1);
-    assert_eq!(page.items.len(), 6);
+    assert_eq!(by(EventCategory::Session).len(), 1, "session start");
+    assert_eq!(page.items.len(), 7);
     assert_eq!(page.next_cursor, None);
     for e in &decisions {
         assert_eq!(e.provenance, Provenance::Simulated);
@@ -162,7 +163,7 @@ fn every_decision_is_recorded_without_the_resource_and_exports_are_redacted() {
             .any(|e| { e.details.as_ref().unwrap()["decision"]["approvalId"].is_string() })
     );
 
-    // Paging is stable: one event per page walks all six without a repeat.
+    // Paging is stable: one event per page walks all seven without a repeat.
     let (mut ids, mut cursor) = (Vec::new(), None::<String>);
     loop {
         let p = history(&state, json!({ "limit": 1, "cursor": cursor }));
@@ -175,8 +176,8 @@ fn every_decision_is_recorded_without_the_resource_and_exports_are_redacted() {
     let mut sorted = ids.clone();
     sorted.sort();
     sorted.dedup();
-    assert_eq!(ids.len(), 6);
-    assert_eq!(sorted.len(), 6);
+    assert_eq!(ids.len(), 7);
+    assert_eq!(sorted.len(), 7);
 
     // Reports, both formats, scoped to the session.
     let session = decisions[0].session_id.clone().unwrap();
@@ -197,8 +198,8 @@ fn every_decision_is_recorded_without_the_resource_and_exports_are_redacted() {
         );
         assert_eq!(
             r.limitations.len(),
-            7,
-            "six unverified capabilities and the simulated session"
+            8,
+            "six unverified capabilities, the simulated session and uncovered paths"
         );
         let path = r.output_path.unwrap();
         assert!(path.starts_with(scratch.0.join("data/evidence").to_str().unwrap()));
@@ -227,9 +228,14 @@ fn no_hook_server_starts_when_the_audit_log_cannot_open() {
     std::fs::write(&blocker, "x").unwrap();
     let (state, server) = sentinel_desktop::start_from_env(&blocker.join("data"));
     assert!(server.is_none());
-    assert_eq!(
-        code(state.list_approvals(json!({}))),
-        ErrorCode::TransportUnavailable
+    let error = state.list_approvals(json!({})).unwrap_err();
+    assert_eq!(error.code, ErrorCode::TransportUnavailable);
+    assert!(
+        error.message.starts_with(
+            "SENTINEL is not connected to an agent: The audit log could not be opened"
+        ),
+        "{}",
+        error.message
     );
     assert_eq!(
         code(state.get_audit_history(json!({}))),
@@ -262,4 +268,27 @@ fn a_decision_that_cannot_be_recorded_is_denied_over_the_socket() {
         code(state.get_audit_history(json!({}))),
         ErrorCode::Internal
     );
+}
+
+/// Deleting or replacing the database under a running app must not let allows go unrecorded.
+#[test]
+fn a_deleted_or_replaced_log_turns_allows_into_denies() {
+    for replace in [false, true] {
+        let scratch = Scratch::new();
+        let (hook, _state, token) = start(&scratch);
+        let mut allowed = hook_request(&scratch.workspace(), "ls");
+        allowed.session_token = token;
+        assert_eq!(ask(&hook.socket, &allowed).effect, Effect::Allow);
+        let db = scratch.0.join("data").join(AUDIT_FILE);
+        std::fs::remove_file(&db).unwrap();
+        if replace {
+            std::fs::write(&db, "").unwrap();
+        }
+        let resp = ask(&hook.socket, &allowed);
+        assert_eq!(
+            (resp.effect, resp.reason.as_str()),
+            (Effect::Deny, "audit log unavailable"),
+            "replace: {replace}"
+        );
+    }
 }

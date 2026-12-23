@@ -82,7 +82,7 @@ fn internal() -> ErrorEnvelope {
     }
 }
 
-/// Holds one session and its contract and answers hook requests. Not wired into a running app yet.
+/// Holds one session and its contract and answers hook requests.
 /// A `require_approval` verdict blocks the caller until `resolve_approval` decides or the window ends.
 ///
 /// Lock order where both are held: `live`, then `approvals`.

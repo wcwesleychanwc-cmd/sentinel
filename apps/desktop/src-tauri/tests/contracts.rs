@@ -636,3 +636,40 @@ fn live_ai_accounts_draft_a_contract_the_hook_then_uses() {
         assert_eq!(r.run("curl https://example.com").effect, Effect::Deny);
     }
 }
+
+#[test]
+fn app_status_reports_the_configured_model_without_calling_it() {
+    let state = AppState::new(None);
+    let model = state.get_app_status().local_model;
+    assert_eq!(model.state, LocalModelState::Disabled);
+    assert_eq!(model.endpoint, "http://127.0.0.1:1234");
+
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let endpoint = format!("http://{}", listener.local_addr().unwrap());
+    // The server answers the one probe that configuring makes, then stays silent.
+    let server = std::thread::spawn(move || {
+        let (mut stream, _) = listener.accept().unwrap();
+        let _ = stream.read(&mut [0; 4096]).unwrap();
+        let body = r#"{"data":[{"id":"synthetic-model"}]}"#;
+        let reply = format!(
+            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+            body.len()
+        );
+        stream.write_all(reply.as_bytes()).unwrap();
+        listener
+    });
+    let request = json!({ "enabled": true, "endpoint": endpoint, "modelName": "synthetic-model" });
+    let configured = state.configure_local_model(request).unwrap();
+    assert_eq!(configured.state, LocalModelState::Ready);
+    let listener = server.join().unwrap();
+    listener.set_nonblocking(true).unwrap();
+    assert_eq!(state.get_app_status().local_model, configured);
+    assert!(listener.accept().is_err(), "no network call");
+
+    state
+        .configure_local_model(json!({ "enabled": false }))
+        .unwrap();
+    let model = state.get_app_status().local_model;
+    assert_eq!(model.state, LocalModelState::Disabled);
+    assert_eq!(model.endpoint, endpoint);
+}

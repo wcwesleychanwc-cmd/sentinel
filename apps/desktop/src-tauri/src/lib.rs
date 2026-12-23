@@ -40,19 +40,19 @@ fn resolve_approval(
 }
 
 #[tauri::command]
-fn get_audit_history(
+async fn get_audit_history(
     state: tauri::State<'_, Arc<AppState>>,
     request: Value,
 ) -> Result<GetAuditHistoryResponse, ErrorEnvelope> {
-    state.get_audit_history(request)
+    off_main(&state, move |s| s.get_audit_history(request)).await
 }
 
 #[tauri::command]
-fn export_evidence_report(
+async fn export_evidence_report(
     state: tauri::State<'_, Arc<AppState>>,
     request: Value,
 ) -> Result<EvidenceReport, ErrorEnvelope> {
-    state.export_evidence_report(request)
+    off_main(&state, move |s| s.export_evidence_report(request)).await
 }
 
 #[tauri::command]
@@ -64,14 +64,15 @@ fn list_contracts(
 }
 
 #[tauri::command]
-fn revoke_permissions(
+async fn revoke_permissions(
     state: tauri::State<'_, Arc<AppState>>,
     request: Value,
 ) -> Result<RevokePermissionsResponse, ErrorEnvelope> {
-    state.revoke_permissions(request)
+    off_main(&state, move |s| s.revoke_permissions(request)).await
 }
 
-/// Runs `f` on a blocking thread: sync commands run on the main thread, and these wait on the network.
+/// Runs `f` on a blocking thread: sync commands run on the main thread, and these wait on the network
+/// or the disk.
 async fn off_main<T: Send + 'static>(
     state: &Arc<AppState>,
     f: impl FnOnce(&AppState) -> Result<T, ErrorEnvelope> + Send + 'static,
@@ -96,11 +97,11 @@ fn validate_contract(
 }
 
 #[tauri::command]
-fn create_contract(
+async fn create_contract(
     state: tauri::State<'_, Arc<AppState>>,
     request: Value,
 ) -> Result<SecurityContract, ErrorEnvelope> {
-    state.create_contract(request)
+    off_main(&state, move |s| s.create_contract(request)).await
 }
 
 #[tauri::command]
@@ -172,13 +173,18 @@ pub fn run() {
     let (state, mut server) = match data_dir(&app) {
         Some(dir) => start_from_env(&dir),
         None => {
-            eprintln!("sentinel-desktop: hook server not started: no app data directory");
-            (AppState::new(None), None)
+            let reason = "The app data folder was not found. Set SENTINEL_DATA_DIR to a folder, then restart SENTINEL.";
+            eprintln!("sentinel-desktop: hook server not started: {reason}");
+            (
+                AppState::new(None).with_startup_error(reason.to_owned()),
+                None,
+            )
         }
     };
     app.manage(Arc::new(state));
     app.run(move |_, event| {
-        // Dropping the handle removes the socket and token file. A killed process leaves them behind.
+        // Dropping the handle removes the socket and token file. A killed process leaves them behind;
+        // the next start replaces them.
         if matches!(event, RunEvent::Exit) {
             server.take(); // the handle drops here; on non-Unix it is a unit struct, so no drop() (clippy::drop_non_drop)
         }

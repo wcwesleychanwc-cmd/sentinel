@@ -167,7 +167,7 @@ fn limitations_list_every_unverified_capability() {
     use CapabilityName::*;
     let log = seeded(Provenance::Real);
     let none = build(&log, scope(&[]));
-    assert_eq!(none.limitations.len(), 6);
+    assert_eq!(none.limitations.len(), 7);
     for name in [
         "action_authorization",
         "file_access_control",
@@ -189,7 +189,7 @@ fn limitations_list_every_unverified_capability() {
         NOW,
     )
     .unwrap();
-    assert_eq!(some.limitations.len(), 4);
+    assert_eq!(some.limitations.len(), 5);
     assert!(
         !some
             .limitations
@@ -211,7 +211,10 @@ fn limitations_list_every_unverified_capability() {
         NOW,
     )
     .unwrap();
-    assert!(all.limitations.is_empty());
+    // Only the fixed uncovered-paths line is left.
+    assert_eq!(all.limitations.len(), 1);
+    assert!(all.limitations[0].starts_with("uncovered paths:"));
+    assert!(all.limitations[0].contains("@ mentions"));
 }
 
 #[test]
@@ -266,7 +269,15 @@ fn writer_outputs_both_formats_with_header_and_no_resources() {
     .unwrap();
     let j = std::fs::read_to_string(json.output_path.as_ref().unwrap()).unwrap();
     let parsed: sentinel_types::EvidenceReport = serde_json::from_str(&j).unwrap();
-    assert_eq!(parsed, json);
+    // The file must not carry the local path; the returned report does.
+    assert!(!j.contains("outputPath") && !j.contains("evidence"));
+    assert_eq!(
+        parsed,
+        sentinel_types::EvidenceReport {
+            output_path: None,
+            ..json.clone()
+        }
+    );
     assert!(parsed.redacted);
     let m = std::fs::read_to_string(md.output_path.as_ref().unwrap()).unwrap();
     assert!(m.contains("**Provenance: simulated.**"), "{m}");
@@ -329,4 +340,112 @@ fn builders_hold_ids_and_enums_only() {
         }
     }
     assert_eq!(seen.len(), 3);
+}
+
+/// The log file is moved away (appends fail) and back again (appends work).
+#[cfg(unix)]
+#[test]
+fn lost_records_are_counted_warned_once_and_reported() {
+    let dir = std::env::temp_dir().join(format!("sentinel-audit-lost-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let (path, away) = (dir.join("audit.sqlite"), dir.join("away"));
+    let log = AuditLog::open(&path).unwrap();
+    let event = |n| decision_event("ses_a", &decision(n, Effect::Allow, None, Provenance::Real));
+    let lost_lines = |scope: ReportScope| -> Vec<String> {
+        build(&log, scope)
+            .limitations
+            .into_iter()
+            .filter(|l| l.contains("could not be written"))
+            .collect()
+    };
+    let systems = || {
+        log.history(&GetAuditHistoryRequest {
+            session_id: None,
+            from: None,
+            to: None,
+            cursor: None,
+            limit: None,
+        })
+        .unwrap()
+        .items
+        .into_iter()
+        .filter(|e| e.category == EventCategory::System)
+        .collect::<Vec<_>>()
+    };
+    log.append(&event(1)).unwrap();
+    assert!(lost_lines(scope(&[])).is_empty());
+
+    std::fs::rename(&path, &away).unwrap();
+    for n in [2, 3] {
+        assert!(matches!(log.append(&event(n)), Err(AuditError::Replaced)));
+    }
+    // A different file at the path is no better than none.
+    std::fs::write(&path, "").unwrap();
+    assert!(matches!(log.append(&event(4)), Err(AuditError::Replaced)));
+    // Not yet recorded: the report already says so.
+    assert!(lost_lines(scope(&[]))[0].starts_with("3 audit record(s)"));
+
+    std::fs::rename(&away, &path).unwrap();
+    log.append(&event(5)).unwrap();
+    log.append(&event(6)).unwrap();
+    let warnings = systems();
+    assert_eq!(warnings.len(), 1);
+    assert_eq!(
+        warnings[0].message,
+        "3 audit record(s) could not be written."
+    );
+    assert_eq!(
+        warnings[0].details.as_ref().unwrap()["since"],
+        "2026-12-20T10:00:02Z"
+    );
+    // Once, not twice; a session scope says it too.
+    for s in [scope(&[]), scope(&["ses_a"])] {
+        let lines = lost_lines(s);
+        assert_eq!(lines.len(), 1);
+        assert!(lines[0].starts_with("3 audit record(s)"), "{lines:?}");
+    }
+    // Time ranges wholly before or after the gap do not.
+    for (from, to) in [
+        (None, Some("2026-12-20T10:00:01Z")),
+        (Some("2026-12-20T10:00:06Z"), None),
+    ] {
+        let s = ReportScope {
+            session_ids: vec![],
+            from: from.map(str::to_owned),
+            to: to.map(str::to_owned),
+        };
+        assert!(lost_lines(s).is_empty(), "{from:?} {to:?}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Scopes are read with one query: sessions, time bounds and order must hold past a history page.
+#[test]
+fn a_large_multi_session_scope_is_complete_and_ordered() {
+    let log = AuditLog::open_in_memory().unwrap();
+    for n in 0..450u32 {
+        let mut d = decision(n, Effect::Deny, None, Provenance::Real);
+        d.decided_at = format!("2026-12-20T10:{:02}:{:02}Z", n / 60, n % 60);
+        log.append(&decision_event(
+            ["ses_a", "ses_b", "ses_c"][n as usize % 3],
+            &d,
+        ))
+        .unwrap();
+    }
+    let (report, decisions) = build_report(
+        &log,
+        scope(&["ses_b", "ses_a", "ses_b"]),
+        ReportFormat::Json,
+        &caps(&[]),
+        NOW,
+    )
+    .unwrap();
+    assert_eq!(report.summary.events_total, 300);
+    assert!(
+        decisions
+            .windows(2)
+            .all(|w| w[0].decided_at < w[1].decided_at)
+    );
+    assert_eq!(build(&log, scope(&[])).summary.events_total, 450);
 }

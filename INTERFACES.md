@@ -195,7 +195,8 @@ Rules: on expiry, status becomes `expired` and the action is denied. There is no
 | `approval` | `{ approvalId, status }`. One event when an approval opens (`pending`) and one when it ends (`approved`, `denied` or `expired`). The approval `summary` is not recorded |
 | `contract` | For a revoke: `{ contractId, revokedRuleIds, status }`. One event per successful `revoke_permissions`. `status` is the contract status after it (`active` for a named revoke, `revoked` for a whole one). For `create_contract`: `{ contractId, status: "active", supersededContractId }`, recorded before the new contract applies; if it cannot be recorded, nothing is created (`internal`). Ids and enum values only |
 | `session` | `{ sessionId, contractId, state }`. For the stop caused by a whole-contract revoke, `state` is `stopping`; for the new session bound by `create_contract`, `active` (best effort). Other session events are TBD |
-| `enforcement`, `integration`, `local_model`, `system` | TBD. Events may omit `details`. A request refused before authentication (unsupported protocol version, bad session token) is an `integration` warning with no `details`; it is not a decision |
+| `enforcement`, `integration`, `local_model` | TBD. Events may omit `details`. A request refused before authentication (unsupported protocol version, bad session token) is an `integration` warning with no `details`; it is not a decision |
+| `system` | `{ lostRecords, since }` on the warning that audit records could not be written (`since` is the time of the first one). Otherwise TBD |
 
 A revoke applies before its event is written. If the event cannot be recorded, the revoke still stands, since it only narrows access (the fail-closed state is the narrower one); the backend logs a line without content to stderr. A request that already has its answer is not changed by a later revoke. A request waiting on an approval when the whole contract is revoked is answered `deny` at once. A request that no enabled rule allows, but that a disabled `allow` rule would have matched (revoked, or created disabled), is denied with `reasonCode: revoked`; an `explicit_deny` or approval rule still takes precedence.
 
@@ -258,10 +259,10 @@ The backend rejects, when parsing, a capability with `verified: true` and no `ev
 | contractIds | string[] (`ctr_`) | yes | |
 | summary | object `{ decisionsTotal, allowed, denied, requireApproval, approvalsExpired, eventsTotal }` | yes | Counts over the events in scope. `decisionsTotal` is the `decision` events, split into `allowed` and `denied` by final effect. `requireApproval` is the decisions that went through the approval gate (they are also counted in `allowed` or `denied`). `approvalsExpired` is the `approval` events with status `expired`. `eventsTotal` is every event in scope |
 | enforcementSnapshot | EnforcementCapabilities | yes | Capabilities at generation time |
-| limitations | string[] | yes | Must list every unverified capability in scope, plus `simulated session` when any event in scope is simulated |
+| limitations | string[] | yes | Must list every unverified capability in scope, plus `simulated session` when any event in scope is simulated. Always has an `uncovered paths` line. Says how many audit records could not be written when some were lost in the time range |
 | redacted | boolean | yes | Must be `true`. Export is refused otherwise |
 | format | enum: json, markdown | yes | |
-| outputPath | string | no | Local file written |
+| outputPath | string | no | Local file written. In the command response only, not inside the file |
 | provenance | Provenance | yes | The weakest provenance among the events in scope and the enforcement snapshot: any simulated gives `simulated`, else any mock gives `mock`. Any non-real data is marked in the report header |
 
 ### LocalModelStatus

@@ -116,6 +116,8 @@ pub struct AppState {
     /// Serialises create and revoke, so each reads, records and changes one contract.
     pub(crate) changes: Mutex<()>,
     pub(crate) ai: Ai,
+    /// Why the hook server or the audit log did not start, in words for the user. Never holds a secret.
+    startup_error: Option<String>,
 }
 
 pub fn envelope(code: ErrorCode, message: &str) -> ErrorEnvelope {
@@ -147,7 +149,21 @@ impl AppState {
             agent,
             changes: Mutex::new(()),
             ai: Ai::default(),
+            startup_error: None,
         }
+    }
+
+    pub fn with_startup_error(mut self, reason: String) -> Self {
+        self.startup_error = Some(reason);
+        self
+    }
+
+    fn unavailable(&self, otherwise: &str) -> ErrorEnvelope {
+        let message = match &self.startup_error {
+            Some(reason) => format!("SENTINEL is not connected to an agent: {reason}"),
+            None => otherwise.to_owned(),
+        };
+        envelope(ErrorCode::TransportUnavailable, &message)
     }
 
     pub fn with_audit(mut self, audit: Arc<AuditStore>) -> Self {
@@ -156,25 +172,21 @@ impl AppState {
     }
 
     pub(crate) fn audit(&self) -> Result<&AuditStore, ErrorEnvelope> {
-        self.audit.as_deref().ok_or_else(|| {
-            envelope(
-                ErrorCode::TransportUnavailable,
-                "The audit log is not available.",
-            )
-        })
+        self.audit
+            .as_deref()
+            .ok_or_else(|| self.unavailable("The audit log is not available."))
     }
 
     pub(crate) fn authorizer(&self) -> Result<&Authorizer, ErrorEnvelope> {
         self.authorizer.as_deref().ok_or_else(|| {
-            envelope(
-                ErrorCode::TransportUnavailable,
-                "Approvals are not available: the hook server is not running.",
-            )
+            self.unavailable("Approvals are not available: the hook server is not running.")
         })
     }
 
     pub fn get_app_status(&self) -> AppStatus {
-        sentinel_core::app_status_now()
+        let mut status = sentinel_core::app_status_now();
+        status.local_model = self.known_local_model_status(&status.local_model.last_checked_at);
+        status
     }
 
     /// Pending approvals plus the newest `HISTORY_LIMIT` that are no longer pending, oldest first.

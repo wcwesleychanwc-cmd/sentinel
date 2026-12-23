@@ -112,7 +112,8 @@ fn a_revoke_is_audited_with_ids_only_and_a_whole_revoke_also_logs_the_session_st
     let r = rig();
     r.revoke(json!({ "contractId": "ctr_1", "ruleIds": ["rul_1"] }))
         .unwrap();
-    assert_eq!(r.events(EventCategory::Session).len(), 0);
+    // Only the session start so far.
+    assert_eq!(r.events(EventCategory::Session).len(), 1);
     let c = r.events(EventCategory::Contract);
     assert_eq!(c.len(), 1);
     assert_eq!(
@@ -126,7 +127,7 @@ fn a_revoke_is_audited_with_ids_only_and_a_whole_revoke_also_logs_the_session_st
     assert_eq!(c.len(), 2);
     assert_eq!(c[0].details.as_ref().unwrap()["status"], "revoked");
     let s = r.events(EventCategory::Session);
-    assert_eq!(s.len(), 1);
+    assert_eq!(s.len(), 2);
     assert_eq!(
         s[0].details.as_ref().unwrap()["state"],
         "stopping",
@@ -171,7 +172,7 @@ fn list_contracts_filters_by_status() {
     let one = |req: Value| -> Vec<SecurityContract> { r.state.list_contracts(req).unwrap() };
     assert_eq!(one(json!({})).len(), 1);
     assert_eq!(one(json!({ "status": "active" })).len(), 1);
-    assert_eq!(one(json!({ "agentId": "agt_1" })).len(), 1);
+    assert_eq!(one(json!({ "agentId": AGENT_ID })).len(), 1);
     assert!(one(json!({ "status": "revoked" })).is_empty());
     assert!(one(json!({ "agentId": "agt_other" })).is_empty());
     r.revoke(json!({ "contractId": "ctr_1" })).unwrap();
