@@ -143,7 +143,7 @@ describe("Approvals list", () => {
     expect(screen.getByText("No approval requests.")).toBeTruthy();
 
     await advance(2000);
-    expect(screen.getByRole("alert").textContent).toBe("Error: transport_unavailable: down");
+    expect(screen.getByRole("alert").textContent).toBe("Error: transport_unavailable: down Showing the last list.");
     await advance(2000);
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getByRole("button", { name: "Approve: Run git status" })).toBeTruthy();
@@ -151,6 +151,24 @@ describe("Approvals list", () => {
     unmount();
     await advance(10_000);
     expect(listApprovals).toHaveBeenCalledTimes(3);
+  });
+
+  it("a failed check keeps the last list and its Deny button, under an error that says so", async () => {
+    useDemoClock();
+    const listApprovals = vi
+      .fn<Transport["listApprovals"]>()
+      .mockResolvedValueOnce([PENDING, DENIED])
+      .mockRejectedValueOnce({ code: "transport_unavailable", message: "down" })
+      .mockResolvedValue([PENDING, DENIED]);
+    await renderApprovals(fakeTransport({ listApprovals }));
+
+    await advance(2000);
+    expect(screen.getByRole("alert").textContent).toBe("Error: transport_unavailable: down Showing the last list.");
+    expect(screen.getByRole("button", { name: "Deny: Run git status" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 3, name: "Run npm install" })).toBeTruthy();
+
+    await advance(2000);
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("a list read before an answer never puts the answered request back", async () => {
@@ -249,6 +267,27 @@ describe("Approvals settle after the list moves", () => {
 
     // The first card's window closes, its buttons go, and the second card moves up under the cursor.
     await advance(WINDOW_MS);
+    fireEvent.click(screen.getByRole("button", { name: "Approve: Run git push" }));
+    expect(resolveApproval).not.toHaveBeenCalled();
+
+    await advance(700);
+    fireEvent.click(screen.getByRole("button", { name: "Approve: Run git push" }));
+    expect(resolveApproval).toHaveBeenCalledTimes(1);
+  });
+
+  it("an error line that appears above the cards starts the settle window too", async () => {
+    useDemoClock();
+    const resolveApproval = approvesAny();
+    const listApprovals = vi
+      .fn<Transport["listApprovals"]>()
+      .mockResolvedValueOnce([PENDING, SECOND])
+      .mockRejectedValueOnce({ code: "transport_unavailable", message: "down" })
+      .mockResolvedValue([PENDING, SECOND]);
+    await renderApprovals(fakeTransport({ listApprovals, resolveApproval }));
+
+    // The failed check adds an error line above the cards, so the second card moves down under the cursor.
+    await advance(2000);
+    expect(screen.getByRole("alert").textContent).toBe("Error: transport_unavailable: down Showing the last list.");
     fireEvent.click(screen.getByRole("button", { name: "Approve: Run git push" }));
     expect(resolveApproval).not.toHaveBeenCalled();
 

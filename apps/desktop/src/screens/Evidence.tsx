@@ -22,6 +22,8 @@ function AuditHistory({ transport }: { transport: Transport }) {
   const [history, setHistory] = useState<History>({ state: "loading" });
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState("");
+  // Bumped by Refresh to read the first page again.
+  const [reloads, setReloads] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -36,7 +38,7 @@ function AuditHistory({ transport }: { transport: Transport }) {
     return () => {
       active = false;
     };
-  }, [transport]);
+  }, [transport, reloads]);
 
   // A failed page keeps the rows already shown and the old cursor, so "Load more" can be retried.
   const loadMore = async (items: SecurityEvent[], cursor: string): Promise<void> => {
@@ -55,42 +57,52 @@ function AuditHistory({ transport }: { transport: Transport }) {
   return (
     <section aria-labelledby="audit-heading">
       <h2 id="audit-heading">Audit history</h2>
+      <div className="toolbar">
+        <button type="button" className="button" onClick={() => setReloads((n) => n + 1)}>
+          Refresh
+        </button>
+      </div>
       {history.state === "loading" && <p>Loading…</p>}
       {history.state === "error" && <p role="alert">{history.text}</p>}
       {history.state === "ready" && history.items.length === 0 && <p>No events recorded.</p>}
       {history.state === "ready" && history.items.length > 0 && (
-        <table className="audit-table">
-          <thead>
-            <tr>
-              <th scope="col">Time (UTC)</th>
-              <th scope="col">Category</th>
-              <th scope="col">Severity</th>
-              <th scope="col">Message</th>
-              <th scope="col">Session</th>
-              <th scope="col">Data</th>
-            </tr>
-          </thead>
-          <tbody>
-            {history.items.map((event) => (
-              <tr key={event.id}>
-                <td>
-                  <time dateTime={event.occurredAt}>{event.occurredAt}</time>
-                </td>
-                <td>{event.category}</td>
-                <td>{event.severity}</td>
-                <td>{event.message}</td>
-                <td>{event.sessionId ?? "None"}</td>
-                <td>
-                  <ProvenanceBadge provenance={event.provenance} />
-                </td>
+        // Scrolls sideways on its own at narrow widths, so the page does not. Focusable, so a keyboard user can scroll it.
+        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+        <section className="table-scroll" aria-label="Audit events" tabIndex={0}>
+          <table className="audit-table">
+            <thead>
+              <tr>
+                <th scope="col">Time (UTC)</th>
+                <th scope="col">Category</th>
+                <th scope="col">Severity</th>
+                <th scope="col">Message</th>
+                <th scope="col">Session</th>
+                <th scope="col">Data</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {history.items.map((event) => (
+                <tr key={event.id}>
+                  <td>
+                    <time dateTime={event.occurredAt}>{event.occurredAt}</time>
+                  </td>
+                  <td>{event.category}</td>
+                  <td>{event.severity}</td>
+                  <td>{event.message}</td>
+                  <td>{event.sessionId ?? "None"}</td>
+                  <td>
+                    <ProvenanceBadge provenance={event.provenance} />
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
       )}
       {history.state === "ready" && history.nextCursor !== null && (
         <button
           type="button"
+          className="button"
           disabled={loadingMore}
           onClick={() => void loadMore(history.items, history.nextCursor ?? "")}
         >
@@ -146,7 +158,7 @@ function EvidenceExport({ transport }: { transport: Transport }) {
           </label>
         ))}
       </fieldset>
-      <button type="button" disabled={result.state === "exporting"} onClick={() => void exportReport()}>
+      <button type="button" className="button" disabled={result.state === "exporting"} onClick={() => void exportReport()}>
         {result.state === "exporting" ? "Exporting…" : "Export evidence report"}
       </button>
       {result.state === "error" && <p role="alert">{result.text}</p>}

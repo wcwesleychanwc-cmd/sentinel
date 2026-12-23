@@ -1,10 +1,18 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import type { AppStatus, SecurityContract, Transport } from "@sentinel/shared-types";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import type {
+  Agent,
+  AppStatus,
+  ApprovalRequest,
+  ApprovalStatus,
+  SecurityContract,
+  Transport,
+} from "@sentinel/shared-types";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import appStatusFixtures from "../../../tests/fixtures/AppStatus.json";
 import { App, SECTIONS } from "./App";
 import { expectNoAxeViolations } from "./test/axe";
+import { POLL_MS } from "./screens/Approvals";
 
 afterEach(cleanup);
 
@@ -38,7 +46,7 @@ describe("App shell", () => {
     expect(screen.getByRole("main")).toBeTruthy();
   });
 
-  it("lists all seven sections in order", async () => {
+  it("lists the five built sections in order, without Live Lens or Sessions", async () => {
     render(<App transport={mockTransport} />);
     await screen.findByText("Mock data", { selector: ".badge" });
     const nav = screen.getByRole("navigation", { name: "Sections" });
@@ -46,33 +54,30 @@ describe("App shell", () => {
       "Status",
       "Contracts",
       "Approvals",
-      "Live Lens",
-      "Sessions",
       "Evidence",
       "Settings",
     ]);
-    expect(SECTIONS).toHaveLength(7);
+    expect(SECTIONS).toHaveLength(5);
+    expect(screen.queryByText("Not built yet.")).toBeNull();
   });
 
   it("switches section on activation, marks it current and moves focus to its heading", async () => {
     render(<App transport={mockTransport} />);
     await screen.findByText("Mock data", { selector: ".badge" });
 
-    // Live Lens is still a placeholder; Approvals is built and needs listApprovals (covered below).
-    const liveLens = screen.getByRole("button", { name: "Live Lens" });
-    fireEvent.click(liveLens);
+    const approvals = screen.getByRole("button", { name: "Approvals" });
+    fireEvent.click(approvals);
 
-    expect(liveLens.getAttribute("aria-current")).toBe("page");
+    expect(approvals.getAttribute("aria-current")).toBe("page");
     expect(screen.getByRole("button", { name: "Status" }).getAttribute("aria-current")).toBeNull();
-    const heading = screen.getByRole("heading", { level: 1, name: "Live Lens" });
-    expect(within(screen.getByRole("main")).getByText("Not built yet.")).toBeTruthy();
+    const heading = screen.getByRole("heading", { level: 1, name: "Approvals" });
     expect(document.activeElement).toBe(heading);
   });
 
   it("shows the mock banner and the demo title for mock provenance", async () => {
     render(<App transport={mockTransport} />);
     await screen.findByText("Mock data", { selector: ".badge" });
-    expect(screen.getByRole("status").textContent).toBe("Demo mode: mock data. This is not real protection.");
+    expect(screen.getByText("Demo mode: mock data. This is not real protection.").className).toBe("mock-banner");
     expect(document.title).toBe("SENTINEL (DEMO: mock data)");
   });
 
@@ -107,9 +112,194 @@ describe("App shell", () => {
     const listApprovals = vi.fn(async () => []);
     render(<App transport={transportWith(async () => mockStatus, { listApprovals })} />);
     await screen.findByText("Mock data", { selector: ".badge" });
-    fireEvent.click(screen.getByRole("button", { name: "Approvals" }));
+    fireEvent.click(screen.getByRole("button", { name: /^Approvals/ }));
     expect(await screen.findByText("No approval requests.")).toBeTruthy();
     expect(listApprovals).toHaveBeenCalledWith({});
     expect(screen.queryByText("Not built yet.")).toBeNull();
+  });
+});
+
+// Far-future and long-past expiries, so the count does not depend on the wall clock.
+const FUTURE = "2099-12-31T23:59:00Z";
+const PAST = "2000-01-01T00:00:00Z";
+const approval = (n: number, expiresAt: string, status: ApprovalStatus = "pending"): ApprovalRequest => ({
+  id: `apr_01J9Z3K8V0XQ7T5R2M4NAPR${String(n).padStart(3, "0")}`,
+  actionId: `act_01J9Z3K8V0XQ7T5R2M4NACT${String(n).padStart(3, "0")}`,
+  sessionId: "ses_01J9Z3K8V0XQ7T5R2M4NSES201",
+  summary: `Action ${n}`,
+  status,
+  requestedAt: "2000-01-01T00:00:00Z",
+  expiresAt,
+  provenance: "mock",
+});
+
+describe("App: approvals waiting outside the Approvals screen", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const tick = async (): Promise<void> => {
+    await act(async () => {
+      vi.advanceTimersByTime(POLL_MS);
+    });
+  };
+
+  it("counts the open requests on the nav and in a banner, and checks again every POLL_MS", async () => {
+    const listApprovals = vi.fn(async () => [approval(1, FUTURE), approval(2, FUTURE), approval(3, PAST)]);
+    render(<App transport={transportWith(async () => mockStatus, { listApprovals })} />);
+
+    await screen.findByRole("button", { name: "Approvals (2)" });
+    expect(screen.getByText("2 actions are waiting for your approval.", { selector: "output" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Review" })).toBeTruthy();
+    expect(listApprovals).toHaveBeenCalledWith({ status: "pending" });
+
+    const before = listApprovals.mock.calls.length;
+    await tick();
+    expect(listApprovals).toHaveBeenCalledTimes(before + 1);
+  });
+
+  it("uses the singular for one open request", async () => {
+    render(<App transport={transportWith(async () => mockStatus, { listApprovals: vi.fn(async () => [approval(1, FUTURE)]) })} />);
+    expect(await screen.findByText("1 action is waiting for your approval.", { selector: "output" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Approvals (1)" })).toBeTruthy();
+  });
+
+  it("shows a zero count and no banner when only expired requests are left", async () => {
+    render(<App transport={transportWith(async () => mockStatus, { listApprovals: vi.fn(async () => [approval(1, PAST)]) })} />);
+    await screen.findByRole("button", { name: "Approvals (0)" });
+    expect(screen.queryByRole("button", { name: "Review" })).toBeNull();
+  });
+
+  it("shows no count after a failed check, rather than the last one", async () => {
+    const listApprovals = vi
+      .fn<Transport["listApprovals"]>()
+      .mockResolvedValueOnce([approval(1, FUTURE)])
+      .mockRejectedValueOnce({ code: "transport_unavailable", message: "down" });
+    render(<App transport={transportWith(async () => mockStatus, { listApprovals })} />);
+    await screen.findByRole("button", { name: "Approvals (1)" });
+
+    await tick();
+
+    expect(screen.getByRole("button", { name: "Approvals" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Review" })).toBeNull();
+  });
+
+  it("Review opens Approvals, where the count is hidden and the app stops asking for pending requests", async () => {
+    const listApprovals = vi.fn(async () => [approval(1, FUTURE)]);
+    render(<App transport={transportWith(async () => mockStatus, { listApprovals })} />);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Review" }));
+
+    expect(screen.getByRole("heading", { level: 1, name: "Approvals" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Approvals" }).getAttribute("aria-current")).toBe("page");
+    expect(screen.queryByRole("button", { name: "Review" })).toBeNull();
+    listApprovals.mockClear();
+    await tick();
+    expect(listApprovals).not.toHaveBeenCalledWith({ status: "pending" });
+  });
+
+  it("passes an axe check with the banner shown", async () => {
+    const { container } = render(
+      <App transport={transportWith(async () => mockStatus, { listApprovals: vi.fn(async () => [approval(1, FUTURE)]) })} />,
+    );
+    await screen.findByRole("button", { name: "Review" });
+    await expectNoAxeViolations(container);
+  });
+});
+
+describe("App: sections keep their work", () => {
+  const agent: Agent = {
+    id: "agt_test",
+    kind: "claude_code",
+    displayName: "Demo agent",
+    status: "configured",
+    provenance: "simulated",
+    createdAt: "2026-12-01T09:00:00Z",
+    updatedAt: "2026-12-01T09:00:00Z",
+  };
+  const template: SecurityContract = {
+    id: "ctr_draft",
+    agentId: "agt_test",
+    name: "Drafted contract",
+    status: "proposed",
+    defaultEffect: "deny",
+    proposalSource: "template",
+    intent: "Read the project",
+    rules: [],
+    provenance: "simulated",
+    createdAt: "2026-12-20T09:00:00Z",
+    updatedAt: "2026-12-20T09:00:00Z",
+  };
+  const contractsTransport = (extra: Partial<Transport> = {}) =>
+    transportWith(async () => mockStatus, {
+      listContracts: vi.fn(async () => []),
+      listAgents: vi.fn(async () => [agent]),
+      listAiAccounts: vi.fn(async () => []),
+      getLocalModelStatus: vi.fn(async () => mockStatus.localModel),
+      ...extra,
+    });
+
+  it("keeps Contracts mounted but hidden, so an unsaved editor keeps its text and nav does not reset it", async () => {
+    render(<App transport={contractsTransport()} />);
+    await screen.findByText("Mock data", { selector: ".badge" });
+    fireEvent.click(screen.getByRole("button", { name: "Contracts" }));
+    fireEvent.click(await screen.findByRole("button", { name: "New contract" }));
+    await screen.findByRole("option", { name: "Demo agent" });
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Unsaved name" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Status" }));
+    expect(screen.queryByRole("textbox", { name: "Name" })).toBeNull();
+    expect(screen.getByLabelText("Name").closest("[hidden]")).not.toBeNull();
+
+    fireEvent.click(screen.getByRole("button", { name: "Contracts" }));
+    expect((screen.getByRole("textbox", { name: "Name" }) as HTMLInputElement).value).toBe("Unsaved name");
+    // Choosing the section that is already shown leaves the editor open.
+    fireEvent.click(screen.getByRole("button", { name: "Contracts" }));
+    expect(screen.getByRole("heading", { level: 2, name: "New contract" })).toBeTruthy();
+  });
+
+  it("a draft that finishes while another section is shown keeps its result and does not take focus", async () => {
+    let finish!: (contract: SecurityContract) => void;
+    const generateProposedContract = vi.fn(
+      () =>
+        new Promise<SecurityContract>((resolve) => {
+          finish = resolve;
+        }),
+    );
+    render(<App transport={contractsTransport({ generateProposedContract })} />);
+    await screen.findByText("Mock data", { selector: ".badge" });
+    fireEvent.click(screen.getByRole("button", { name: "Contracts" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Draft with AI" }));
+    await screen.findByRole("option", { name: "Demo agent" });
+    fireEvent.change(screen.getByLabelText("Describe the task"), { target: { value: "Read the project" } });
+    fireEvent.click(screen.getByRole("radio", { name: "Built-in template (no AI)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Draft contract" }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Status" }));
+    const statusHeading = screen.getByRole("heading", { level: 1, name: "Status" });
+    await act(async () => finish(template));
+
+    expect(generateProposedContract).toHaveBeenCalledTimes(1);
+    expect(document.activeElement).toBe(statusHeading);
+    fireEvent.click(screen.getByRole("button", { name: "Contracts" }));
+    expect(screen.getByRole("heading", { level: 3, name: "Template suggestion: Drafted contract" })).toBeTruthy();
+  });
+
+  it("shows Status from the backend first, with no 'Not built yet.' placeholder", async () => {
+    render(<App transport={transportWith(async () => mockStatus)} />);
+    await screen.findByText("Mock data", { selector: ".badge" });
+    expect(screen.getByRole("heading", { level: 1, name: "Status" })).toBeTruthy();
+    expect(screen.getByText("SENTINEL asks you before risky actions. Nothing here is verified protection yet.")).toBeTruthy();
+    expect(screen.queryByText("Not built yet.")).toBeNull();
+  });
+
+  it("opens Settings with the local model form", async () => {
+    render(<App transport={contractsTransport()} />);
+    await screen.findByText("Mock data", { selector: ".badge" });
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    expect(await screen.findByRole("checkbox", { name: "Use a local AI model" })).toBeTruthy();
   });
 });
