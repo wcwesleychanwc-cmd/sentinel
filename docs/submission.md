@@ -50,7 +50,7 @@ We treat the model's answer as untrusted input:
 - You see the draft and confirm it before it counts.
 - The model has no part in allowing or denying an action, so protection works the same with AI turned off.
 
-You don't need a powerful computer or an API key. SENTINEL can use the Claude Code or Codex you are already signed in to. It runs the provider's own tool, with the model's tools and hooks switched off, and never sees your login. It asks for consent each time, because your task description and workspace path go to that provider. If you'd rather keep everything on your computer, you can use a local model through LM Studio or a built-in template.
+You don't need a powerful computer or an API key. SENTINEL can use the Claude Code or Codex you are already signed in to. It runs the provider's own tool and never sees your login. Claude Code runs with its tools and hooks switched off. Codex runs in its read-only sandbox with its features disabled, which stops changes but is a weaker limit on reading files. It asks for consent each time, because your task description and workspace path go to that provider. If you'd rather keep everything on your computer, you can use a local model through LM Studio or a built-in template.
 
 We tested this for real on macOS. Three made-up tasks, each run with both Claude Code and Codex, gave six valid contracts in 3 to 13 seconds. We also accepted one draft from each, and the live hook then allowed the work it described and still blocked everything else we tried. That is a small check, not a benchmark.
 
@@ -74,7 +74,7 @@ SENTINEL replaces a stream of permission prompts with one decision you make up f
 - Shell rules look at the program name, not its arguments. If you allow `cat`, it can read any file you can.
 - The agent's file tools can't change the settings that turn SENTINEL on, but a shell program you allow could.
 - Some Claude Code features, such as `@` file mentions, don't go through the hook.
-- Windows is not supported yet: the hook denies everything there.
+- Windows is not supported yet: the app builds there, but the hook denies everything.
 - The session is simulated, and we don't claim verified protection on any platform.
 
 ## What's next

@@ -37,16 +37,16 @@ flowchart LR
 | Checking Claude Code actions through the hook | Works on macOS. [Recorded live run](integrations/claude-code/live/RESULTS-2026-12-21-approvals.md) |
 | Approvals, revoking and audit log in the desktop app | Connected to the real backend, with a simulated session |
 | Evidence reports (JSON or Markdown) | Work, and list everything that is not verified |
-| Contract editor and Blast Radius view | Built, but still use labelled mock data |
-| Contract drafts from AI | The app's backend can draft with your own Claude Code or Codex sign-in (tested for real on macOS) or a local model (tested against a fake server). The "Draft with AI" screen shows the rules and what changes, and creates nothing until you confirm |
+| Contract editor and Blast Radius view | Connected to the real backend. Creating a contract replaces the active one |
+| Contract drafts from AI | The app's backend can draft with your own Claude Code or Codex sign-in (tested for real on macOS) or a local model you turn on in Settings (tested against a fake server). The "Draft with AI" screen shows the rules and what changes, and creates nothing until you confirm |
 | Operating-system isolation | Not built |
-| Windows | The app opens, but the hook denies everything |
+| Windows | The app [builds](https://github.com/wcwesleychanwc-cmd/sentinel/actions/runs/51197099248), but can't connect to an agent yet, and the hook denies everything |
 
 Mock and simulated data is always labelled on screen.
 
 ## Try it
 
-You need Rust 1.99.1, Node 26.13.1, and macOS or Linux. Linux also needs the Tauri system packages listed in [ci-rust.yml](.github/workflows/ci-rust.yml). The steps were last run on macOS.
+You need Rust 1.99.1, Node 26.13.1, Claude Code 2.1.295 or later, and macOS or Linux. Linux also needs the Tauri system packages listed in [ci-rust.yml](.github/workflows/ci-rust.yml). The steps were last run on macOS.
 
 ### Look around with mock data
 
@@ -104,16 +104,16 @@ npx -y pnpm@12.30.1 --filter @sentinel/desktop exec vite
 
 Ask it to read `hello.txt` (allowed), read `secret.txt` with its Read tool (denied), and run `git status` (waits for you in the app's Approvals screen).
 
-If the app says the socket or token file already exists, an earlier run did not exit cleanly. Delete those two files and start it again.
+If the app isn't connected, its screens say why and what to do. Every start makes a new token, so run step 4 again after restarting the app.
 
 ## Known limits
 
 - **Shell rules match the program, not its arguments.** If a contract blocks reading a file but allows `cat`, then `cat` can still read it. Only allow programs you trust with every file they can reach.
 - **An allowed shell program can switch the hook off.** SENTINEL always blocks the agent's file tools from changing `.claude/`, where the hook is registered. A shell program you allow could still change it.
 - **The hook is the only gate.** An allowed program runs with your full user rights, and some Claude Code features, such as `@` file mentions, never reach the hook.
-- **A file can change between the check and the action.** This includes swapping a folder for a symlink.
-- **Revokes last until the app restarts.** The contract file is not changed.
-- **The audit log is not tamper-proof.** A program running as you can edit or delete it.
+- **A file can change between the check and the action.** This includes swapping a folder for a symlink. After an approval, SENTINEL checks the path again, but a small gap remains.
+- **Created contracts and revokes last until the app restarts.** The contract file is not changed.
+- **The audit log is not tamper-proof.** A program running as you can edit it. If it is deleted while the app runs, SENTINEL denies new actions.
 
 The [threat model](docs/threat-model/THREAT_MODEL.md) covers these and more.
 
