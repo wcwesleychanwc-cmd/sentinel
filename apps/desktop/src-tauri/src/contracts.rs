@@ -6,7 +6,7 @@ use std::sync::{Mutex, TryLockError};
 
 use sentinel_audit::events::{contract_activated_event, new_id, session_started_event};
 use sentinel_contracts::{MAX_INTENT_CHARS, check_create_contract, propose_from_template};
-use sentinel_ipc::server::simulated_session;
+use sentinel_ipc::simulated_session;
 use sentinel_ipc::utc_now;
 use sentinel_ollama::{Dialect, Server, is_loopback_endpoint};
 use sentinel_types::{

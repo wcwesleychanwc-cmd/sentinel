@@ -9,7 +9,7 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use sentinel_desktop::AppState;
-use sentinel_ipc::server::simulated_session;
+use sentinel_ipc::simulated_session;
 use sentinel_ipc::{Authorizer, HookRequest, HookResponse};
 use sentinel_sandbox::Workspace;
 use sentinel_types::{ActionKind, ApprovalRequest, ErrorCode, SecurityContract};

@@ -13,17 +13,13 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use sentinel_types::{
-    ContractStatus, EnforcementStatus, Platform, ProtectedSession, Provenance, SecurityContract,
-    SessionState,
-};
+use sentinel_types::{ContractStatus, SecurityContract};
 
-use crate::{Authorizer, HookRequest, HookResponse, serve_one, utc_now};
+use crate::{Authorizer, HookRequest, HookResponse, serve_one};
 
 /// Reading the request line only. The approval wait that follows is not bounded by it.
 const READ_TIMEOUT: Duration = Duration::from_secs(10);
 const WRITE_TIMEOUT: Duration = Duration::from_secs(5);
-const SESSION_ID: &str = "ses_01J9Z3K8V0XQ7T5R2M4NSESDEV";
 
 /// Reads a SecurityContract JSON file. Anything but an `active` contract is refused.
 pub fn load_active_contract(path: &Path) -> Result<SecurityContract, String> {
@@ -34,27 +30,6 @@ pub fn load_active_contract(path: &Path) -> Result<SecurityContract, String> {
         return Err("contract status is not active; refusing to start".to_owned());
     }
     Ok(contract)
-}
-
-/// A fixed Active session for hosts without a session lifecycle. Always `simulated`, never protection.
-pub fn simulated_session(contract: &SecurityContract, workspace_root: &str) -> ProtectedSession {
-    ProtectedSession {
-        id: SESSION_ID.to_owned(),
-        agent_id: contract.agent_id.clone(),
-        contract_id: contract.id.clone(),
-        state: SessionState::Active,
-        enforcement_level: EnforcementStatus::Advisory,
-        platform: if cfg!(target_os = "macos") {
-            Platform::Macos
-        } else {
-            Platform::Linux
-        },
-        workspace_root: workspace_root.to_owned(),
-        started_at: Some(utc_now()),
-        stopped_at: None,
-        error: None,
-        provenance: Provenance::Simulated,
-    }
 }
 
 /// Removes a file this run created when dropped. A killed process skips it.
