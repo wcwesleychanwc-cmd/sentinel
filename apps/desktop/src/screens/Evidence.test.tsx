@@ -55,6 +55,30 @@ describe("Evidence: audit history", () => {
     expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
   });
 
+  it("Refresh reads the first page again and shows what it returns", async () => {
+    const getAuditHistory = vi
+      .fn()
+      .mockResolvedValueOnce({ items: [event(1, "Old event")], nextCursor: null })
+      .mockResolvedValueOnce({ items: [event(2, "New event")], nextCursor: null });
+    render(<Evidence transport={stub({ getAuditHistory })} />);
+    await screen.findByText("Old event");
+
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+
+    await screen.findByText("New event");
+    expect(getAuditHistory).toHaveBeenLastCalledWith({});
+    expect(screen.queryByText("Old event")).toBeNull();
+  });
+
+  it("puts the table in a keyboard-focusable scroll region with a name, and gives the buttons the button class", async () => {
+    render(<Evidence transport={new MockTransport()} />);
+    const region = await screen.findByRole("region", { name: "Audit events" });
+    expect(region.tabIndex).toBe(0);
+    expect(region.contains(screen.getByRole("table"))).toBe(true);
+    expect(screen.getByRole("button", { name: "Refresh" }).className).toBe("button");
+    expect(screen.getByRole("button", { name: "Export evidence report" }).className).toBe("button");
+  });
+
   it("keeps the shown rows and allows a retry when a later page fails", async () => {
     const getAuditHistory = vi
       .fn()

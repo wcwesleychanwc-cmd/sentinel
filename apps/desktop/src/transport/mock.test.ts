@@ -116,6 +116,14 @@ describe("MockTransport", () => {
     );
   });
 
+  it("createContract supersedes the agent's previous active contract and no other", async () => {
+    const transport = new MockTransport();
+    const created = await transport.createContract({ agentId: AGENT, name: "c", rules: [GOOD_RULE], userConfirmed: true });
+    expect((await transport.listContracts({ agentId: AGENT, status: "active" })).map((c) => c.id)).toEqual([created.id]);
+    const previous = (await transport.listContracts({ status: "superseded" })).find((c) => c.id === ACTIVE_CONTRACT);
+    expect(previous).toMatchObject({ status: "superseded", provenance: "mock" });
+  });
+
   it("validateContract is valid except for the one documented trigger name", async () => {
     const transport = new MockTransport();
     expect(await transport.validateContract({ agentId: AGENT, name: "c", rules: [GOOD_RULE] })).toEqual({
@@ -151,6 +159,18 @@ describe("MockTransport", () => {
       "contract_invalid",
     );
     await expectCode(transport.generateProposedContract({ agentId: "agt_missing", intent: "x" }), "not_found");
+  });
+
+  it("listContracts never returns a generated proposal, but the permission diff still finds it", async () => {
+    const transport = new MockTransport();
+    const proposal = await transport.generateProposedContract({ agentId: AGENT, intent: "read docs" });
+    expect((await transport.listContracts({})).map((c) => c.id)).not.toContain(proposal.id);
+    expect((await transport.listContracts({ agentId: AGENT, status: "proposed" })).map((c) => c.id)).not.toContain(
+      proposal.id,
+    );
+    await expect(transport.calculatePermissionDiff({ targetContractId: proposal.id })).resolves.toMatchObject({
+      contractId: proposal.id,
+    });
   });
 
   it("calculatePermissionDiff returns a labelled graph and checks both contract ids", async () => {

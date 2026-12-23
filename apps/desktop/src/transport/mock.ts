@@ -118,6 +118,8 @@ export class MockTransport implements Transport {
   private approvals: ApprovalRequest[] = clone(approvalFixtures as ApprovalRequest[]);
   private events: SecurityEvent[] = clone(eventFixtures as SecurityEvent[]);
   private readonly report: EvidenceReport = (reportFixtures as EvidenceReport[])[0];
+  // Generated proposals are findable for the diff, but never listed: the real backend does not list them either.
+  private readonly proposalIds = new Set<string>();
 
   constructor() {
     // Decision events carry their PolicyDecision in details.decision (INTERFACES.md), as the real backend does.
@@ -176,6 +178,7 @@ export class MockTransport implements Transport {
       this.contracts
         .filter(
           (contract) =>
+            !this.proposalIds.has(contract.id) &&
             (req.agentId === undefined || contract.agentId === req.agentId) &&
             (req.status === undefined || contract.status === req.status),
         )
@@ -202,6 +205,13 @@ export class MockTransport implements Transport {
       createdAt: now,
       updatedAt: now,
     };
+    // Creating supersedes the agent's previous active contract, as the backend does.
+    for (const previous of this.contracts) {
+      if (previous.agentId === req.agentId && previous.status === "active") {
+        previous.status = "superseded";
+        previous.updatedAt = now;
+      }
+    }
     this.contracts.push(contract);
     return clone(contract);
   }
@@ -232,6 +242,7 @@ export class MockTransport implements Transport {
       updatedAt: now,
     };
     this.contracts.push(proposal);
+    this.proposalIds.add(proposal.id);
     return clone(proposal);
   }
 

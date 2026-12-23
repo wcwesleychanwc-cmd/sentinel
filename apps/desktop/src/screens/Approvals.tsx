@@ -12,12 +12,16 @@ const STATUS_TEXT: Record<ApprovalStatus, string> = {
 const NOTE =
   "SENTINEL asks you before a risky action runs. Approving allows this one action once. If you don't answer in time, it is denied.";
 // An unanswered request is denied after two minutes, so new ones must appear without a click.
-const POLL_MS = 2000;
+export const POLL_MS = 2000;
 // Clicks are ignored for this long after the cards move, so a double click cannot answer the card that slides under it.
 const SETTLE_MS = 700;
 const LAPSED = "Expired — the action is denied.";
 
-type Load = { state: "loading" } | { state: "ready"; approvals: ApprovalRequest[] } | { state: "error"; text: string };
+// A ready list can carry the error of a failed check: the last good list stays on screen under it.
+type Load =
+  | { state: "loading" }
+  | { state: "ready"; approvals: ApprovalRequest[]; error?: string }
+  | { state: "error"; text: string };
 type Resolution = "approve" | "deny";
 
 /** m:ss, rounded up, never below 0:00. */
@@ -120,6 +124,8 @@ export function Approvals({ transport, now = Date.now }: { transport: Transport;
   const shownPending = useRef<string[]>([]);
   // performance.now(), not the countdown clock: tests freeze that clock, and the guard must still run.
   const settledUntil = useRef(0);
+  const pollError = load.state === "ready" && load.error !== undefined;
+  const shownPollError = useRef(false);
 
   // A resolved card leaves the buttons that had focus, so move focus to the result.
   useEffect(() => {
@@ -127,12 +133,14 @@ export function Approvals({ transport, now = Date.now }: { transport: Transport;
   }, [notice]);
 
   // Runs on every commit, before paint, so the guard starts with the new layout. An appended request
-  // keeps every earlier card in place, so it is not a move.
+  // keeps every earlier card in place, so it is not a move. An error line that appears or clears also
+  // pushes the cards down, so it starts the window too.
   useLayoutEffect(() => {
-    if (shownPending.current.some((key, i) => pendingDrawn[i] !== key)) {
+    if (shownPending.current.some((key, i) => pendingDrawn[i] !== key) || shownPollError.current !== pollError) {
       settledUntil.current = performance.now() + SETTLE_MS;
     }
     shownPending.current = pendingDrawn;
+    shownPollError.current = pollError;
   });
 
   useEffect(() => {
@@ -157,7 +165,8 @@ export function Approvals({ transport, now = Date.now }: { transport: Transport;
       if (!active || resolves.current !== before) return;
       setClock(now());
       setCheckedAt(now());
-      setLoad(next);
+      // A failed check keeps the last good list, so no card (and no Deny button) disappears on one bad poll.
+      setLoad((prev) => (next.state === "error" && prev.state === "ready" ? { ...prev, error: next.text } : next));
     };
     void check();
     const id = setInterval(() => void check(), POLL_MS);
@@ -248,6 +257,11 @@ export function Approvals({ transport, now = Date.now }: { transport: Transport;
       {alert !== "" && (
         <p role="alert" className="notice-error">
           {alert}
+        </p>
+      )}
+      {load.state === "ready" && load.error !== undefined && (
+        <p role="alert" className="notice-error">
+          {`${load.error} Showing the last list.`}
         </p>
       )}
       {body}

@@ -22,7 +22,8 @@ const RULE_CONSEQUENCE = "This rule stops applying from the next request. Sessio
 
 type Load = { state: "loading" } | { state: "ready"; contracts: SecurityContract[] } | { state: "error"; text: string };
 
-export function Contracts({ transport }: { transport: Transport }) {
+/** `visible` is false while the section is hidden but kept mounted, so nothing here may take focus then. */
+export function Contracts({ transport, visible = true }: { transport: Transport; visible?: boolean }) {
   const [filter, setFilter] = useState<ContractStatus | "">("");
   const [load, setLoad] = useState<Load>({ state: "loading" });
   // The contract or rule id being revoked; every revoke control is disabled while one is in flight.
@@ -101,13 +102,15 @@ export function Contracts({ transport }: { transport: Transport }) {
   };
 
   // Success is shown only after the backend resolves (both screens call this from their own promise). Creating
-  // supersedes the previous active contract, so the list is reloaded rather than edited here.
+  // supersedes the previous active contract, so the list is reloaded rather than edited here. The filter goes
+  // back to All, so the new contract cannot be hidden by a status it does not have.
   const created = (contract: SecurityContract): void => {
     setView("list");
     setAlert("");
     blastCache.clear();
     setBlastRevision((n) => n + 1);
     setNotice(`Created ${contract.name}. Status: ${contract.status}.`);
+    setFilter("");
     setReloads((n) => n + 1);
   };
 
@@ -124,11 +127,12 @@ export function Contracts({ transport }: { transport: Transport }) {
     );
   }
 
-  // A cancelled draft may have been stored by the backend, so the list is reloaded.
+  // Proposals are never listed, so this reload only refreshes what the list already shows.
   if (view === "draft") {
     return (
       <DraftContract
         transport={transport}
+        visible={visible}
         onCreated={created}
         onCancel={() => {
           returnFocusTo.current = "draft";

@@ -162,6 +162,45 @@ describe("Contracts list", () => {
     await waitFor(() => expect(transport.listContracts).toHaveBeenLastCalledWith({ status: "active" }));
   });
 
+  it("creating a contract resets the status filter to All, so the new contract is not hidden", async () => {
+    const agent: Agent = {
+      id: "agt_test",
+      kind: "claude_code",
+      displayName: "Demo agent",
+      status: "configured",
+      provenance: "simulated",
+      createdAt: "2026-12-01T09:00:00Z",
+      updatedAt: "2026-12-01T09:00:00Z",
+    };
+    const stored: SecurityContract[] = [proposed, active];
+    const transport = fakeTransport({
+      listContracts: vi.fn(async (req: ListContractsRequest = {}) =>
+        req.status === undefined ? [...stored] : stored.filter((c) => c.status === req.status),
+      ),
+      listAgents: vi.fn(async () => [agent]),
+      validateContract: vi.fn(async () => ({ valid: true, errors: [] })),
+      createContract: vi.fn(async (req: CreateContractRequest): Promise<SecurityContract> => {
+        const created: SecurityContract = { ...active, id: "ctr_created", agentId: req.agentId, name: "Fresh contract", status: "active", rules: [], updatedAt: "2026-12-22T09:00:00Z" };
+        stored.unshift(created);
+        return created;
+      }),
+    });
+    await renderContracts(transport);
+    fireEvent.change(screen.getByLabelText("Status"), { target: { value: "revoked" } });
+    expect(await screen.findByText("No contracts yet.")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "New contract" }));
+    await screen.findByRole("option", { name: "Demo agent" });
+    fireEvent.change(screen.getByLabelText("Name"), { target: { value: "Fresh contract" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add rule" }));
+    fireEvent.change(screen.getByLabelText("Resource"), { target: { value: "/ws/src/**" } });
+    const dialog = await openDialog("Create contract…");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Create" }));
+
+    expect(await screen.findByRole("heading", { level: 2, name: "Fresh contract" })).toBeTruthy();
+    expect((screen.getByLabelText("Status") as HTMLSelectElement).value).toBe("");
+  });
+
   it("shows the empty state when there are no contracts", async () => {
     render(<Contracts transport={fakeTransport({ listContracts: vi.fn(async () => []) })} />);
     expect(await screen.findByText("No contracts yet.")).toBeTruthy();

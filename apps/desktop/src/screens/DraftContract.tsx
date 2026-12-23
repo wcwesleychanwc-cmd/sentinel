@@ -11,6 +11,7 @@ import { BlastRadiusSection, type BlastRadiusEntry } from "../components/BlastRa
 import { ConfirmControl } from "../components/ConfirmControl";
 import { errorLine } from "../components/errorLine";
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
+import { REPLACE_CONSEQUENCE } from "../contracts/consequence";
 import { acceptProposal, generateProposal } from "../contracts/proposal";
 import { SOURCE_TEXT } from "../contracts/sourceText";
 
@@ -50,7 +51,7 @@ function readiness(engine: Engine, accounts: Probe<AiAccountStatus[]>, local: Pr
   if (engine === "local_model") {
     if (local.state === "loading") return { state: "checking", text: "Checking…" };
     if (local.state === "failed") return { state: "blocked", text: CHECK_FAILED };
-    if (local.value.state !== "ready") return { state: "blocked", text: "Not available. Set up a local model first." };
+    if (local.value.state !== "ready") return { state: "blocked", text: "Not set up. Go to Settings to turn it on." };
     return {
       state: "ready",
       text: local.value.modelName
@@ -80,10 +81,13 @@ const headingFor = (c: SecurityContract): string =>
 /** Drafts a contract with an AI tool or a template. The result is a proposal only: it is created by a second, confirmed step. */
 export function DraftContract({
   transport,
+  visible = true,
   onCreated,
   onCancel,
 }: {
   transport: Transport;
+  /** False while the screen is kept mounted but hidden: no checks run and nothing takes focus. */
+  visible?: boolean;
   onCreated: (contract: SecurityContract) => void;
   onCancel: () => void;
 }) {
@@ -124,8 +128,10 @@ export function DraftContract({
     };
   }, [transport]);
 
-  // The two checks are independent, so a failed or slow one leaves the other's engines usable.
+  // The two checks are independent, so a failed or slow one leaves the other's engines usable. They run again
+  // when the screen is shown again, so a sign-in or a local model turned on in Settings is picked up.
   useEffect(() => {
+    if (!visible) return;
     let active = true;
     transport.listAiAccounts({}).then(
       (list) => {
@@ -138,9 +144,10 @@ export function DraftContract({
     return () => {
       active = false;
     };
-  }, [transport, round]);
+  }, [transport, round, visible]);
 
   useEffect(() => {
+    if (!visible) return;
     let active = true;
     transport.getLocalModelStatus({}).then(
       (status) => {
@@ -153,7 +160,7 @@ export function DraftContract({
     return () => {
       active = false;
     };
-  }, [transport, round]);
+  }, [transport, round, visible]);
 
   // Consent is asked again for each engine, so it never carries over from another choice.
   const choose = (engine: Engine | null): void => {
@@ -203,8 +210,15 @@ export function DraftContract({
     else setDraftError(`Error: ${result.code}: ${result.message}`);
   };
 
+  // Read by the focus effect below. Visibility is not a dependency there, so showing the section again never moves focus.
+  const visibleRef = useRef(visible);
   useEffect(() => {
-    if (proposal !== undefined) headingRef.current?.focus();
+    visibleRef.current = visible;
+  }, [visible]);
+
+  // A draft that finishes while the section is hidden must not pull focus there.
+  useEffect(() => {
+    if (proposal !== undefined && visibleRef.current) headingRef.current?.focus();
   }, [proposal]);
 
   const create = async (suggestion: SecurityContract): Promise<void> => {
@@ -380,7 +394,7 @@ export function DraftContract({
             label="Create contract…"
             busyLabel="Creating…"
             title="Create and activate this contract?"
-            consequence="This replaces the agent's current contract, starts a new simulated session under these rules, and denies any approvals still waiting. Check every rule first: the draft may be wrong."
+            consequence={`${REPLACE_CONSEQUENCE} Check every rule first: the draft may be wrong.`}
             confirmLabel="Create"
             busy={creating}
             onConfirm={() => create(proposal)}

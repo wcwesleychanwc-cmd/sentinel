@@ -20,6 +20,7 @@ import {
   type FieldErrors,
   type RuleDraft,
 } from "../contracts/editor";
+import { REPLACE_CONSEQUENCE } from "../contracts/consequence";
 
 const EFFECTS: Effect[] = ["allow", "deny", "require_approval"];
 const ACTION_KINDS: ActionKind[] = [
@@ -33,8 +34,7 @@ const ACTION_KINDS: ActionKind[] = [
 ];
 const RULES_NOTE = "Rules you don't list are denied. The backend checks every rule; this screen does not.";
 const INTENT_HINT = "Used to explain the contract. Never logged.";
-const CREATE_CONSEQUENCE =
-  "Creating makes this contract active. A session can then run under these rules. Generating or editing a contract does not authorize anything until you confirm here.";
+const CREATE_CONSEQUENCE = `${REPLACE_CONSEQUENCE} Check every rule first.`;
 // Shown when the backend says "invalid" without saying where, so a rejection never looks like a pass.
 const NOT_ACCEPTED = "The backend did not accept this contract.";
 const NO_ERRORS: FieldErrors = { form: [], byKey: {}, byField: {} };

@@ -224,7 +224,7 @@ describe("Draft with AI: choosing who drafts", () => {
     expect(radio("Codex").disabled).toBe(true);
     expect(described(radio("Codex"))).toBe("Not installed. Install and sign in to Codex, then check again.");
     expect(radio("Local model").disabled).toBe(true);
-    expect(described(radio("Local model"))).toBe("Not available. Set up a local model first.");
+    expect(described(radio("Local model"))).toBe("Not set up. Go to Settings to turn it on.");
     expect(radio("Built-in template (no AI)").disabled).toBe(false);
     expect(described(radio("Built-in template (no AI)"))).toBe("Makes a simple starting point without AI.");
   });
@@ -672,6 +672,18 @@ describe("Draft with AI: create", () => {
     expect(onCreated).toHaveBeenCalledWith(expect.objectContaining({ id: "ctr_created", name: "Drafted contract (saved)" }));
   });
 
+  it("the create confirmation says it replaces the current contract, restarts the session and denies waiting approvals", async () => {
+    await renderDraft(fakeTransport());
+    await draftWithClaude();
+
+    const dialog = await openCreate();
+    expect(
+      within(dialog).getByText(
+        "This replaces the agent's current contract, starts a new simulated session under these rules, and denies any approvals still waiting. Check every rule first: the draft may be wrong.",
+      ),
+    ).toBeTruthy();
+  });
+
   it("a failed create keeps the draft and shows the error", async () => {
     const transport = fakeTransport({
       createContract: vi.fn(() => Promise.reject({ code: "conflict", message: "agent is busy" } satisfies ErrorEnvelope)),
@@ -684,6 +696,73 @@ describe("Draft with AI: create", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("Error: conflict: agent is busy");
     expect(onCreated).not.toHaveBeenCalled();
     expect(await screen.findByRole("heading", { level: 3, name: "AI suggestion: Drafted contract" })).toBeTruthy();
+  });
+});
+
+describe("Draft with AI: kept mounted while hidden", () => {
+  const mounted = (transport: Transport, visible: boolean) => (
+    <main>
+      <DraftContract transport={transport} visible={visible} onCreated={vi.fn()} onCancel={vi.fn()} />
+    </main>
+  );
+  const waitForChecks = async () => {
+    await screen.findByRole("option", { name: "Demo agent one" });
+    await waitFor(() => expect(screen.queryByText("Checking…")).toBeNull());
+  };
+
+  it("checks the engines again when shown again, and not while hidden", async () => {
+    const transport = fakeTransport({
+      getLocalModelStatus: vi
+        .fn<Transport["getLocalModelStatus"]>()
+        .mockResolvedValueOnce(localModel("disabled"))
+        .mockResolvedValue(localModel("ready", "synthetic-model")),
+    });
+    const view = render(mounted(transport, true));
+    await waitForChecks();
+    expect(radio("Local model").disabled).toBe(true);
+
+    view.rerender(mounted(transport, false));
+    expect(transport.listAiAccounts).toHaveBeenCalledTimes(1);
+    expect(transport.getLocalModelStatus).toHaveBeenCalledTimes(1);
+
+    view.rerender(mounted(transport, true));
+    await waitFor(() => expect(radio("Local model").disabled).toBe(false));
+    expect(transport.listAiAccounts).toHaveBeenCalledTimes(2);
+    expect(transport.getLocalModelStatus).toHaveBeenCalledTimes(2);
+  });
+
+  it("a draft that finishes while hidden does not take focus", async () => {
+    let finish!: (value: SecurityContract) => void;
+    const transport = fakeTransport({
+      generateProposedContract: vi.fn(() => new Promise<SecurityContract>((resolve) => (finish = resolve))),
+    });
+    const view = render(mounted(transport, true));
+    await waitForChecks();
+    typeTask("Read the project");
+    pick("Built-in template (no AI)");
+    fireEvent.click(draftButton());
+
+    view.rerender(mounted(transport, false));
+    await act(async () => finish(draftContract({ proposalSource: "template", rules: [] })));
+
+    expect(screen.getByRole("heading", { level: 3, name: "Template suggestion: Drafted contract" })).toBeTruthy();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it("a draft that finishes while shown takes focus on its heading", async () => {
+    let finish!: (value: SecurityContract) => void;
+    const transport = fakeTransport({
+      generateProposedContract: vi.fn(() => new Promise<SecurityContract>((resolve) => (finish = resolve))),
+    });
+    render(mounted(transport, true));
+    await waitForChecks();
+    typeTask("Read the project");
+    pick("Built-in template (no AI)");
+    fireEvent.click(draftButton());
+
+    await act(async () => finish(draftContract({ proposalSource: "template", rules: [] })));
+
+    expect(document.activeElement).toBe(screen.getByRole("heading", { level: 3, name: "Template suggestion: Drafted contract" }));
   });
 });
 
