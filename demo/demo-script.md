@@ -1,14 +1,14 @@
 # Demo script (3 minutes, draft)
 
-`P8`, R17 step 7. Draft for rehearsal on Dec 25–26. **Every claim below must match a passing test.** Nothing here says SENTINEL "protects" a platform: every enforcement cell in [TESTING.md](../TESTING.md) is still Unverified.
+`P8`, R17 step 7. Draft for rehearsal on Dec 25–26. The beats below still use the dev server and mock app; Developer 2 is updating them for the real app (R22). **Every claim below must match a passing test.** Nothing here says SENTINEL "protects" a platform: every enforcement cell in [TESTING.md](../TESTING.md) is still Unverified.
 
 ## What is real and what is not
 
 | Part | What it is | Label on screen |
 |------|------------|-----------------|
 | Live hook decisions | Claude Code's `sentinel-hook` asks the Rust dev server, which decides with the real evaluator and sandbox normalizer. Unix only. Covered by `cargo test -p sentinel-ipc --test dev_server` and the authorizer tests | Say "simulated session, synthetic contract". The dev server is not a release component |
-| Desktop app | React UI with **mock data**. It is not yet connected to the backend (Tauri wiring is pending) | Violet "Mock data" badge and the mock banner, always visible |
-| Evidence export | **Not built yet** (P6, Developer1). Skip this beat, or show the plan, until it lands with a test | — |
+| Desktop app | Connected to the real backend when started as in the README, with a simulated session. Started with `vite` it shows **mock data** | "Simulated" labels in the real app; violet "Mock data" badge and banner in mock mode |
+| Evidence export | Built. The report counts recorded decisions and lists what is not verified. Covered by `apps/desktop/src-tauri/tests/audit.rs` | Say "simulated session" |
 
 ## Before you start
 

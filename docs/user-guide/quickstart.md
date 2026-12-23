@@ -19,7 +19,11 @@ Open the printed URL. A banner says "Demo mode: mock data. This is not real prot
 
 The app works fully from the keyboard: start with the "Skip to main content" link, and use Tab and Enter.
 
-## 2. Try the live hook (developers, macOS or Linux)
+## 2. Use the real app with Claude Code (macOS or Linux)
+
+Follow "Connect it to Claude Code" in the [README](../../README.md). The app then uses the real backend: approvals, contracts, revoking, AI drafts, the audit log and evidence export.
+
+## 3. Try the hook without the app (developers, macOS or Linux)
 
 The Claude Code hook can ask a development server that makes real decisions from a synthetic contract. It is simulated, not protection. Follow [integrations/claude-code/live/README.md](../../integrations/claude-code/live/README.md) and [integrations/claude-code/README.md](../../integrations/claude-code/README.md) (register the hook with `"timeout": 150` and `"onFailure": "block"`).
 
@@ -31,8 +35,8 @@ With the example contract:
 
 ## What is not there yet
 
-- The desktop app is not connected to the backend (mock data only).
-- Evidence export.
+- Operating-system isolation. An allowed program runs with your full rights.
+- Real sessions: the app uses a simulated one.
 - Windows native: the workspace sandbox refuses to run (fail closed).
 
 ## Reporting a problem

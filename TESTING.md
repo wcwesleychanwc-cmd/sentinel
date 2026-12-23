@@ -1,12 +1,12 @@
 # Testing
 
-Status: **Proposed.** No test suite exists yet. Commands below are the intended standard and are pinned in `P0-D1-04`.
+Status: unit, integration and security tests run in CI on every pull request. The Rust tests run on Linux in CI and on macOS by hand. No enforcement is verified on any platform.
 
 ## Automated standards
 
 - **Rust:** `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test`. New non-trivial logic needs a test in the same PR.
-- **TypeScript:** typecheck, lint and unit tests, with exact commands pinned in `P0-D1-04`.
-- **Contract tests:** wire-shape tests (`P1-D1-03`) fail when responses drift from [INTERFACES.md](INTERFACES.md).
+- **TypeScript:** in `apps/desktop`, `npx -y pnpm@12.30.1 run typecheck`, `run lint` and `run test`.
+- **Contract tests:** wire-shape tests (`crates/sentinel-types/tests`) pin the Rust types and fixtures. They do not read [INTERFACES.md](INTERFACES.md), apart from its version, so its tables are checked by review.
 - **Fixtures:** synthetic only. No real secrets, credentials, personal data, production logs or local databases. Fixtures live in `tests/fixtures`.
 - **Determinism:** security decisions are tested with deterministic inputs. Prefer a deterministic test over AI review.
 
@@ -40,7 +40,7 @@ The SEC tests live in the `sentinel-security-tests` crate (`tests/security`) and
 | SEC-05 | `sec05_symlink_escape.rs` (includes: deny rules on symlink names, swap while an approval waits). Swap after check is `#[ignore]`d: known gap until `P4-D1-02` | `boundary.rs` (`symlink_escapes_denied`, `aliases_name_every_link_passed_through`), `authorizer.rs` |
 | SEC-06 | `sec06_env_and_secrets.rs` (includes: the pending-approval summary has no secret and shows command text) | `crates/sentinel-sandbox/tests/env.rs`, `crates/sentinel-ipc/tests/dev_server.rs` |
 | SEC-07 | `sec07_approval_expiry.rs` | `crates/sentinel-sessions/tests/approvals.rs` |
-| SEC-08 | `sec08_revocation.rs` (empty: the tests ship with the revoke-in-app PR) | `crates/sentinel-sessions/tests/state_machine.rs` |
+| SEC-08 | None here: the tests need the app's revoke command | `apps/desktop/src-tauri/tests/revoke.rs`, `crates/sentinel-ipc/src/authorizer.rs`, `crates/sentinel-contracts/tests/revoke.rs` |
 | SEC-09 | `sec09_mock_isolation.rs` (the wire types reject a mock or simulated `enforced`/`verified: true` claim, and `verified: true` without `evidenceRef`) | `crates/sentinel-core/tests/status.rs`, `wire.rs` |
 | SEC-10 | `sec10_ui_cannot_decide.rs` | `crates/sentinel-types/tests/wire.rs` |
 
@@ -52,9 +52,9 @@ A cell changes from Unverified to a result only when a linked test run proves it
 
 | Platform | Build | Unit tests | Enforcement verified |
 |----------|-------|------------|----------------------|
-| macOS | Unverified | Unverified | Unverified |
-| Linux | Unverified | Unverified | Unverified |
-| Windows native | Unverified | Unverified | Unverified |
+| macOS | [Builds in CI](https://github.com/wcwesleychanwc-cmd/sentinel/actions/runs/51197099248) | Pass locally, not in CI | Unverified |
+| Linux | [Builds in CI](https://github.com/wcwesleychanwc-cmd/sentinel/actions/runs/51197099248) | Pass in CI (`ci-rust`) | Unverified |
+| Windows native | [Builds in CI](https://github.com/wcwesleychanwc-cmd/sentinel/actions/runs/51197099248) | Unverified | Unverified. The hook denies everything |
 | Windows WSL2 | Unverified | Unverified | Unverified |
 
 **CI passing is not platform protection.** A CI run shows that code compiles and tests pass on a runner. It does not show that any control is enforced on any platform. Protection claims need the enforcement cell to be verified with a linked passing test.

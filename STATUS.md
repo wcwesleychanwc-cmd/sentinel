@@ -81,19 +81,21 @@ CI: generated TS drift check; detect gates removed; actions pinned by SHA; devel
 
 | Capability | Implemented | Verified |
 |------------|-------------|----------|
-| Intent to proposed contract | No | No |
-| Deny-by-default authorization | No | No |
-| Claude Code authorization hook | No | No |
+| Intent to proposed contract | Yes: templates, Claude Code, Codex, local model | No |
+| Deny-by-default authorization | Yes, with a simulated session | No |
+| Claude Code authorization hook | Yes, on macOS and Linux | No |
 | MCP gateway | No | No |
 | Controlled execution and isolation, macOS | No | No |
 | Controlled execution and isolation, Linux | No | No |
 | Controlled execution and isolation, Windows native | No | No |
 | Controlled execution and isolation, Windows WSL2 | No | No |
-| Blast Radius | No | No |
-| Audit and evidence | No | No |
-| Local AI (Ollama), required feature | No | No |
-| Optional cloud providers (Anthropic, OpenAI, Gemini) | No | No |
-| Application UI | No | No |
+| Blast Radius | Yes | No |
+| Audit and evidence | Yes | No |
+| Local AI (LM Studio, Ollama) | Yes, tested against a fake server only | No |
+| Cloud providers with API keys | No, dropped for the deadline | No |
+| Application UI | Yes, except the Live Lens and Sessions screens | No |
+
+"Verified" means an enforcement test passed on a platform, so it stays "No" for features that work and are tested.
 
 Platform enforcement status is tracked in the matrix in [TESTING.md](TESTING.md). Every cell is Unverified.
 
