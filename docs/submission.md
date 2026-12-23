@@ -66,7 +66,7 @@ SENTINEL replaces a stream of permission prompts with one decision you make up f
 
 - In a recorded run with real Claude Code on macOS, SENTINEL allowed a normal file read, blocked a protected file, and paused two `git` commands. One was approved and ran; the other was denied and didn't. This run used our development server, and a script gave the two answers in place of a person. The fake secret never appeared in the session transcript.
 - About 500 bypass attempts go through the real hook and backend. They include disguised tool names, shell tricks, path escapes and malformed input. None got through.
-- With all open changes merged together, 505 Rust tests and 199 frontend tests pass. **TO CONFIRM:** update these numbers on the final commit.
+- With all open changes merged together, 573 Rust tests and 284 frontend tests pass. **TO CONFIRM:** update these numbers on the final commit.
 
 ## What it does not do yet
 

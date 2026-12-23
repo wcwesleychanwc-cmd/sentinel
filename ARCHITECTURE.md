@@ -20,7 +20,7 @@ SENTINEL is a modular monorepo, not microservices. A single Rust backend, runnin
 | `integrations/ollama` | Local model client (required feature). Produces advisory proposals only | D1 |
 | `integrations/ai-accounts` | Drafting with the user's own signed-in Claude Code or Codex, with consent for each request. Advisory proposals only | D1 |
 | `integrations/cloud-models` | Planned, not before the deadline. Cloud providers with the user's own API key | D1 |
-| `apps/desktop/src` | React UI: navigation, contract editor, approvals, Live Lens, Blast Radius, settings | D2 |
+| `apps/desktop/src` | React UI: navigation, contract editor, AI drafting, approvals, Blast Radius, evidence, settings | D2 |
 | `apps/desktop/src-tauri` | Tauri shell: hosts the hook server and the audit log, and exposes the [INTERFACES.md](INTERFACES.md) commands | D1 |
 | `packages/shared-types` | TypeScript types for the interface contract | Both |
 

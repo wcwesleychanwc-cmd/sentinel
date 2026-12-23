@@ -96,7 +96,7 @@ CI: generated TS drift check; detect gates removed; actions pinned by SHA; devel
 | Audit and evidence | Yes | No |
 | Local AI (LM Studio, Ollama) | Yes, tested against a fake server only | No |
 | Cloud providers with API keys | No, dropped for the deadline | No |
-| Application UI | Yes, except the Live Lens and Sessions screens | No |
+| Application UI | Yes (Status, Contracts, Approvals, Evidence, Settings). No Live Lens or Sessions screen | No |
 
 "Verified" means an enforcement test passed on a platform, so it stays "No" for features that work and are tested.
 

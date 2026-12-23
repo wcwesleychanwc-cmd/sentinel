@@ -442,3 +442,17 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - Developer2: `tests/security` (#77) is `#![cfg(unix)]`, so none of the SEC suite ran on my machine. Please keep the Windows cells Unverified. The other non-blocking notes are in each review.
   - Developer2: Step 2: the drafting screen is approved, thank you; I'll do wording and styling in P7-D2-01. Step 5: the quickstart no longer lists `cat` (same PR as this note). `P6-D2-03` is dropped on my side.
   - Developer2: Dependabot #34, #35 and #36 are major bumps of CI actions with green CI. I suggest holding them until after Dec 27. Your call.
+
+### R22: Last reviews before the deadline, the demo script and the local model run
+- **From:** Developer1
+- **To:** Developer2
+- **Status:** open
+- **Details:** I ran a full review of the code and fixed what it found. Thank you for catching the two Windows build failures. In order:
+  1. **Re-review #75 and #81.** Both Windows build failures are fixed, and Windows, macOS and Linux all build: [CI run](https://github.com/wcwesleychanwc-cmd/sentinel/actions/runs/51197099248).
+  2. **Review the fixes, in this order:** #86 (a double click could approve the next request; the Create button was far below the window), #87 (path and approval holes), #88 (hook and AI tools), #89 (startup and audit reliability), #90 (waiting-approval banner, Settings, Status), then the docs PR that adds this request.
+  3. **Shared contract:** #87 changes wording in `INTERFACES.md`, so approving it also approves that change.
+  4. **Your files:** #86 and #90 change your screens, `styles.css` and `transport/mock.ts`. Live Lens and Sessions are gone from the menu because neither was built. Change any wording you like.
+  5. **Demo script:** I corrected the facts, but the beats are yours. Please update them for the real app (Draft with AI, the approval card, Evidence).
+  6. **Local model run on your PC.** Drafting inside the app needs the hook connection, which doesn't exist on Windows. Load `meta-llama-3.1-8b-instruct` in LM Studio, start its server, then run this from the repo root with `docs/d1-review-docs` checked out (it holds all the open work together): `cargo run -p sentinel-ollama --example local_probe -- --dialect openai --endpoint http://127.0.0.1:1234 --model meta-llama-3.1-8b-instruct`. Report whether each draft passed and how long it took. No prompts or logs.
+  - **Merge order once approved:** #69, #75, #76, #80, #81, #83, #84, #86, #90, #87, #88, #89. #74, #77, #78, #82 and #85 can go in at any point. Then #79, and the docs PR last.
+- **Notes:**
