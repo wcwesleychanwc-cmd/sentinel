@@ -16,6 +16,7 @@ use sentinel_types::{ActionKind, ApprovalRequest, ErrorCode, SecurityContract};
 use serde_json::{Value, json};
 
 pub const TOKEN: &str = "synthetic-token";
+pub const AGENT_ID: &str = "agt_01J9Z3K8V0XQ7T5R2M4N6P8S0A";
 static N: AtomicU32 = AtomicU32::new(0);
 
 /// Short temp dir (macOS socket paths max about 104 bytes) holding a canonical `ws` directory.
@@ -38,7 +39,7 @@ impl Scratch {
                     "resource": resource, "enabled": true })
         };
         json!({
-            "id": "ctr_1", "agentId": "agt_1", "name": "synthetic", "status": "active",
+            "id": "ctr_1", "agentId": AGENT_ID, "name": "synthetic", "status": "active",
             "defaultEffect": "deny",
             "rules": [rule("rul_1", "allow", "ls"), rule("rul_2", "require_approval", "git")],
             "approvedAt": "2026-12-20T00:00:00Z", "provenance": "simulated",

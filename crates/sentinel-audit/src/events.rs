@@ -107,6 +107,27 @@ pub fn warning_event(
     }
 }
 
+/// category `system`. Records that could not be written, the first at `since`.
+/// `details` is `{ "lostRecords", "since" }`.
+pub(crate) fn records_lost_event(
+    lost: u32,
+    since: &str,
+    occurred_at: &str,
+    provenance: Provenance,
+) -> SecurityEvent {
+    SecurityEvent {
+        id: new_id("evt_"),
+        occurred_at: occurred_at.to_owned(),
+        category: EventCategory::System,
+        severity: Severity::Warning,
+        session_id: None,
+        decision_id: None,
+        message: format!("{lost} audit record(s) could not be written."),
+        details: object(json!({ "lostRecords": lost, "since": since })),
+        provenance,
+    }
+}
+
 /// category `contract`. `details` is `{ "contractId", "revokedRuleIds", "status" }` (status after the revoke).
 pub fn contract_revoked_event(
     session_id: &str,

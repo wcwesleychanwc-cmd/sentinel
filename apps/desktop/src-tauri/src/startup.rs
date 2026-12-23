@@ -8,7 +8,9 @@ mod unix {
     use std::path::{Path, PathBuf};
     use std::sync::Arc;
 
-    use sentinel_audit::events::{approval_event, decision_event, warning_event};
+    use sentinel_audit::events::{
+        approval_event, decision_event, new_id, session_started_event, warning_event,
+    };
     use sentinel_ipc::server::{ServerHandle, bind, load_active_contract};
     use sentinel_ipc::simulated_session;
     use sentinel_ipc::{Authorizer, DEFAULT_APPROVAL_WINDOW_SECS, Rejection, utc_now};
@@ -37,18 +39,21 @@ mod unix {
         match fs::DirBuilder::new().mode(0o700).create(&dir) {
             Ok(()) => {}
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
-            Err(e) => return Err(format!("cannot create runtime directory: {e}")),
+            Err(e) => return Err(format!("Cannot create SENTINEL's runtime folder ({e}).")),
         }
         let meta = fs::symlink_metadata(&dir)
-            .map_err(|e| format!("cannot inspect runtime directory: {e}"))?;
+            .map_err(|e| format!("Cannot inspect SENTINEL's runtime folder ({e})."))?;
         if !meta.is_dir() || meta.uid() != uid || meta.mode() & 0o077 != 0 {
-            return Err("runtime directory is not a private directory owned by you".to_owned());
+            return Err(format!(
+                "SENTINEL's runtime folder {} is not private to you. Remove it, then restart SENTINEL.",
+                dir.display()
+            ));
         }
         Ok(dir)
     }
 
     /// Loads the active contract, builds a simulated session over `workspace` and serves
-    /// `hook.sock` and `hook.token` inside `dir`. Both must not exist yet. Every final decision, approval
+    /// `hook.sock` and `hook.token` inside `dir`, replacing only what a dead instance left. Every final decision, approval
     /// change and pre-auth refusal is appended to `audit`; a decision that cannot be recorded is answered deny; notices and refusals only log.
     pub fn start_hook_server(
         contract: &Path,
@@ -60,14 +65,21 @@ mod unix {
         let contract = load_active_contract(contract)?;
         let workspace_root = workspace
             .to_str()
-            .ok_or("workspace path is not valid UTF-8")?
+            .ok_or(
+                "SENTINEL_WORKSPACE is not valid UTF-8. Use another folder, then restart SENTINEL.",
+            )?
             .to_owned();
-        let session = simulated_session(&contract, &workspace_root);
-        let workspace =
-            Workspace::new(workspace).map_err(|e| format!("cannot open workspace: {e:?}"))?;
+        let mut session = simulated_session(&contract, &workspace_root);
+        // One id per run, so a session report does not mix runs.
+        session.id = new_id("ses_");
+        let workspace = Workspace::new(workspace).map_err(|_| {
+            "SENTINEL_WORKSPACE must be the full path of an existing folder. Fix it, then restart SENTINEL."
+        })?;
         let (socket, token_file) = (dir.join("hook.sock"), dir.join("hook.token"));
         let bound = bind(&socket, &token_file)?;
         let provenance = session.provenance;
+        // A failure is printed by `record`; every later decision still has to be recorded or deny.
+        let _ = audit.record(&session_started_event(&session, &utc_now()));
         let (on_decision, on_notice, on_reject) = (Arc::clone(&audit), Arc::clone(&audit), audit);
         let authorizer = Arc::new(
             Authorizer::new(session, contract, bound.token.clone(), workspace)
@@ -110,12 +122,16 @@ mod unix {
     }
 
     pub fn from_env(audit: Arc<AuditStore>) -> Result<Hook, String> {
-        let var = |name: &str| {
-            std::env::var_os(name)
-                .map(PathBuf::from)
-                .ok_or_else(|| format!("{name} is not set"))
+        let var = |name: &str, what: &str| {
+            std::env::var_os(name).map(PathBuf::from).ok_or_else(|| {
+                format!("{name} is not set. Set it to {what}, then restart SENTINEL.")
+            })
         };
-        let (contract, workspace) = (var("SENTINEL_CONTRACT")?, var("SENTINEL_WORKSPACE")?);
+        let contract = var("SENTINEL_CONTRACT", "the path of an active contract file")?;
+        let workspace = var(
+            "SENTINEL_WORKSPACE",
+            "the full path of the folder the agent works in",
+        )?;
         start_hook_server(
             &contract,
             &workspace,
@@ -137,15 +153,24 @@ pub struct ServerGuard;
 
 /// Opens the audit log in `data_dir`, then starts the hook server when `SENTINEL_CONTRACT` and
 /// `SENTINEL_WORKSPACE` allow it. Decisions must be recorded, so the server does not start without the log.
-/// Prints the socket and token-file paths to stderr, never the token.
+/// Prints the socket and token-file paths to stderr, never the token. Why it did not start goes to stderr
+/// and into the `transport_unavailable` errors.
 pub fn start_from_env(data_dir: &std::path::Path) -> (crate::AppState, Option<ServerGuard>) {
     use std::sync::Arc;
 
+    let off = |reason: String| {
+        eprintln!("sentinel-desktop: hook server not started: {reason}");
+        crate::AppState::new(None).with_startup_error(reason)
+    };
     let audit = match crate::AuditStore::open(data_dir) {
         Ok(audit) => Arc::new(audit),
         Err(reason) => {
-            eprintln!("sentinel-desktop: hook server not started: audit log unavailable: {reason}");
-            return (crate::AppState::new(None), None);
+            return (
+                off(format!(
+                    "The audit log could not be opened ({reason}). Make the data folder writable, then restart SENTINEL."
+                )),
+                None,
+            );
         }
     };
     eprintln!(
@@ -153,7 +178,7 @@ pub fn start_from_env(data_dir: &std::path::Path) -> (crate::AppState, Option<Se
         data_dir.join(crate::AUDIT_FILE).display()
     );
     #[cfg(unix)]
-    match unix::from_env(Arc::clone(&audit)) {
+    let reason = match unix::from_env(Arc::clone(&audit)) {
         Ok(hook) => {
             eprintln!(
                 "sentinel-desktop: hook socket {} (token file {}); simulated session, not protection",
@@ -165,9 +190,9 @@ pub fn start_from_env(data_dir: &std::path::Path) -> (crate::AppState, Option<Se
                 Some(hook.server),
             );
         }
-        Err(reason) => eprintln!("sentinel-desktop: hook server not started: {reason}"),
-    }
+        Err(reason) => reason,
+    };
     #[cfg(not(unix))]
-    eprintln!("sentinel-desktop: hook server not started: unsupported platform");
-    (crate::AppState::new(None).with_audit(audit), None)
+    let reason = "Connecting to an agent is not supported on this operating system yet.".to_owned();
+    (off(reason).with_audit(audit), None)
 }

@@ -1,6 +1,6 @@
 # SENTINEL desktop shell (Tauri 2)
 
-`P3-D1-03`. A thin shell: it opens the frontend and hosts the real approval backend. **Simulated, not protection.** The session is a fixed simulated one, nothing is enforced, and `get_app_status` reports every capability as `unsupported` and unverified. No Tauri plugins are used.
+`P3-D1-03`. A thin shell: it opens the frontend and hosts the real approval backend. **Simulated, not protection.** The session is a simulated one (a new id each run, recorded as a `session` event), nothing is enforced, and `get_app_status` reports every capability as `unsupported` and unverified. No Tauri plugins are used.
 
 ## What is real and what is not
 
@@ -34,11 +34,11 @@ SENTINEL_CONTRACT=/tmp/sentinel-contract.json SENTINEL_WORKSPACE=/absolute/path/
 
 `SENTINEL_WORKSPACE` must be an absolute path. `tauri dev` also works (`... --filter @sentinel/desktop tauri dev`), but it serves the Vite dev build, which uses the labelled mock transport. Use the steps above to see real approvals.
 
-Without both variables, or with an invalid or non-`active` contract, the hook server does not start and the reason goes to stderr. The app still opens, `get_app_status` works, and the approval commands return `transport_unavailable`.
+Without both variables, or with a non-`active` contract or one that fails `validate_contract`, the hook server does not start. The reason goes to stderr and into the `transport_unavailable` message ("SENTINEL is not connected to an agent: ..."). The app still opens and `get_app_status` works.
 
 ## Files and cleanup
 
-The socket and token file are created in `<temp dir>/sentinel-<uid>/` as `hook.sock` and `hook.token`. The directory is created with mode 0700 and refused if another user owns it or others can read it. Both files are mode 0600. The app refuses to start the server if either file already exists, and prints the two paths (never the token) to stderr. It removes the files it created on a clean exit. After a crash or `kill -9` they stay, so delete them before the next start.
+The socket and token file are created in `<temp dir>/sentinel-<uid>/` as `hook.sock` and `hook.token`. The directory is created with mode 0700 and refused if another user owns it or others can read it. Both files are mode 0600. It prints the two paths (never the token) to stderr and removes the files it created on a clean exit. After a crash or `kill -9` they stay, and the next start replaces them: a socket of yours that refuses connections, and a token file of yours. While another instance runs, a second one does not start the server ("SENTINEL is already running"); `hook.sock.lock` in the same directory decides that and is never removed. Anything else at either path (another file type, a symlink, another owner) is refused and left in place.
 
 Point the hook at it with the paths printed on stderr: `SENTINEL_SOCKET=<socket path>` and `SENTINEL_SESSION_TOKEN="$(cat <token file>)"`. Then register `sentinel-hook` as in [integrations/claude-code/README.md](../../../integrations/claude-code/README.md).
 
@@ -52,7 +52,7 @@ Every authenticated hook request's final decision (after any approval wait), and
 | Evidence reports | `evidence/<report id>.json` or `.md` in the same directory, mode 0600 |
 | Override | `SENTINEL_DATA_DIR=<dir>` replaces the app data directory (tests, demos) |
 
-If the log cannot be opened, the hook server does not start (decisions must be recorded) and stderr says why; `get_audit_history` and the approval commands then return `transport_unavailable`. If a decision cannot be recorded (for example the database vanished after startup), stderr gets a line with no event content and the request is answered deny with reason "audit log unavailable"; a deny stays a deny. A failed approval notice or refusal warning is only logged, since neither grants anything. Reports are simulated while the session is simulated, say so in their header, and list every unverified capability.
+If the log cannot be opened, the hook server does not start (decisions must be recorded) and stderr says why; `get_audit_history` and the approval commands then return `transport_unavailable`. If a decision cannot be recorded (for example `audit.sqlite` was deleted or replaced after startup, which is checked before every write on macOS and Linux), stderr gets a line with no event content and the request is answered deny with reason "audit log unavailable"; a deny stays a deny. A failed approval notice or refusal warning is only logged, since neither grants anything. Failed writes are counted: the next successful write also records a `system` warning with the count, and reports covering that time say records are missing. The count is lost if the app exits before the log works again. A deleted or replaced log stays unwritable until restart. Reports are simulated while the session is simulated, say so in their header, and list every unverified capability and the uncovered paths. The report file does not contain its own local path.
 
 ## Revoke
 
