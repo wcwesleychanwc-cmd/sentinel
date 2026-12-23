@@ -259,6 +259,18 @@ fn unmapped_tool_exits_2_even_if_backend_would_allow() {
 }
 
 #[test]
+fn remote_agent_exits_2() {
+    let o = run_hook(
+        &input("Agent", r#"{"isolation":"remote"}"#),
+        None,
+        None,
+        None,
+    );
+    assert_eq!(o.code, 2);
+    assert!(o.stderr.contains("isolation"));
+}
+
+#[test]
 fn no_side_effect_tool_exits_0_without_backend() {
     assert_eq!(
         run_hook(&input("TodoWrite", "{}"), None, None, None).code,

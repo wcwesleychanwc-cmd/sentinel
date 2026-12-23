@@ -373,6 +373,35 @@ fn a_lingering_helper_does_not_lose_the_answer() {
 }
 
 #[test]
+fn a_detached_helper_holding_the_pipe_does_not_lose_the_answer() {
+    // The helper leaves the process group, so the group kill cannot close the pipe.
+    let detach = r#"perl -MPOSIX -e 'setsid() > 0 or die; open F, ">", $ARGV[0]; print F $$; close F; sleep 30' "$T/child" &
+while [ ! -s "$T/child" ]; do sleep 0.05; done"#;
+    for provider in PROVIDERS {
+        let answer = match provider {
+            ClaudeCode => format!(
+                r#"echo '{{"type":"result","is_error":false,"structured_output":{PROPOSAL}}}'"#
+            ),
+            Codex => format!("cat > \"$out\" <<'END'\n{PROPOSAL}\nEND"),
+        };
+        let fake = Fake::signed_in(provider, &format!("{detach}\n{answer}"));
+        let started = Instant::now();
+        let contract = propose(&fake.account(provider));
+        let elapsed = started.elapsed();
+        let child = fake.read("child");
+        // Succeeds only if the helper is still alive, so the pipe really stayed open.
+        let survived = Command::new("/bin/kill")
+            .arg(child.trim())
+            .status()
+            .unwrap()
+            .success();
+        contract.unwrap();
+        assert!(survived, "the helper did not outlive the tool");
+        assert!(elapsed < Duration::from_secs(10));
+    }
+}
+
+#[test]
 fn a_hung_status_check_times_out() {
     for provider in PROVIDERS {
         let fake = Fake::new("sleep 60", "exit 0");

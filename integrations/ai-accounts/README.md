@@ -18,9 +18,9 @@ To Anthropic (Claude Code) or OpenAI (Codex), under your account: the fixed inst
 
 ## How the tool is run
 
-The prompt goes over stdin, never in arguments. The working folder is a new, empty temporary folder (Codex gets a schema and an instruction file there), removed afterwards. The environment is cleared down to home, user, locale, temporary folder, proxy variables, `PATH`, `CLAUDE_CONFIG_DIR` and `CODEX_HOME`, so no `SENTINEL_*` value or API key is passed. Limits: 90 s per draft including 10 s for the status check, 256 KiB of output, and the whole process group is killed. Prompts, output and errors are never logged; errors are fixed text.
+The prompt goes over stdin, never in arguments. The working folder is a new, empty temporary folder (Codex gets a schema and an instruction file there), removed afterwards. The environment is cleared down to home, user, locale, temporary folder, proxy variables, `PATH`, `CLAUDE_CONFIG_DIR` and `CODEX_HOME`, so no `SENTINEL_*` value or API key is passed. Limits: 90 s per draft including 10 s for the status check, 256 KiB of output, and the tool's process group only is killed: a helper that detaches from the group (`setsid`) survives. Output already read is used 1 s after the tool exits, even if such a helper keeps the pipe open. Prompts, output and errors are never logged; errors are fixed text.
 
-The tool is looked up in `PATH`, `~/.local/bin`, `/opt/homebrew/bin` and `/usr/local/bin`, never in the current folder or the workspace.
+The tool is looked up in `PATH`, `~/.local/bin`, `/opt/homebrew/bin` and `/usr/local/bin`, never in the current folder or the workspace. Folders are resolved through symlinks first, those that do not resolve are dropped, and the tool gets the resolved folders as its `PATH`.
 
 ## What the model can still do
 

@@ -38,9 +38,10 @@
 | Write, Edit | file_write | `file_path` |
 | NotebookEdit | file_write | `notebook_path` |
 | Bash | shell_exec | the command (backend reduces it to a program name and denies chaining or substitution characters) |
-| WebFetch | network_connect | `host:port` (443 for https, 80 for http; userinfo, IPv6 and other schemes deny) |
+| WebFetch | network_connect | `host:port` (default port 443 for https and for http, which Claude Code upgrades to https; an explicit port is kept as written; `http` with port 80, userinfo, IPv6 and other schemes deny) |
 | `mcp__<server>__<tool>` | mcp_call | `server/tool` (split at the first `__`) |
-| TodoWrite, Agent, Task | none | exit 0 without asking (no side effects of their own) |
+| TodoWrite | none | exit 0 without asking (no side effects) |
+| Agent, Task | none | exit 0 without asking when `isolation` is absent, null or `worktree` (the agent's own tool calls pass through the hook); any other value is denied, because a remote agent runs where this local hook does not apply |
 | anything else, including WebSearch | none | deny |
 
 ## Protected settings

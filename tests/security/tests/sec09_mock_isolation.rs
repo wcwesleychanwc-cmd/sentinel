@@ -106,17 +106,23 @@ fn sec09_real_request_is_not_allowed_by_simulated_or_mock_state() {
 /// is rejected at deserialization.
 #[test]
 fn sec09_mock_claiming_enforced_and_verified_is_rejected() {
-    for prov in ["mock", "simulated"] {
-        let v = json!({
+    // Evidence is present, so only the provenance rule can reject these.
+    let parse = |prov: &str, status: &str, verified: bool| {
+        serde_json::from_value::<EnforcementCapabilities>(json!({
             "platform": "macos", "provenance": prov,
-            "capabilities": [{"name": "file_access_control", "status": "enforced", "verified": true}]
-        });
-        let parsed: Result<EnforcementCapabilities, _> = serde_json::from_value(v);
-        assert!(
-            parsed.is_err(),
-            "{prov}: accepted a mock claim of enforced + verified"
-        );
+            "capabilities": [{"name": "file_access_control", "status": status,
+                              "verified": verified, "evidenceRef": "synthetic-evidence"}]
+        }))
+    };
+    for prov in ["mock", "simulated"] {
+        for (status, verified) in [("enforced", true), ("enforced", false), ("advisory", true)] {
+            assert!(
+                parse(prov, status, verified).is_err(),
+                "{prov}: accepted {status}, verified {verified}"
+            );
+        }
     }
+    assert!(parse("real", "enforced", true).is_ok(), "control");
 }
 
 /// SEC-09 / T11: a `verified: true` capability must carry evidence, for any provenance.

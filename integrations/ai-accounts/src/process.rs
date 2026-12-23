@@ -37,13 +37,13 @@ mod unsupported {
 mod unix {
     use std::ffi::{OsStr, OsString};
     use std::fs::{self, DirBuilder, File};
-    use std::io::{Read, Write};
+    use std::io::{ErrorKind, Read, Write};
     use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
     use std::os::unix::process::CommandExt;
     use std::path::{Path, PathBuf};
     use std::process::{Child, Command, ExitStatus, Stdio};
     use std::sync::atomic::{AtomicU64, Ordering};
-    use std::sync::mpsc;
+    use std::sync::mpsc::{self, TryRecvError};
     use std::thread;
     use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -292,7 +292,8 @@ mod unix {
     }
 
     /// `PATH`, then the usual install folders (apps opened from Finder have a short `PATH`).
-    /// Only absolute folders, never the current one or one inside the workspace.
+    /// Only absolute folders that resolve, never the current one or one inside the workspace.
+    /// Folders are returned resolved, so a symlink cannot lead into the workspace.
     fn dirs_from(
         path: Option<&OsStr>,
         home: Option<&OsStr>,
@@ -304,12 +305,18 @@ mod unix {
             .unwrap_or_default();
         dirs.extend(home.map(|h| Path::new(h).join(".local/bin")));
         dirs.extend(["/opt/homebrew/bin", "/usr/local/bin"].map(PathBuf::from));
-        dirs.retain(|dir| {
-            dir.is_absolute()
-                && Some(dir.as_path()) != cwd
-                && !workspace.is_some_and(|root| dir.starts_with(root))
-        });
-        dirs
+        let resolve = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_owned());
+        let (cwd, root) = (cwd.map(resolve), workspace.map(resolve));
+        dirs.into_iter()
+            .filter(|dir| dir.is_absolute())
+            .filter_map(|dir| dir.canonicalize().ok())
+            .filter(|dir| {
+                Some(dir) != cwd.as_ref()
+                    && !root.as_ref().is_some_and(|root| dir.starts_with(root))
+                    // One ':' would make `join_paths` fail for the whole PATH.
+                    && !dir.as_os_str().as_encoded_bytes().contains(&b':')
+            })
+            .collect()
     }
 
     /// The first executable called `name`. A link that leads into the workspace is refused, since
@@ -350,8 +357,9 @@ mod unix {
         command
     }
 
-    /// Runs a tool with `input` on stdin and returns its exit status and one output stream. The
-    /// whole process group is killed on timeout, on too much output and after the tool exits.
+    /// Runs a tool with `input` on stdin and returns its exit status and one output stream. Its
+    /// process group (not a helper that left it) is killed on timeout, on too much output and after
+    /// the tool exits.
     fn run(
         mut command: Command,
         input: Vec<u8>,
@@ -370,8 +378,11 @@ mod unix {
         } else {
             Stdio::null()
         });
-        let mut group = Group(command.spawn().map_err(|_| Failure::Start)?);
-        let child = &mut group.0;
+        let mut group = Group {
+            child: command.spawn().map_err(|_| Failure::Start)?,
+            reaped: false,
+        };
+        let child = &mut group.child;
         let output: Box<dyn Read + Send> = if stderr {
             Box::new(child.stderr.take().ok_or(Failure::Start)?)
         } else {
@@ -383,55 +394,76 @@ mod unix {
             let _ = stdin.write_all(&input);
         });
         let (send, receive) = mpsc::channel();
+        // Sent in pieces, so what was read is usable even if the pipe never closes.
         thread::spawn(move || {
-            let mut bytes = Vec::new();
-            let read = output.take(MAX_OUTPUT as u64 + 1).read_to_end(&mut bytes);
-            let _ = send.send(read.map(|_| bytes));
+            let mut output = output.take(MAX_OUTPUT as u64 + 1);
+            let mut piece = [0; 8192];
+            loop {
+                match output.read(&mut piece) {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        if send.send(Ok(piece[..n].to_vec())).is_err() {
+                            break;
+                        }
+                    }
+                    Err(e) if e.kind() == ErrorKind::Interrupted => {}
+                    Err(e) => {
+                        let _ = send.send(Err(e));
+                        break;
+                    }
+                }
+            }
         });
 
-        let mut bytes = None;
+        let mut bytes = Vec::new();
         let mut exit = None;
         let mut grace = deadline;
         loop {
-            if bytes.is_none() {
-                bytes = receive.try_recv().ok();
-                if let Some(Ok(read)) = &bytes
-                    && read.len() > MAX_OUTPUT
-                {
-                    return Err(Failure::TooLarge);
+            let closed = loop {
+                match receive.try_recv() {
+                    Ok(piece) => bytes.extend(piece.map_err(|_| Failure::Start)?),
+                    Err(TryRecvError::Empty) => break false,
+                    Err(TryRecvError::Disconnected) => break true,
                 }
+            };
+            if bytes.len() > MAX_OUTPUT {
+                return Err(Failure::TooLarge);
             }
             if exit.is_none() {
-                exit = group.0.try_wait().map_err(|_| Failure::Start)?;
+                exit = group.try_wait().map_err(|_| Failure::Start)?;
                 if exit.is_some() {
-                    grace = deadline.min(Instant::now() + Duration::from_secs(1));
+                    grace = Instant::now() + Duration::from_secs(1);
                 }
             }
-            if let (Some(status), Some(read)) = (exit, &mut bytes) {
-                let read = std::mem::replace(read, Ok(Vec::new())).map_err(|_| Failure::Start)?;
-                return Ok((status, read));
+            match exit {
+                // After the grace period a detached helper still holds the pipe: use what was read.
+                Some(status) if closed || Instant::now() >= grace => return Ok((status, bytes)),
+                None if Instant::now() >= deadline => return Err(Failure::Timeout),
+                _ => thread::sleep(Duration::from_millis(10)),
             }
-            if Instant::now() >= grace {
-                let Some(status) = exit else {
-                    return Err(Failure::Timeout);
-                };
-                // The tool finished but a helper it started still holds the pipe.
-                group.kill();
-                return match receive.recv_timeout(Duration::from_secs(1)) {
-                    Ok(Ok(read)) if read.len() <= MAX_OUTPUT => Ok((status, read)),
-                    _ => Err(Failure::Timeout),
-                };
-            }
-            thread::sleep(Duration::from_millis(10));
         }
     }
 
     /// A child that leads its own process group. Dropping it kills the group and reaps the child.
-    struct Group(Child);
+    struct Group {
+        child: Child,
+        reaped: bool,
+    }
 
     impl Group {
+        /// Reaping frees the pid unless group members still hold it as their group id, so the
+        /// group is signalled at once here and never again.
+        fn try_wait(&mut self) -> std::io::Result<Option<ExitStatus>> {
+            let status = self.child.try_wait()?;
+            if status.is_some() {
+                self.kill();
+                self.reaped = true;
+            }
+            Ok(status)
+        }
+
         fn kill(&self) {
-            if let Ok(pid) = i32::try_from(self.0.id())
+            if let Ok(pid) = i32::try_from(self.child.id())
                 && pid > 1
             {
                 // SAFETY: `kill` takes two integers. A negative pid names the group we created.
@@ -442,8 +474,10 @@ mod unix {
 
     impl Drop for Group {
         fn drop(&mut self) {
-            self.kill();
-            let _ = self.0.wait();
+            if !self.reaped {
+                self.kill();
+                let _ = self.child.wait();
+            }
         }
     }
 
@@ -508,19 +542,47 @@ mod unix {
 
         #[test]
         fn search_skips_relative_current_and_workspace_folders() {
-            let dirs = dirs_from(
-                Some(OsStr::new("bin:.::/ws/p/node_modules/.bin:/cwd:/ok")),
-                Some(OsStr::new("/home/u")),
-                Some(Path::new("/cwd")),
-                Some(Path::new("/ws/p")),
+            let temp = TempDir::new().unwrap();
+            let base = temp.0.canonicalize().unwrap();
+            for dir in ["real/ws/bin", "cwd", "ok"] {
+                fs::create_dir_all(base.join(dir)).unwrap();
+            }
+            std::os::unix::fs::symlink(base.join("real"), base.join("link")).unwrap();
+            std::os::unix::fs::symlink(base.join("real/ws/bin"), base.join("into")).unwrap();
+            let path = std::env::join_paths(
+                [
+                    "bin",
+                    ".",
+                    "",
+                    "real/ws/bin",
+                    "link/ws/bin",
+                    "into",
+                    "cwd",
+                    "gone",
+                    "ok",
+                ]
+                .map(|entry| match entry {
+                    "bin" | "." | "" => PathBuf::from(entry),
+                    _ => base.join(entry),
+                }),
+            )
+            .unwrap();
+            let mut expected = vec![base.join("ok")];
+            expected.extend(
+                ["/opt/homebrew/bin", "/usr/local/bin"]
+                    .iter()
+                    .filter_map(|dir| Path::new(dir).canonicalize().ok()),
             );
-            let expected = [
-                "/ok",
-                "/home/u/.local/bin",
-                "/opt/homebrew/bin",
-                "/usr/local/bin",
-            ];
-            assert_eq!(dirs, expected.map(PathBuf::from));
+            // The root may be spelled either way.
+            for root in ["real/ws", "link/ws"] {
+                let dirs = dirs_from(
+                    Some(&path),
+                    None,
+                    Some(&base.join("cwd")),
+                    Some(&base.join(root)),
+                );
+                assert_eq!(dirs, expected, "{root}");
+            }
         }
 
         #[test]
