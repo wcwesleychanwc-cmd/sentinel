@@ -7,6 +7,7 @@ license.workspace = true
 publish = false
 
 [dev-dependencies]
+sentinel-contracts = { path = "../../crates/sentinel-contracts" }
 sentinel-core = { path = "../../crates/sentinel-core" }
 sentinel-ipc = { path = "../../crates/sentinel-ipc" }
 sentinel-policy = { path = "../../crates/sentinel-policy" }

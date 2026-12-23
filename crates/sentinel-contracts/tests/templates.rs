@@ -1,6 +1,6 @@
 //! Template proposal tests for sentinel-contracts (P2-D1-04). All values are synthetic.
 
-use sentinel_contracts::{TEMPLATES, propose_from_template, validate_contract, validate_resource};
+use sentinel_contracts::{TEMPLATES, propose_from_template, validate_contract};
 use sentinel_types::{
     ActionKind, ContractStatus, DefaultEffect, Effect, ErrorCode, ErrorEnvelope,
     GenerateProposedContractRequest, PolicyRuleInput, ProposalSource, Provenance, SecurityContract,
@@ -127,26 +127,26 @@ fn fallback_is_read_only_least_privilege() {
         rules,
         [
             (Effect::Allow, ActionKind::FileRead, "/synthetic/ws/**"),
-            (Effect::Deny, ActionKind::FileRead, "/synthetic/ws/.env"),
+            (Effect::Deny, ActionKind::FileRead, "/synthetic/ws/**/.env"),
             (
                 Effect::Deny,
                 ActionKind::FileRead,
-                "/synthetic/ws/.env.local"
+                "/synthetic/ws/**/.env.local"
             ),
             (
                 Effect::Deny,
                 ActionKind::FileRead,
-                "/synthetic/ws/.env.development"
+                "/synthetic/ws/**/.env.development"
             ),
             (
                 Effect::Deny,
                 ActionKind::FileRead,
-                "/synthetic/ws/.env.production"
+                "/synthetic/ws/**/.env.production"
             ),
             (
                 Effect::Deny,
                 ActionKind::FileRead,
-                "/synthetic/ws/.env.test"
+                "/synthetic/ws/**/.env.test"
             ),
         ]
     );
@@ -279,7 +279,7 @@ fn edit_template_keeps_git_metadata_denied() {
 }
 
 #[test]
-fn every_template_denies_root_env_files_for_each_allowed_file_action() {
+fn every_template_denies_env_files_in_every_folder_for_each_allowed_file_action() {
     const SECRETS: &[&str] = &[
         ".env",
         ".env.local",
@@ -302,7 +302,7 @@ fn every_template_denies_root_env_files_for_each_allowed_file_action() {
                 continue;
             }
             for name in SECRETS {
-                let path = format!("/synthetic/ws/{name}");
+                let path = format!("/synthetic/ws/**/{name}");
                 assert!(
                     contract.rules.iter().any(|r| r.effect == Effect::Deny
                         && r.action_kind == kind
@@ -312,25 +312,6 @@ fn every_template_denies_root_env_files_for_each_allowed_file_action() {
                 );
             }
         }
-    }
-}
-
-#[test]
-fn dropped_secret_globs_are_not_valid_resource_syntax() {
-    // Why the templates deny only the root .env: these forms fail validate_resource.
-    for pattern in [
-        "/synthetic/ws/.env.*",
-        "/synthetic/ws/**/.env",
-        "/synthetic/ws/**/.env.*",
-        "/synthetic/ws/**/*.pem",
-        "/synthetic/ws/**/*.key",
-        "/synthetic/ws/**/id_rsa*",
-        "/synthetic/ws/**/id_ed25519*",
-    ] {
-        assert!(
-            validate_resource(ActionKind::FileRead, pattern).is_err(),
-            "{pattern} was accepted"
-        );
     }
 }
 

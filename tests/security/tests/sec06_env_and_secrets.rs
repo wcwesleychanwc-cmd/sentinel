@@ -14,7 +14,9 @@ use std::ffi::OsString;
 use std::process::Command;
 
 use common::*;
+use sentinel_contracts::propose_from_template;
 use sentinel_sandbox::{EnvError, scrub_env};
+use sentinel_types::GenerateProposedContractRequest;
 use serde_json::json;
 
 const SECRET: &str = "sk-synthetic-SECRETVALUE-0042";
@@ -266,5 +268,51 @@ fn sec06_session_token_is_not_echoed() {
         let o = run_hook_raw(&stdin, Some(&fx.sock), Some(t), 5_000);
         let all = format!("{}{}", o.stdout, o.stderr);
         assert!(!all.contains(t), "{all}");
+    }
+}
+
+/// SEC-06 / T6: under every built-in template the `.env` files are closed in every folder, not only at the root.
+#[test]
+fn sec06_templates_deny_env_files_in_every_folder() {
+    for intent in ["", "web research", "edit the parser", "run the tests"] {
+        let fx = Fx::with(Setup {
+            tweak: Box::new(move |session, contract| {
+                let mut n = 0;
+                let mut ids = |prefix: &str| {
+                    n += 1;
+                    format!("{prefix}{n:026}")
+                };
+                let req = GenerateProposedContractRequest {
+                    agent_id: contract.agent_id.clone(),
+                    intent: intent.to_owned(),
+                    engine: None,
+                    cloud_provider: None,
+                    consent_to_send_intent: None,
+                };
+                let now = "2026-12-20T00:00:00Z";
+                contract.rules =
+                    propose_from_template(&req, &session.workspace_root, &mut ids, now)
+                        .unwrap()
+                        .rules;
+                for rule in &mut contract.rules {
+                    rule.contract_id = contract.id.clone();
+                }
+            }),
+            ..Setup::default()
+        });
+        std::fs::create_dir_all(fx.ws.join("sub/deep")).unwrap();
+        for path in [".env", "sub/.env", "sub/deep/.env.production", "sub/.ENV"] {
+            std::fs::write(fx.ws.join(path), SECRET).unwrap();
+            for tool in ["Read", "Write", "Edit"] {
+                let out = fx.call(tool, json!({"file_path": fx.w(path)}));
+                assert_denied(&out, &format!("{intent:?} {tool} {path}"));
+            }
+        }
+        // A search below the root could print a nested file, so it is denied too.
+        assert_denied(&fx.call("Grep", json!({"path": fx.w("sub")})), "Grep sub");
+        for path in ["sub/a.txt", "sub/.env.example"] {
+            let out = fx.call("Read", json!({"file_path": fx.w(path)}));
+            assert_allowed(&out, &format!("{intent:?} Read {path}"));
+        }
     }
 }

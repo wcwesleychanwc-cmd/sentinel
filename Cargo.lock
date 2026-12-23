@@ -2501,6 +2501,7 @@ dependencies = [
 name = "sentinel-security-tests"
 version = "0.1.0"
 dependencies = [
+ "sentinel-contracts",
  "sentinel-core",
  "sentinel-ipc",
  "sentinel-policy",
