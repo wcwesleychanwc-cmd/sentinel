@@ -471,6 +471,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   1. **Approve the shared interface first** (#93, the PR that adds this request). `INTERFACES.md` goes to v0.5.0 with five new operations. Nothing existing changes. It also adds mock data for the new screens to your `transport/mock.ts` and three files in `tests/fixtures`.
   2. **Your files:** the screens PR (#95) adds `src/screens/SafetyDrill.tsx` and `src/components/RuleUsageSection.tsx`, and changes `App.tsx`, `Contracts.tsx` and `styles.css`. I built them to save you time. Change any wording or styling you like.
   3. **Demo video:** I drafted `demo/demo-script.md` around the real app, opening with the drill. This replaces step 5 of R22. The file is yours, so change anything. The live Claude scenes have to be recorded on my Mac, because the hook denies everything on Windows.
-  4. **Review order:** #93, then #94 (backend), #95 (screens), then the final documents PR that updates this request.
+  4. **Review order:** #93, then #94 (backend), #95 (screens), #96 (final documents).
+  5. **Merging is now one step.** #96 contains every open PR except Dependabot's. Please approve each PR, but don't merge them one by one, because each merge cancels other approvals. The steps are in the release checklist at the end of `docs/submission.md`. This replaces the merge order in R22.
   - **State on December 23:** all four work. I clicked through them in Chrome against the real backend, and ran helpful blocks and the lock with real Claude Code on macOS. R22 still comes first.
 - **Notes:**

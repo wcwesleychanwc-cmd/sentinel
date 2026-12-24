@@ -104,3 +104,15 @@ We started the project on December 20, 2026. It uses open-source libraries, list
 - [ ] Both developers listed on Devpost.
 - [ ] Repository public, or shared with team@forgehacks.dev.
 - [ ] Submit before December 27, 2026, 9:00 AM Pacific.
+
+## Release checklist, December 26 (internal)
+
+The branch of #96 (`docs/d1-final`) already contains every open PR except the Dependabot ones, so one merge is enough.
+
+1. [ ] Developer 2 has approved every PR from #69 to #96 (their own #85 needs Developer 1). Any fix goes on the PR it belongs to and is merged up to `docs/d1-final`.
+2. [ ] CI and `ci-cross-platform-build` pass on the last commit of `docs/d1-final`.
+3. [ ] Change the base of #96 to `develop`, get it approved, and merge it with a **merge commit**, not a squash. GitHub then marks the other PRs as merged.
+4. [ ] On `develop`: run all tests again and put the final counts in this text and in the demo script.
+5. [ ] Follow the README from a clean clone on a Mac, as a judge would.
+6. [ ] Open a PR from `develop` to `main`, merge it with a merge commit, and tag it `v0.1.0`.
+7. [ ] Leave the Dependabot PRs (#34 to #36) until after December 27.
