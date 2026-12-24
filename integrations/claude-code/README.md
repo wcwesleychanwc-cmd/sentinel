@@ -53,7 +53,7 @@ The backend denies every write to a `.claude` directory in the workspace, whatev
 One connection, one line each way, newline-delimited JSON, at most 64 KiB, unknown fields rejected.
 
 Request: `{"version":1,"sessionToken","toolName","actionKind","rawResource","cwd","toolUseId"}`.
-Response: `{"version":1,"effect":"allow"|"deny"|"require_approval","reason"}`.
+Response: `{"version":1,"effect":"allow"|"deny"|"require_approval","reason","guidance"?}`.
 
 Allow exits 0 with no output; it never emits `permissionDecision: "allow"`, so it cannot widen Claude's own rules. Deny exits 2 with the reason on stderr. The backend answers `require_approval` rules only after the decision: `allow` if approved in time, otherwise `deny` (denied or expired). A `require_approval` reply reaching the hook is a protocol error and exits 2.
 

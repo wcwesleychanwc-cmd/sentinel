@@ -11,9 +11,10 @@ pub use state::{AUDIT_FILE, AppState, AuditStore, EVIDENCE_DIR, HISTORY_LIMIT, e
 use std::sync::Arc;
 
 use sentinel_types::{
-    Agent, AiAccountStatus, AppStatus, ApprovalRequest, ErrorEnvelope, EvidenceReport,
-    GetAuditHistoryResponse, LocalModelStatus, PermissionGraph, RevokePermissionsResponse,
-    SecurityContract, ValidateContractResponse,
+    Agent, AiAccountStatus, AppStatus, ApprovalRequest, DrillReport, ErrorEnvelope, EvidenceReport,
+    GetAuditHistoryResponse, LocalModelStatus, OutsideContentLock, PermissionGraph,
+    RevokePermissionsResponse, RuleUsage, SecurityContract, TightenContractResponse,
+    ValidateContractResponse,
 };
 use serde_json::Value;
 use tauri::{Manager, RunEvent};
@@ -69,6 +70,44 @@ async fn revoke_permissions(
     request: Value,
 ) -> Result<RevokePermissionsResponse, ErrorEnvelope> {
     off_main(&state, move |s| s.revoke_permissions(request)).await
+}
+
+#[tauri::command]
+async fn run_safety_drill(
+    state: tauri::State<'_, Arc<AppState>>,
+) -> Result<DrillReport, ErrorEnvelope> {
+    off_main(&state, AppState::run_safety_drill).await
+}
+
+#[tauri::command]
+async fn tighten_contract(
+    state: tauri::State<'_, Arc<AppState>>,
+    request: Value,
+) -> Result<TightenContractResponse, ErrorEnvelope> {
+    off_main(&state, move |s| s.tighten_contract(request)).await
+}
+
+#[tauri::command]
+fn get_outside_content_lock(
+    state: tauri::State<'_, Arc<AppState>>,
+) -> Result<OutsideContentLock, ErrorEnvelope> {
+    state.get_outside_content_lock()
+}
+
+#[tauri::command]
+async fn clear_outside_content_lock(
+    state: tauri::State<'_, Arc<AppState>>,
+    request: Value,
+) -> Result<OutsideContentLock, ErrorEnvelope> {
+    off_main(&state, move |s| s.clear_outside_content_lock(request)).await
+}
+
+#[tauri::command]
+async fn get_rule_usage(
+    state: tauri::State<'_, Arc<AppState>>,
+    request: Value,
+) -> Result<RuleUsage, ErrorEnvelope> {
+    off_main(&state, move |s| s.get_rule_usage(request)).await
 }
 
 /// Runs `f` on a blocking thread: sync commands run on the main thread, and these wait on the network
@@ -166,7 +205,12 @@ pub fn run() {
             generate_proposed_contract,
             configure_local_model,
             get_local_model_status,
-            list_ai_accounts
+            list_ai_accounts,
+            run_safety_drill,
+            tighten_contract,
+            get_outside_content_lock,
+            clear_outside_content_lock,
+            get_rule_usage
         ])
         .build(tauri::generate_context!())
         .expect("failed to build the SENTINEL desktop app");

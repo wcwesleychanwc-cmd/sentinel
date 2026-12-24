@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-tighten-contract"
+description = "Enables the tighten_contract command without any pre-configured scope."
+commands.allow = ["tighten_contract"]
+
+[[permission]]
+identifier = "deny-tighten-contract"
+description = "Denies the tighten_contract command without any pre-configured scope."
+commands.deny = ["tighten_contract"]

@@ -3,6 +3,8 @@
 
 mod authorizer;
 mod clock;
+mod drill;
+mod guidance;
 #[cfg(unix)]
 pub mod server;
 mod session;
@@ -54,6 +56,9 @@ pub struct HookResponse {
     pub version: u32,
     pub effect: Effect,
     pub reason: String,
+    /// What a denied agent should do next. Shown to the agent only: never recorded.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub guidance: Option<String>,
 }
 
 impl HookResponse {
@@ -62,6 +67,7 @@ impl HookResponse {
             version: PROTOCOL_VERSION,
             effect,
             reason: reason.to_owned(),
+            guidance: None,
         }
     }
     pub fn deny(reason: &str) -> Self {

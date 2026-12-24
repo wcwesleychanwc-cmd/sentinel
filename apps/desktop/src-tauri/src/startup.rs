@@ -9,7 +9,8 @@ mod unix {
     use std::sync::Arc;
 
     use sentinel_audit::events::{
-        approval_event, decision_event, new_id, session_started_event, warning_event,
+        approval_event, decision_event, new_id, outside_content_lock_event, session_started_event,
+        warning_event,
     };
     use sentinel_ipc::server::{ServerHandle, bind, load_active_contract};
     use sentinel_ipc::simulated_session;
@@ -80,6 +81,7 @@ mod unix {
         let provenance = session.provenance;
         // A failure is printed by `record`; every later decision still has to be recorded or deny.
         let _ = audit.record(&session_started_event(&session, &utc_now()));
+        let on_lock = Arc::clone(&audit);
         let (on_decision, on_notice, on_reject) = (Arc::clone(&audit), Arc::clone(&audit), audit);
         let authorizer = Arc::new(
             Authorizer::new(session, contract, bound.token.clone(), workspace)
@@ -92,6 +94,15 @@ mod unix {
                         &n.session_id,
                         &n.approval_id,
                         n.status,
+                        &utc_now(),
+                        provenance,
+                    ));
+                })
+                // Turning on only tightens, so a failed record changes nothing.
+                .with_outside_content_observer(move |session_id| {
+                    let _ = on_lock.record(&outside_content_lock_event(
+                        session_id,
+                        true,
                         &utc_now(),
                         provenance,
                     ));

@@ -93,10 +93,12 @@ pub fn map_tool(tool_name: &str, input: &Value, cwd: &str) -> Mapped {
             if !matches!(input.get("isolation"), None | Some(Value::Null))
                 && str_field(input, "isolation") != Some("worktree") =>
         {
-            Mapped::Deny("remote or unknown agent isolation is not covered by SENTINEL")
+            Mapped::Deny(
+                "remote or unknown agent isolation is not covered by SENTINEL, retrying won't help",
+            )
         }
         t if NO_SIDE_EFFECT_TOOLS.contains(&t) => Mapped::Passthrough,
-        _ => Mapped::Deny("tool is not covered by SENTINEL"),
+        _ => Mapped::Deny("tool is not covered by SENTINEL, retrying won't help"),
     }
 }
 

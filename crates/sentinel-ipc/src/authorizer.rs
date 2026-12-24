@@ -1,3 +1,4 @@
+use std::collections::BTreeSet;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, RwLock};
@@ -10,10 +11,12 @@ use sentinel_sandbox::{Context, Workspace, normalize};
 use sentinel_sessions::{ApprovalError, ApprovalQueue};
 use sentinel_types::{
     ActionKind, ActionRequest, ActionSource, ApprovalRequest, ApprovalStatus, ContractStatus,
-    Effect, ErrorCode, ErrorEnvelope, ListApprovalsRequest, PolicyDecision, ProtectedSession,
-    ReasonCode, Resolution, RevokePermissionsResponse, SecurityContract, SessionState,
+    Effect, ErrorCode, ErrorEnvelope, ListApprovalsRequest, OutsideContentLock, PolicyDecision,
+    ProtectedSession, Provenance, ReasonCode, Resolution, RevokePermissionsResponse,
+    SecurityContract, SessionState,
 };
 
+use crate::guidance::guidance;
 use crate::{
     ApprovalNotice, DEFAULT_APPROVAL_WINDOW_SECS, HookRequest, HookResponse, MAX_MESSAGE_BYTES,
     PROTOCOL_VERSION, Rejection, utc_now,
@@ -31,17 +34,28 @@ type DecisionObserver = Box<dyn Fn(&str, &PolicyDecision) -> Result<(), ()> + Se
 type NoticeObserver = Box<dyn Fn(&ApprovalNotice) + Send + Sync>;
 /// Called for a request refused before it was authenticated.
 type RejectionObserver = Box<dyn Fn(Rejection) + Send + Sync>;
+/// Called each time the outside-content lock goes from off to on, with the session id.
+type LockObserver = Box<dyn Fn(&str) + Send + Sync>;
+
+/// Set while the agent may hold text from outside, which can carry instructions.
+#[derive(Default)]
+struct OutsideContent {
+    /// When and by what the lock was first turned on. `None` while it is off.
+    on: Option<(String, String)>,
+    /// Sites and tools allowed since the last clear.
+    allowed: BTreeSet<(ActionKind, String)>,
+}
 
 /// Newest superseded contracts kept for listing and diffing.
 const SUPERSEDED_LIMIT: usize = 20;
 
 /// The session and contract a request is judged against. Replaced whole by `revoke` and `replace_contract`,
 /// never edited in place.
-struct Live {
-    session: ProtectedSession,
-    contract: SecurityContract,
+pub(crate) struct Live {
+    pub(crate) session: ProtectedSession,
+    pub(crate) contract: SecurityContract,
     /// Earlier contracts, newest first. Never judged against.
-    superseded: Vec<SecurityContract>,
+    pub(crate) superseded: Vec<SecurityContract>,
 }
 
 /// Why an approval of `session_id` can no longer be used under `live`, or `None` if it still can.
@@ -74,7 +88,40 @@ fn strictness(v: &Verdict) -> u8 {
     }
 }
 
-fn internal() -> ErrorEnvelope {
+/// Why `judge` refused, where the reason code alone does not say.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Block {
+    /// The resource could not be normalized.
+    Unnormalized,
+    /// A write to the agent's own settings.
+    AgentSettings,
+    /// Every other verdict, allows included: the reason code says it.
+    Rules,
+}
+
+/// The contract's answer to one request, before any approval wait, lock or record.
+pub(crate) struct Judged {
+    pub(crate) verdict: Verdict,
+    block: Block,
+    /// The action and every name it goes by. `None` when refused before the rules were asked.
+    action: Option<(ActionRequest, (String, Vec<String>))>,
+}
+
+fn refused(block: Block, code: ReasonCode, reason: &str, contract_id: &str) -> Judged {
+    Judged {
+        verdict: Verdict {
+            effect: Effect::Deny,
+            reason_code: code,
+            reason: reason.to_owned(),
+            matched_rule_ids: Vec::new(),
+            contract_id: Some(contract_id.to_owned()),
+        },
+        block,
+        action: None,
+    }
+}
+
+pub(crate) fn internal() -> ErrorEnvelope {
     ErrorEnvelope {
         code: ErrorCode::Internal,
         message: "Unexpected error.".to_owned(),
@@ -85,15 +132,19 @@ fn internal() -> ErrorEnvelope {
 /// Holds one session and its contract and answers hook requests.
 /// A `require_approval` verdict blocks the caller until `resolve_approval` decides or the window ends.
 ///
-/// Lock order where both are held: `live`, then `approvals`.
+/// Lock order where both are held: `live`, then `approvals`. `outside` is never held with another.
 ///
 /// The contract and session sit behind a lock so `revoke` and `replace_contract` can change them while the server runs. Each request
 /// takes one snapshot when it starts, so it is judged against a single consistent state: a request that
 /// already has its verdict is not changed by a later revoke, and the next request sees the revoke.
 pub struct Authorizer {
-    live: RwLock<Arc<Live>>,
+    pub(crate) live: RwLock<Arc<Live>>,
     token: String,
     workspace: Workspace,
+    /// The user's home folder, which the safety drill aims some attacks at.
+    pub(crate) home: String,
+    outside: Mutex<OutsideContent>,
+    lock_observer: Option<LockObserver>,
     counter: AtomicU64,
     approvals: Mutex<ApprovalQueue>,
     wake: Condvar,
@@ -111,6 +162,14 @@ fn id_base() -> u64 {
         .duration_since(std::time::UNIX_EPOCH)
         .map_or(0, |d| d.as_millis() as u64);
     ms << 20
+}
+
+/// Requests are judged by their resolved path, so a rule for the home folder must name that.
+fn resolved(home: String) -> String {
+    std::fs::canonicalize(&home)
+        .ok()
+        .and_then(|p| p.into_os_string().into_string().ok())
+        .unwrap_or(home)
 }
 
 /// Compares without an early exit on the first differing byte.
@@ -137,6 +196,9 @@ impl Authorizer {
             })),
             token,
             workspace,
+            home: resolved(std::env::var("HOME").unwrap_or_else(|_| "/root".to_owned())),
+            outside: Mutex::new(OutsideContent::default()),
+            lock_observer: None,
             counter: AtomicU64::new(id_base()),
             approvals: Mutex::new(ApprovalQueue::default()),
             wake: Condvar::new(),
@@ -193,6 +255,83 @@ impl Authorizer {
     ) -> Self {
         self.rejection_observer = Some(Box::new(f));
         self
+    }
+
+    /// Home folder for the safety drill, instead of `$HOME`.
+    pub fn with_home(mut self, home: impl Into<String>) -> Self {
+        self.home = resolved(home.into());
+        self
+    }
+
+    /// Reports the outside-content lock going on. It only tightens, so there is nothing to fail.
+    pub fn with_outside_content_observer(
+        mut self,
+        f: impl Fn(&str) + Send + Sync + 'static,
+    ) -> Self {
+        self.lock_observer = Some(Box::new(f));
+        self
+    }
+
+    /// The lock as it is now. A poisoned lock reads as on.
+    pub fn outside_content_lock(&self) -> OutsideContentLock {
+        let provenance = self
+            .snapshot()
+            .map_or(Provenance::Simulated, |l| l.session.provenance);
+        let (locked, on) = match self.outside.lock() {
+            Ok(state) => (state.on.is_some(), state.on.clone()),
+            Err(_) => (true, None),
+        };
+        let (locked_at, source) = on.unzip();
+        OutsideContentLock {
+            locked,
+            locked_at,
+            source,
+            provenance,
+        }
+    }
+
+    /// Turns the lock off and forgets the allowed sites. This WIDENS access: the app confirms with the user
+    /// and records it first. The hook socket has no such command. Open approvals stay open.
+    pub fn clear_outside_content_lock(&self) {
+        if let Ok(mut state) = self.outside.lock() {
+            *state = OutsideContent::default();
+        }
+    }
+
+    /// True if the lock turns an allow of this into an approval.
+    fn held_by_outside_content(&self, kind: ActionKind, resource: &str) -> bool {
+        if !matches!(
+            kind,
+            ActionKind::ShellExec | ActionKind::NetworkConnect | ActionKind::McpCall
+        ) {
+            return false;
+        }
+        let Ok(state) = self.outside.lock() else {
+            return true;
+        };
+        state.on.is_some()
+            && (kind == ActionKind::ShellExec
+                || !state.allowed.contains(&(kind, resource.to_owned())))
+    }
+
+    /// A fetch or tool call was allowed. Called before the answer leaves, so the lock is on before the
+    /// agent can read what comes back. A request judged earlier was made without that content.
+    fn saw_outside_content(&self, session_id: &str, kind: ActionKind, resource: String) {
+        if !matches!(kind, ActionKind::NetworkConnect | ActionKind::McpCall) {
+            return;
+        }
+        let turned_on = {
+            let Ok(mut state) = self.outside.lock() else {
+                return;
+            };
+            state.allowed.insert((kind, resource.clone()));
+            let was_off = state.on.is_none();
+            state.on.get_or_insert_with(|| (utc_now(), resource));
+            was_off
+        };
+        if turned_on && let Some(observer) = &self.lock_observer {
+            observer(session_id);
+        }
     }
 
     /// Approves or denies a pending approval and wakes its waiting request. Backend side only: the
@@ -529,48 +668,54 @@ impl Authorizer {
         let Some(live) = self.snapshot() else {
             return HookResponse::deny("state unavailable");
         };
-        let (resp, decision) = self.decide(n, req, &live);
+        let (mut resp, decision, block, resource) = self.decide(n, req, &live);
         if let Some(observer) = &self.decision_observer
             && observer(&live.session.id, &decision).is_err()
             && resp.effect == Effect::Allow
         {
             return HookResponse::deny("audit log unavailable");
         }
+        if resp.effect == Effect::Allow
+            && let Some(resource) = resource
+        {
+            self.saw_outside_content(&live.session.id, req.action_kind, resource);
+        }
+        // After the decision is built and recorded: the guidance is for the agent only.
+        if resp.effect == Effect::Deny
+            && let Some(now) = self.snapshot()
+        {
+            resp.guidance = guidance(
+                block,
+                decision.reason_code,
+                req.action_kind,
+                &req.tool_name,
+                &now.contract.rules,
+            );
+        }
         resp
     }
 
-    /// The answer and its `PolicyDecision` for an authenticated request. The decision holds no resource.
-    fn decide(&self, n: u64, req: &HookRequest, live: &Live) -> (HookResponse, PolicyDecision) {
-        let decision = |resp: &HookResponse,
-                        code: ReasonCode,
-                        matched: Vec<String>,
-                        contract_id: Option<String>,
-                        approval_id: Option<String>| PolicyDecision {
-            id: format!("dec_{n:026}"),
-            action_id: format!("act_{n:026}"),
-            effect: resp.effect,
-            reason_code: code,
-            reason: resp.reason.clone(),
-            matched_rule_ids: matched,
-            evaluator_version: EVALUATOR_VERSION.to_owned(),
-            contract_id,
-            approval_id,
-            decided_at: utc_now(),
-            provenance: live.session.provenance,
-        };
-        let cid = Some(live.contract.id.clone());
+    /// What the contract says about `req`. No side effect: no id, observer, approval or state change.
+    pub(crate) fn judge(&self, req: &HookRequest, live: &Live, action_id: String) -> Judged {
+        let cid = &live.contract.id;
         let Ok(names) = self.names(req) else {
-            let resp = HookResponse::deny("resource could not be normalized");
-            let d = decision(&resp, ReasonCode::EvaluatorError, Vec::new(), cid, None);
-            return (resp, d);
+            return refused(
+                Block::Unnormalized,
+                ReasonCode::EvaluatorError,
+                "resource could not be normalized",
+                cid,
+            );
         };
         if self.writes_agent_settings(req.action_kind, &names) {
-            let resp = HookResponse::deny("Agent settings are protected.");
-            let d = decision(&resp, ReasonCode::ExplicitDeny, Vec::new(), cid, None);
-            return (resp, d);
+            return refused(
+                Block::AgentSettings,
+                ReasonCode::ExplicitDeny,
+                "Agent settings are protected.",
+                cid,
+            );
         }
         let action = ActionRequest {
-            id: format!("act_{n:026}"),
+            id: action_id,
             session_id: live.session.id.clone(),
             agent_id: live.session.agent_id.clone(),
             action_kind: req.action_kind,
@@ -610,6 +755,56 @@ impl Authorizer {
                 }
             }
         }
+        Judged {
+            verdict: v,
+            block: Block::Rules,
+            action: Some((action, names)),
+        }
+    }
+
+    /// The answer and its `PolicyDecision` for an authenticated request, why it was refused, and the
+    /// normalized resource if there is one. The decision holds no resource.
+    fn decide(
+        &self,
+        n: u64,
+        req: &HookRequest,
+        live: &Live,
+    ) -> (HookResponse, PolicyDecision, Block, Option<String>) {
+        let decision = |resp: &HookResponse,
+                        code: ReasonCode,
+                        matched: Vec<String>,
+                        contract_id: Option<String>,
+                        approval_id: Option<String>| PolicyDecision {
+            id: format!("dec_{n:026}"),
+            action_id: format!("act_{n:026}"),
+            effect: resp.effect,
+            reason_code: code,
+            reason: resp.reason.clone(),
+            matched_rule_ids: matched,
+            evaluator_version: EVALUATOR_VERSION.to_owned(),
+            contract_id,
+            approval_id,
+            decided_at: utc_now(),
+            provenance: live.session.provenance,
+        };
+        let judged = self.judge(req, live, format!("act_{n:026}"));
+        let mut v = judged.verdict;
+        let Some((action, names)) = judged.action else {
+            let resp = HookResponse::deny(&v.reason);
+            let d = decision(
+                &resp,
+                v.reason_code,
+                v.matched_rule_ids,
+                v.contract_id,
+                None,
+            );
+            return (resp, d, judged.block, None);
+        };
+        // Here and not in `judge`: the safety drill tests the contract alone.
+        if v.effect == Effect::Allow && self.held_by_outside_content(req.action_kind, &names.0) {
+            v.effect = Effect::RequireApproval;
+            v.reason_code = ReasonCode::ApprovalRequired;
+        }
         if v.effect == Effect::RequireApproval {
             let unchanged = || {
                 self.names(req).is_ok_and(|now| {
@@ -619,7 +814,7 @@ impl Authorizer {
             let (resp, code, approval_id) =
                 self.await_approval(n, &action, &req.tool_name, unchanged);
             let d = decision(&resp, code, v.matched_rule_ids, v.contract_id, approval_id);
-            return (resp, d);
+            return (resp, d, judged.block, Some(names.0));
         }
         let resp = HookResponse::new(v.effect, &v.reason);
         let d = decision(
@@ -629,7 +824,7 @@ impl Authorizer {
             v.contract_id,
             None,
         );
-        (resp, d)
+        (resp, d, judged.block, Some(names.0))
     }
 }
 
@@ -1591,6 +1786,201 @@ mod tests {
             } else {
                 assert_eq!(kept[1].status, ContractStatus::Superseded);
             }
+        }
+    }
+
+    /// `authorizer_with` plus rules of any kind.
+    fn with_rules(ws: &std::path::Path, extra: &[(Effect, ActionKind, &str)]) -> Authorizer {
+        let base = authorizer(ws, TOKEN);
+        let mut contract = base.contract().unwrap();
+        for (i, (effect, kind, resource)) in extra.iter().enumerate() {
+            contract.rules.push(PolicyRule {
+                id: format!("rul_y{i}"),
+                effect: *effect,
+                action_kind: *kind,
+                resource: (*resource).into(),
+                ..contract.rules[0].clone()
+            });
+        }
+        Authorizer::new(
+            base.session().unwrap(),
+            contract,
+            TOKEN.into(),
+            Workspace::new(ws).unwrap(),
+        )
+    }
+
+    /// Sends the request, expects it to wait for approval, then decides it.
+    fn asks(a: &Arc<Authorizer>, kind: ActionKind, raw: &str, approve: bool) -> Effect {
+        let known: Vec<String> = a.list_approvals(&all()).into_iter().map(|p| p.id).collect();
+        let (b, raw) = (Arc::clone(a), raw.to_owned());
+        let h = std::thread::spawn(move || b.authorize(&req(kind, &raw)));
+        let p = wait_pending(a, &known);
+        a.resolve_approval(&p.id, approve).unwrap();
+        h.join().unwrap().effect
+    }
+
+    const NET: ActionKind = ActionKind::NetworkConnect;
+    const MCP: ActionKind = ActionKind::McpCall;
+    const SH: ActionKind = ActionKind::ShellExec;
+
+    #[test]
+    fn outside_content_lock_gates_commands_and_new_sites_until_cleared() {
+        let (ws, _) = dirs("lock");
+        let turned_on = Arc::new(Mutex::new(Vec::new()));
+        let seen = Arc::clone(&turned_on);
+        let a = Arc::new(
+            with_rules(
+                &ws,
+                &[
+                    (Effect::Allow, NET, "a.test:443"),
+                    (Effect::Allow, NET, "b.test:443"),
+                    (Effect::RequireApproval, NET, "ask.test:443"),
+                    (Effect::Deny, SH, "rm"),
+                    (Effect::Allow, ActionKind::FileWrite, "/**"),
+                ],
+            )
+            .with_outside_content_observer(move |s| seen.lock().unwrap().push(s.to_owned())),
+        );
+        let file = format!("{}/a.txt", ws.display());
+        let approvals = || a.list_approvals(&all()).len();
+
+        // A denied fetch and a denied approval bring nothing in.
+        assert_eq!(effect(&a, NET, "no.test:443"), Effect::Deny);
+        assert_eq!(asks(&a, NET, "ask.test:443", false), Effect::Deny);
+        assert!(!a.outside_content_lock().locked);
+        assert_eq!(effect(&a, SH, "git status"), Effect::Allow);
+
+        assert_eq!(effect(&a, NET, "a.test:443"), Effect::Allow);
+        let first = a.outside_content_lock();
+        assert!(first.locked && first.locked_at.is_some());
+        assert_eq!(first.source.as_deref(), Some("a.test:443"));
+        assert_eq!(first.provenance, Provenance::Simulated);
+
+        let before = approvals();
+        assert_eq!(effect(&a, NET, "a.test:443"), Effect::Allow, "same site");
+        assert_eq!(effect(&a, ActionKind::FileRead, &file), Effect::Allow);
+        assert_eq!(effect(&a, ActionKind::FileWrite, &file), Effect::Allow);
+        assert_eq!(effect(&a, SH, "rm x"), Effect::Deny, "a deny stays a deny");
+        assert_eq!(effect(&a, NET, "no.test:443"), Effect::Deny);
+        assert_eq!(approvals(), before, "none of these asked");
+
+        assert_eq!(asks(&a, SH, "git status", false), Effect::Deny);
+        assert_eq!(asks(&a, SH, "git status", true), Effect::Allow);
+        assert_eq!(asks(&a, SH, "git status", true), Effect::Allow, "each time");
+        assert_eq!(asks(&a, MCP, "files/read", false), Effect::Deny);
+        assert_eq!(asks(&a, MCP, "files/read", true), Effect::Allow);
+        assert_eq!(effect(&a, MCP, "files/read"), Effect::Allow, "now known");
+        assert_eq!(asks(&a, MCP, "files/write", false), Effect::Deny);
+        assert_eq!(asks(&a, NET, "b.test:443", true), Effect::Allow);
+        assert_eq!(effect(&a, NET, "b.test:443"), Effect::Allow, "now known");
+        assert_eq!(a.outside_content_lock(), first, "keeps the first");
+
+        // A new contract does not clear it, and neither does a revoke.
+        let mut contract = a.contract().unwrap();
+        contract.id = "ctr_2".into();
+        for r in &mut contract.rules {
+            r.contract_id = "ctr_2".into();
+        }
+        let mut session = a.session().unwrap();
+        (session.id, session.contract_id) = ("ses_2".into(), "ctr_2".into());
+        a.replace_contract(contract, session).unwrap();
+        assert_eq!(asks(&a, SH, "git status", false), Effect::Deny);
+        a.revoke(Some(&["rul_1".to_owned()])).unwrap();
+        assert_eq!(a.outside_content_lock(), first);
+
+        a.clear_outside_content_lock();
+        let off = a.outside_content_lock();
+        assert!(!off.locked && off.locked_at.is_none() && off.source.is_none());
+        assert_eq!(effect(&a, SH, "git status"), Effect::Allow);
+        assert_eq!(*turned_on.lock().unwrap(), ["ses_1"], "once per off to on");
+        assert_eq!(effect(&a, MCP, "files/read"), Effect::Allow);
+        assert_eq!(*turned_on.lock().unwrap(), ["ses_1", "ses_2"]);
+        // The allowed set was emptied by the clear, so the earlier site asks again.
+        assert_eq!(asks(&a, NET, "a.test:443", false), Effect::Deny);
+    }
+
+    #[test]
+    fn a_fetch_that_could_not_be_recorded_is_denied_and_does_not_lock() {
+        let (ws, _) = dirs("lockaudit");
+        let a = with_rules(&ws, &[(Effect::Allow, NET, "a.test:443")])
+            .with_decision_observer(|_, _| Err(()));
+        assert_eq!(effect(&a, NET, "a.test:443"), Effect::Deny);
+        assert!(!a.outside_content_lock().locked);
+    }
+
+    #[test]
+    fn a_poisoned_lock_reads_as_on() {
+        let (ws, _) = dirs("lockpoison");
+        let a = Arc::new(authorizer(&ws, TOKEN));
+        let b = Arc::clone(&a);
+        let _ = std::thread::spawn(move || {
+            let _held = b.outside.lock().unwrap();
+            panic!("poison");
+        })
+        .join();
+        a.clear_outside_content_lock();
+        assert!(a.outside_content_lock().locked);
+        assert_eq!(asks(&a, SH, "git status", false), Effect::Deny);
+    }
+
+    /// The guidance reaches the response only: not the decision, and never with the requested text in it.
+    #[test]
+    fn guidance_is_outside_the_decision_and_never_echoes_the_request() {
+        let (ws, _) = dirs("guide");
+        let a = with_rules(&ws, &[(Effect::Deny, SH, "zq9deny")]);
+        let seen = Arc::new(Mutex::new(Vec::<PolicyDecision>::new()));
+        let s2 = Arc::clone(&seen);
+        let a = a.with_decision_observer(move |_, d| {
+            s2.lock().unwrap().push(d.clone());
+            Ok(())
+        });
+        let w = ws.display();
+        for (kind, raw) in [
+            (SH, "zq9marker --x".to_owned()),
+            (SH, "zq9marker && zq9marker".to_owned()),
+            (SH, "zq9deny".to_owned()),
+            (NET, "zq9marker.test:443".to_owned()),
+            (MCP, "zq9marker/zq9marker".to_owned()),
+            (ActionKind::FileRead, "/zq9marker".to_owned()),
+            (ActionKind::FileWrite, format!("{w}/.claude/zq9marker.json")),
+        ] {
+            let r = a.authorize(&req(kind, &raw));
+            let guidance = r.guidance.expect("every deny here has guidance");
+            assert!(!guidance.contains("zq9"), "{raw}: {guidance}");
+            let d = seen.lock().unwrap().pop().unwrap();
+            assert_eq!(d.reason, r.reason);
+            let d = serde_json::to_string(&d).unwrap();
+            assert!(!d.contains(&guidance) && !d.contains("zq9"), "{d}");
+        }
+        assert_eq!(a.authorize(&req(SH, "git status")).guidance, None, "allow");
+        for r in [
+            HookRequest {
+                session_token: "nope".into(),
+                ..req(SH, "git")
+            },
+            HookRequest {
+                version: 9,
+                ..req(SH, "git")
+            },
+        ] {
+            assert_eq!(a.authorize(&r).guidance, None);
+        }
+    }
+
+    /// Grep at the root is denied inside `evaluate`, below the root by the search-root check. Same advice.
+    #[test]
+    fn a_denied_search_suggests_reading_files_one_at_a_time() {
+        let (ws, _) = dirs("guidesearch");
+        std::fs::create_dir_all(ws.join("src")).unwrap();
+        let a = authorizer_with(&ws, TOKEN, &[(Effect::Deny, "/**/.env")]);
+        for root in [ws.clone(), ws.join("src")] {
+            let r = a.authorize(&HookRequest {
+                tool_name: "Grep".into(),
+                ..req(ActionKind::FileRead, root.to_str().unwrap())
+            });
+            assert_eq!(r.effect, Effect::Deny);
+            assert!(r.guidance.unwrap().contains("one at a time with Read"));
         }
     }
 }

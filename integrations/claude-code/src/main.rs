@@ -104,7 +104,11 @@ fn run() -> Result<(), String> {
     }
     match resp.effect {
         Effect::Allow => Ok(()),
-        Effect::Deny => Err(resp.reason),
+        Effect::Deny => Err(match resp.guidance {
+            // Not every reason ends in a full stop.
+            Some(guidance) => format!("{}. {guidance}", resp.reason.trim_end_matches('.')),
+            None => resp.reason,
+        }),
         // The backend waits for the decision itself and answers allow or deny. This reply is a protocol error.
         Effect::RequireApproval => Err("unexpected approval reply from backend".into()),
     }
@@ -123,7 +127,7 @@ fn deny(reason: &str) -> ExitCode {
     let safe: String = reason
         .chars()
         .filter(|c| !c.is_control())
-        .take(200)
+        .take(700)
         .collect();
     let _ = writeln!(std::io::stderr(), "SENTINEL denied: {safe}");
     ExitCode::from(2)
