@@ -119,7 +119,7 @@ fn second_resolution_is_a_conflict_and_changes_nothing() {
 #[test]
 fn late_resolution_is_approval_expired_and_the_hook_denied() {
     let scratch = Scratch::new();
-    let (state, authorizer) = state(&scratch, 1);
+    let (state, authorizer) = state(&scratch, 2);
     let hook = spawn_hook(&authorizer, &scratch.workspace(), "git status");
     let id = wait_pending(&state).id;
     assert_eq!(hook.join().unwrap().effect, Effect::Deny);
