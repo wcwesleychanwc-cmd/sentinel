@@ -51,6 +51,8 @@ Work one task ID per branch. Update this file in the same PR. Status values: `to
 | P3-D1-02 | Authorization hook: ActionRequest to decision, fail closed on error or timeout | D1 | P3-D1-01 | in-progress | Hook denies on backend error, timeout or missing decision. Tests cover each case | - |
 | P3-D1-03 | Approval gate: ApprovalRequest with finite expiry and default deny | D1 | P3-D1-02 | in-progress | Expired approval denies. Late resolution returns `approval_expired` (SEC-07) | Desktop host and commands: `apps/desktop/src-tauri/tests` (unit and socket integration). No live UI run yet |
 | P3-D1-04 | Bypass-attempt security tests for covered tool paths | D1 | P3-D1-02 | done | Tests in `tests/security` pass (SEC-03). Failing bypass blocks the PR | `tests/security/tests/sec03_bypass.rs`, `sec03_self_approval.rs` |
+| P3-D1-05 | Helpful blocks: a denial tells the agent what the contract allows and that retrying won't help | D1 | P3-D1-02 | in-progress | The hint is built only from allowed and ask-first rules. It never holds the request, a deny rule or a path, and never reaches the audit log | - |
+| P3-D1-06 | Outside-content lock: after an allowed web fetch or MCP call, commands and new sites need approval until the user clears it | D1 | P3-D1-03 | in-progress | Real-hook test (SEC-11). It only turns allow into ask. Only the app can clear it | - |
 | P3-D2-01 | Approval UI: pending card, expiry countdown, approve and deny by keyboard | D2 | P1-D2-01 | in-progress | Countdown is announced accessibly. Expired state shows as denied. Works with keyboard only | - |
 | P3-D2-02 | Live Lens event feed with provenance labels, using `subscribe_events` | D2 | P1-D2-01 | todo | Events render from mock stream with visible `mock` labels. Respects reduced motion | - |
 | P3-D2-03 | Decision detail view showing effect, reason code, matched rule IDs and evaluator version | D2 | P1-D2-01 | in-progress | Every decision shows all four fields. Non-real decisions carry a visible provenance label | - |
@@ -71,8 +73,11 @@ Work one task ID per branch. Update this file in the same PR. Status values: `to
 |----|-------------|-------|------------|--------|---------------------|----|
 | P5-D1-01 | `calculate_permission_diff` and PermissionGraph builder | D1 | P2-D1-02 | in-progress | Graph matches expected added, removed and unchanged sets in tests | - |
 | P5-D1-02 | `revoke_permissions` with audit event and session stop | D1 | P5-D1-01, P3-D1-02 | done | Revoked rules deny the next ActionRequest (SEC-08). Audit event written | `apps/desktop/src-tauri/tests/revoke.rs` (`sec08_revoked_rule_denies_the_next_request_with_reason_revoked`, `a_revoke_is_audited_with_ids_only_and_a_whole_revoke_also_logs_the_session_stop`); `crates/sentinel-ipc` authorizer tests |
+| P5-D1-03 | Safety drill: judge a fixed attack list against the current contract, and close gaps with deny or ask-first rules | D1 | P2-D1-03 | in-progress | Uses the decision code itself. Runs nothing, opens no approval, writes no decision. Tightening leaves no attack allowed for any template | - |
+| P5-D1-04 | Rule usage from the audit log, to remove rules the agent never used | D1 | P6-D1-01, P5-D1-02 | in-progress | Counts only allowed decisions of the asked contract | - |
 | P5-D2-01 | Blast Radius as a list of added, removed and unchanged permissions from the backend `PermissionGraph`. A React Flow graph is a stretch goal | D2 | P1-D2-01 | in-progress | The list shows exactly the backend's nodes and change flags. Keyboard-only navigation works | - |
 | P5-D2-02 | Live Lens summary table (counts of allowed, denied and approval decisions). Charts are a stretch goal | D2 | P3-D2-02 | todo | Counts match the event feed. Colour is not the only signal | - |
+| P5-D2-03 | Screens for the drill, the lock banner and unused rules | D1 | P5-D1-03, P5-D1-04, P3-D1-06 | in-progress | An unknown result never reads as blocked. A failed check never hides the lock. Keyboard only works | - |
 
 ## P6: Audit, evidence and AI proposals
 

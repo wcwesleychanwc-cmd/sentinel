@@ -456,3 +456,20 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   6. **Local model run on your PC.** Drafting inside the app needs the hook connection, which doesn't exist on Windows. Load `meta-llama-3.1-8b-instruct` in LM Studio, start its server, then run this from the repo root with `docs/d1-review-docs` checked out (it holds all the open work together): `cargo run -p sentinel-ollama --example local_probe -- --dialect openai --endpoint http://127.0.0.1:1234 --model meta-llama-3.1-8b-instruct`. Report whether each draft passed and how long it took. No prompts or logs.
   - **Merge order once approved:** #69, #75, #76, #80, #81, #83, #84, #86, #90, #87, #88, #92, #89. #74, #77, #78, #82 and #85 can go in at any point. Then #79, and the docs PR last.
 - **Notes:**
+
+### R23: Four new features, and your approval of interface v0.5.0
+- **From:** Developer1
+- **To:** Developer2
+- **Status:** open
+- **Details:** We are adding four features before the deadline. None of them asks an AI for anything, so they make no extra AI requests.
+  - **Safety drill:** one click checks the current contract against 20 known attacks and shows how many are blocked. Another click adds rules that close the gaps.
+  - **Helpful blocks:** when an action is blocked, Claude is told what the contract does allow, so it stops retrying.
+  - **Outside-content lock:** after Claude reads a web page or uses an MCP tool, running commands and contacting new sites needs a yes until the user clears it.
+  - **Unused rules:** shows which rules Claude never used and removes them in one click.
+
+  What I need from you:
+  1. **Approve the shared interface first** (the PR that adds this request). `INTERFACES.md` goes to v0.5.0 with five new operations. Nothing existing changes. It also adds mock data for the new screens to your `transport/mock.ts` and three files in `tests/fixtures`.
+  2. **Your files:** the screens PR will add `src/screens/SafetyDrill.tsx` and `src/components/RuleUsageSection.tsx`, and change `App.tsx`, `Contracts.tsx` and `styles.css`. I'm building them to save you time. Change any wording or styling you like.
+  3. **Demo video:** the drill would make a good opening. Run it on a loose contract, show the gaps, close them, run it again.
+  - **Cutoff:** anything here that isn't working by the end of December 24 is dropped. R22 still comes first.
+- **Notes:**
