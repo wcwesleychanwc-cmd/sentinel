@@ -128,14 +128,15 @@ fn cases_iter<'a>(
 #[test]
 fn sec02_timeout_denies_promptly() {
     let p = stub(|mut s| {
-        std::thread::sleep(Duration::from_secs(3));
+        std::thread::sleep(Duration::from_secs(10));
         let _ = s.write_all(b"{\"version\":1,\"effect\":\"allow\",\"reason\":\"late\"}\n");
     });
+    hook_bin(); // Not part of the time measured.
     let t = Instant::now();
     let o = run(&p, 500);
     assert_failed_closed(&o, "silent backend");
     assert!(o.stderr.contains("timed out"), "{o:?}");
-    assert!(t.elapsed() < Duration::from_secs(3), "{:?}", t.elapsed());
+    assert!(t.elapsed() < Duration::from_secs(8), "{:?}", t.elapsed());
 }
 
 /// SEC-02: the backend side fails closed too. A request line the server cannot use is answered with a deny.

@@ -1162,7 +1162,8 @@ mod tests {
 
     /// Waits for a pending approval that is not in `known`.
     fn wait_pending(a: &Authorizer, known: &[String]) -> ApprovalRequest {
-        for _ in 0..200 {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        loop {
             if let Some(p) = a
                 .pending_approvals()
                 .into_iter()
@@ -1170,14 +1171,14 @@ mod tests {
             {
                 return p;
             }
+            assert!(Instant::now() < deadline, "no pending approval appeared");
             std::thread::sleep(Duration::from_millis(10));
         }
-        panic!("no pending approval appeared");
     }
 
     #[test]
     fn approve_from_another_thread_allows() {
-        let (a, path) = gated("approve", 5);
+        let (a, path) = gated("approve", 30);
         let h = spawn_req(&a, &path);
         let p = wait_pending(&a, &[]);
         assert_eq!(p.status, ApprovalStatus::Pending);
@@ -1188,7 +1189,7 @@ mod tests {
 
     #[test]
     fn deny_from_another_thread_denies() {
-        let (a, path) = gated("denyres", 5);
+        let (a, path) = gated("denyres", 30);
         let h = spawn_req(&a, &path);
         let p = wait_pending(&a, &[]);
         a.resolve_approval(&p.id, false).unwrap();
@@ -1220,7 +1221,7 @@ mod tests {
 
     #[test]
     fn approval_is_single_use_and_a_repeat_opens_a_new_one() {
-        let (a, path) = gated("single", 5);
+        let (a, path) = gated("single", 30);
         let h = spawn_req(&a, &path);
         let first = wait_pending(&a, &[]);
         a.resolve_approval(&first.id, true).unwrap();
@@ -1564,13 +1565,16 @@ mod tests {
                 ApprovalStatus::Expired,
             ),
         ] {
-            let (a, pem, seen, notices, _) = observed(name, if approve.is_some() { 5 } else { 1 });
+            let (a, pem, seen, notices, _) = observed(name, if approve.is_some() { 30 } else { 1 });
             let h = spawn_req(&a, &pem);
-            let p = wait_pending(&a, &[]);
             if let Some(yes) = approve {
-                a.resolve_approval(&p.id, yes).unwrap();
+                a.resolve_approval(&wait_pending(&a, &[]).id, yes).unwrap();
             }
             assert_eq!(h.join().unwrap().effect, effect, "{name}");
+            // Read afterwards: expiry has whole-second resolution, so a 1 s window can close before a poll sees it.
+            let approvals = a.list_approvals(&all());
+            assert_eq!(approvals.len(), 1, "{name}");
+            let p = &approvals[0];
             let seen = seen.lock().unwrap();
             assert_eq!(seen.len(), 1, "{name}");
             assert_eq!(

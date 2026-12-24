@@ -1,5 +1,5 @@
 //! SEC-07 (threats T12, T21): a pending approval expires to a deny, and a late `resolve_approval`
-//! returns `approval_expired`. Runs the real hook against a real `Authorizer` with a 3 second window.
+//! returns `approval_expired`. Runs the real hook against a real `Authorizer` with a 1 second window.
 //!
 //! Deeper tests: `crates/sentinel-sessions/tests/approvals.rs` (`resolve_after_expiry_is_rejected_and_stays_expired`,
 //! `resolve_exactly_at_expiry_is_expired_and_denied`, `window_600_is_accepted_and_601_or_0_are_rejected`),
@@ -12,36 +12,33 @@ use std::time::{Duration, Instant};
 
 use common::*;
 use sentinel_sessions::ApprovalError;
-use sentinel_types::ErrorCode;
+use sentinel_types::{ApprovalStatus, ErrorCode, ListApprovalsRequest};
 use serde_json::json;
 
 /// SEC-07 / T12: no decision within the window denies; the late resolve is `approval_expired`.
 #[test]
 fn sec07_expiry_denies_and_late_resolve_is_expired() {
     let fx = Fx::with(Setup {
-        window_secs: 3,
+        window_secs: 1,
         ..Setup::default()
     });
     let t = Instant::now();
-    let (o, id) = std::thread::scope(|s| {
-        let h = s.spawn(|| fx.call("Bash", json!({"command": "git status"})));
-        let id = loop {
-            if let Some(p) = fx.auth.pending_approvals().into_iter().next() {
-                break p.id;
-            }
-            assert!(t.elapsed() < Duration::from_secs(10));
-            std::thread::sleep(Duration::from_millis(10));
-        };
-        (h.join().unwrap(), id)
-    });
+    let o = fx.call("Bash", json!({"command": "git status"}));
     assert_denied(&o, "expired approval");
     assert!(o.stderr.contains("Approval expired."), "{o:?}");
     // Expiry timestamps have one second resolution, so the window can end a little early.
     assert!(t.elapsed() < Duration::from_secs(15), "{:?}", t.elapsed());
     assert!(fx.auth.pending_approvals().is_empty());
+    let all = fx.auth.list_approvals(&ListApprovalsRequest {
+        status: None,
+        session_id: None,
+    });
+    assert_eq!(all.len(), 1);
+    assert_eq!(all[0].status, ApprovalStatus::Expired);
+    let id = &all[0].id;
 
     for approve in [true, false] {
-        let err = fx.auth.resolve_approval(&id, approve).unwrap_err();
+        let err = fx.auth.resolve_approval(id, approve).unwrap_err();
         assert_eq!(err, ApprovalError::Expired);
         assert_eq!(
             serde_json::to_value(err.code()).unwrap(),

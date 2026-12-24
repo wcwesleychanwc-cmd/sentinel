@@ -126,6 +126,11 @@ pub fn build_report(
          skill shell commands, Monitor, some subagent and cloud paths, and MCP servers outside a gateway."
             .to_owned(),
     );
+    limitations.push(
+        "refused by the hook itself: calls it blocks without asking SENTINEL, such as WebSearch or any call made \
+         while the app is not running, are not listed here."
+            .to_owned(),
+    );
     if unreadable > 0 {
         limitations.push(format!(
             "{unreadable} decision event(s) could not be read and are counted in the total only."

@@ -386,7 +386,7 @@ Request and response are JSON objects. Optional fields are marked `?`.
 | get_cloud_model_status | `{}` | CloudModelStatus[] | internal |
 | list_ai_accounts | `{}` | AiAccountStatus[] | internal |
 | run_safety_drill | `{}` | DrillReport for the current contract. Nothing is executed, recorded or sent to an AI | session_state_invalid (no active contract to test) |
-| tighten_contract | `{ contractId, attackIds }`, attacks from a DrillReport | `{ contract, addedRuleIds }`. Adds the backend's own `deny` or `require_approval` rules for those attacks to the current contract, which keeps its id, its other rules and its session. It can only narrow. An attack that is already stopped, or whose rules are already there, adds nothing | not_found, conflict, invalid_argument |
+| tighten_contract | `{ contractId, attackIds }`, attacks from a DrillReport | `{ contract, addedRuleIds }`. Adds the backend's own `deny` or `require_approval` rules for those attacks to the current contract, which keeps its id, its other rules and its session. It can only narrow: `require_approval` is added only for a command, site or tool that an `allow` rule already names exactly. An attack that is already stopped, or whose rules are already there, adds nothing | not_found, conflict, invalid_argument |
 | get_outside_content_lock | `{}` | OutsideContentLock | internal |
 | clear_outside_content_lock | `{ userConfirmed: true }` | OutsideContentLock with `locked: false`. Widens access, so the event is recorded first; if that fails the lock stays on (`internal`) | approval_required (without `userConfirmed: true`) |
 | get_rule_usage | `{ contractId }` | RuleUsage | not_found |

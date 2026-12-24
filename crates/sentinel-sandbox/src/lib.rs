@@ -264,10 +264,13 @@ impl Workspace {
                     }
                     let mut alias = next.clone();
                     alias.extend(&rest);
-                    // A name with `..` in it is not one a rule can spell; the collapsed walk has it.
-                    if alias.starts_with(&self.root) && !rest.iter().any(|s| s == "..") {
-                        let alias = alias.to_str().filter(|a| valid_abs(a));
-                        out.push(alias.ok_or(NormalizeError::Malformed)?.to_owned());
+                    // A rule cannot spell a name with `..` in it, so judge what it collapses to.
+                    let alias = collapse(alias.to_str().ok_or(NormalizeError::Malformed)?);
+                    if Path::new(&alias).starts_with(&self.root) {
+                        if !valid_abs(&alias) {
+                            return Err(NormalizeError::Malformed);
+                        }
+                        out.push(alias);
                     }
                     let target = std::fs::read_link(&next).map_err(|_| NormalizeError::Io)?;
                     let target = target.to_str().ok_or(NormalizeError::Malformed)?;

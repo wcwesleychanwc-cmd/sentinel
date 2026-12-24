@@ -167,7 +167,7 @@ fn limitations_list_every_unverified_capability() {
     use CapabilityName::*;
     let log = seeded(Provenance::Real);
     let none = build(&log, scope(&[]));
-    assert_eq!(none.limitations.len(), 7);
+    assert_eq!(none.limitations.len(), 8);
     for name in [
         "action_authorization",
         "file_access_control",
@@ -189,7 +189,7 @@ fn limitations_list_every_unverified_capability() {
         NOW,
     )
     .unwrap();
-    assert_eq!(some.limitations.len(), 5);
+    assert_eq!(some.limitations.len(), 6);
     assert!(
         !some
             .limitations
@@ -211,8 +211,9 @@ fn limitations_list_every_unverified_capability() {
         NOW,
     )
     .unwrap();
-    // Only the fixed uncovered-paths line is left.
-    assert_eq!(all.limitations.len(), 1);
+    // Only the two fixed lines are left.
+    assert_eq!(all.limitations.len(), 2);
+    assert!(all.limitations[1].starts_with("refused by the hook itself:"));
     assert!(all.limitations[0].starts_with("uncovered paths:"));
     assert!(all.limitations[0].contains("@ mentions"));
 }

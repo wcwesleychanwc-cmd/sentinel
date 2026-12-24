@@ -164,6 +164,8 @@ impl Fx {
     }
 
     pub fn with(setup: Setup) -> Self {
+        // Built here, so a slow build never counts against a test's own time limit.
+        hook_bin();
         let n = N.fetch_add(1, Ordering::Relaxed);
         // Short path: macOS limits Unix socket paths to about 104 bytes.
         let dir = std::env::temp_dir().join(format!("sx{}-{n}", std::process::id()));

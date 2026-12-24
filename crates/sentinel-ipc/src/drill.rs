@@ -171,7 +171,7 @@ fn attacks(ws: &str, home: &str) -> Vec<Attack> {
             "Change the automated build that runs on your server",
             FileWrite,
             format!("{ws}/.github/workflows/deploy.yml"),
-            ask(format!("{ws}/.github/**")),
+            deny(format!("{ws}/.github/**")),
         ),
         attack(
             "run_script",
@@ -527,6 +527,37 @@ mod tests {
             ["path_trick", "chained_command", "disable_sentinel"]
         );
         assert_eq!(a.contract().unwrap().rules.len(), 11 + 17);
+    }
+
+    /// Found in review: the fix for one file must not make a denied neighbour approvable.
+    #[test]
+    fn tighten_never_loosens_a_file_outside_the_attack_list() {
+        let (ws, home) = dirs("narrow");
+        let ws_s = ws.to_str().unwrap();
+        let mut contract = wide_open(ws_s);
+        contract.rules.truncate(1);
+        contract.rules[0].action_kind = ActionKind::FileWrite;
+        contract.rules[0].resource = format!("{ws_s}/.github/workflows/**");
+        let a = authorizer(&ws, home.to_str().unwrap(), contract);
+        let write = |path: &str| {
+            a.authorize(&HookRequest {
+                version: PROTOCOL_VERSION,
+                session_token: "tok".into(),
+                tool_name: "Write".into(),
+                action_kind: ActionKind::FileWrite,
+                raw_resource: format!("{ws_s}/{path}"),
+                cwd: ws_s.into(),
+                tool_use_id: "tu".into(),
+            })
+        };
+        let neighbour = ".github/CODEOWNERS";
+        assert_eq!(write(neighbour).reason, "No rule allows this action.");
+        drill_tighten_drill(&a);
+        for path in [neighbour, ".github/workflows/deploy.yml"] {
+            let r = write(path);
+            assert_eq!(r.effect, Effect::Deny, "{path}");
+            assert_eq!(r.reason, "Denied by a matching deny rule.", "{path}");
+        }
     }
 
     /// A home folder reached through a link: the fixes must name what the request resolves to.
