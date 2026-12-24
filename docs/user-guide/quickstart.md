@@ -16,6 +16,10 @@ Open the printed URL. A banner says "Demo mode: mock data. This is not real prot
 - **Contracts:** browse contracts and their rules. "New contract" opens the editor: new rules start as deny, "Check with backend" shows the backend's validation errors next to each field, and Create asks for confirmation first.
 - **Revoke:** revoke a whole active contract, or a single allow rule. The app shows only what the backend returns.
 - **Approvals:** pending requests show a countdown and Approve / Deny. Approving allows one action once; no answer in time means deny.
+- **Safety drill:** checks the current contract against 20 known attacks and offers rules that close the gaps. Nothing is run, and a full score is not a guarantee.
+- **Outside-content banner:** appears after the agent reads a web page or uses an MCP tool. Commands and new sites then wait for you until you clear it.
+- **Evidence:** shows the audit history and exports a report.
+- **Settings:** turns on a local AI model for drafting contracts. The model only suggests and never decides.
 
 The app works fully from the keyboard: start with the "Skip to main content" link, and use Tab and Enter.
 
