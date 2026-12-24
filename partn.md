@@ -446,7 +446,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
 ### R22: Last reviews before the deadline, the demo script and the local model run
 - **From:** Developer1
 - **To:** Developer2
-- **Status:** open
+- **Status:** accepted
 - **Details:** I ran a full review of the code and fixed what it found. Thank you for catching the two Windows build failures. In order:
   1. **Re-review #75 and #81.** Both Windows build failures are fixed, and Windows, macOS and Linux all build: [CI run](https://github.com/wcwesleychanwc-cmd/sentinel/actions/runs/51197099248).
   2. **Review the fixes, in this order:** #86 (a double click could approve the next request; the Create button was far below the window), #87 (path and approval holes), #88 (hook and AI tools), #89 (startup and audit reliability), #90 (waiting-approval banner, Settings, Status), #92 (templates block `.env` files in every folder), then the docs PR that adds this request.
@@ -456,11 +456,19 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   6. **Local model run on your PC.** Drafting inside the app needs the hook connection, which doesn't exist on Windows. Load `meta-llama-3.1-8b-instruct` in LM Studio, start its server, then run this from the repo root with `docs/d1-review-docs` checked out (it holds all the open work together): `cargo run -p sentinel-ollama --example local_probe -- --dialect openai --endpoint http://127.0.0.1:1234 --model meta-llama-3.1-8b-instruct`. Report whether each draft passed and how long it took. No prompts or logs.
   - **Merge order once approved:** #69, #75, #76, #80, #81, #83, #84, #86, #90, #87, #88, #92, #89. #74, #77, #78, #82 and #85 can go in at any point. Then #79, and the docs PR last.
 - **Notes:**
+  - Developer2: Accepted. Steps 1 to 4 are done: #75, #81, #86, #87, #88, #89, #90, #91 and #92 are approved, and that covers the `INTERFACES.md` changes in #87 and #89. Your wording stays as it is. Windows 11 Pro 10.0.26300, rustc 1.99.1, Node 26.13.1, on `ce06fe8`: fmt, clippy, `cargo test --workspace` (408 passed), lint, typecheck and 321 Vitest tests all pass. `tests/security` is Unix-only, so it did not run here.
+  - Developer2: Step 5: your new demo script in #96 replaces this. I'm happy with it as it is.
+  - Developer2: Step 6, local model run (LM Studio, RTX 4060 8 GB, `local_probe` from `ce06fe8`). Three tasks: your default one, "Fix the failing tests in src", and "Update the README and run git status".
+    - `meta-llama-3.1-8b-instruct`: **1 of 3 valid.** The default task was rejected every time (6 of 6 runs, `contract_invalid` at `rules[2].resource`). The first draft took 38 s with model loading, later ones 3 to 5 s.
+    - `google/gemma-3-4b`: **2 of 3 valid.** The default task was rejected in both runs that got an answer. Later drafts took 2 to 3 s. Its first call hit the 60 s limit while the model loaded, and a later one took 52 s.
+    - Why they fail: Llama writes `git status` where only the program name `git` is valid, and both models get resources wrong. Rejecting these drafts is correct.
+    - Idea for `SYSTEM_PROMPT` (your file, so I did not change it): say "shell_exec is one program name without arguments (git, never git status)", "Every resource must be specific and never empty", and "never add a deny rule for a whole kind". One run per task with that wording gave 2 of 3 for Llama and 3 of 3 for Gemma. Small sample.
+    - For the submission text, please don't write more than "a local model produced valid drafts for some tasks, and SENTINEL rejected the invalid ones". I'd leave the optional local model scene out of the video.
 
 ### R23: Four new features, and your approval of interface v0.5.0
 - **From:** Developer1
 - **To:** Developer2
-- **Status:** open
+- **Status:** accepted
 - **Details:** We are adding four features before the deadline. None of them asks an AI for anything, so they make no extra AI requests.
   - **Safety drill:** one click checks the current contract against 20 known attacks and shows how many are blocked. Another click adds rules that close the gaps.
   - **Helpful blocks:** when an action is blocked, Claude is told what the contract does allow, so it stops retrying.
@@ -476,3 +484,8 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - **State on December 23:** all four work. I clicked through them in Chrome against the real backend, and ran helpful blocks and the lock with real Claude Code on macOS. R22 still comes first.
 - **Notes:**
   - Developer1: Decided December 23. #96 is the single merge, once every PR is approved. #85 is approved. Dependabot #34 to #36 wait until after December 27, as you suggested.
+  - Developer2: Accepted. The v0.5.0 shapes are fine with me, #95 is approved, and I agree with the single merge through #96.
+  - Developer2: **Changes requested on #93, #94 and #96: "Close these gaps" can make a denied file approvable.** The drill's fix for `ci_workflow` asks for approval on all of `.github/**`. If a contract allows only `.github/workflows/**`, writing `.github/CODEOWNERS` goes from deny to approvable. I reproduced it with `restrict_contract` and `evaluate`. A tested patch is in the reviews of #93 and #94.
+  - Developer2: `rust-test` is red on #96. It looks like a 1 s test window, not a product bug. The suggested fix is on #94.
+  - Developer2: New from me: #97, into `docs/d1-final`. It shows decision details in the audit history (R19 step 2), keeps a newer Refresh when an old page arrives late, and lets screen readers announce the outside-content banner. Please merge it up if you're happy with it.
+  - Developer2: Still mine: the screen reader pass (`P7-D2-01`), then screenshots, the video edit and the Devpost form (`P8-D2-02`). The session screen and Live Lens counts are not going to make the deadline. I'll re-review #93, #94 and #96 as soon as you push.

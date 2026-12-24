@@ -65,7 +65,7 @@ On an active contract, press **Find unused rules**. The app compares your allow 
 
 ### Settings
 
-To draft with a model on your own computer, start LM Studio or Ollama, tick **Use a local AI model**, fill in the server address and model name, and press **Save and check**. Only addresses on this computer are accepted, and the settings are forgotten when the app closes. This has not been tried with a real model yet.
+To draft with a model on your own computer, start LM Studio or Ollama, tick **Use a local AI model**, fill in the server address and model name, and press **Save and check**. Only addresses on this computer are accepted, and the settings are forgotten when the app closes. Small models often write a rule SENTINEL rejects. If that happens, try again or use the template.
 
 ## 3. Try the hook without the app (developers, macOS or Linux)
 
