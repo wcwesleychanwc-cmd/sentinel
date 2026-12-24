@@ -508,6 +508,7 @@ main {
 }
 
 /* Long text and file paths wrap inside the banner and screens; nothing scrolls sideways at 800 px. */
+.lock-banner output,
 .lock-banner p,
 .drill,
 .rule-usage {

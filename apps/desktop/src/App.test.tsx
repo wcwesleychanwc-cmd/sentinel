@@ -361,6 +361,17 @@ describe("App: outside-content lock banner", () => {
     expect(getOutsideContentLock.mock.calls.length).toBeGreaterThan(before);
   });
 
+  it("announces the lock in a live region that was there before it turned on", async () => {
+    const getOutsideContentLock = vi.fn(async () => unlocked);
+    render(<App transport={lockTransport(getOutsideContentLock)} />);
+    await waitFor(() => expect(getOutsideContentLock).toHaveBeenCalled());
+    const regions = screen.getAllByRole("status");
+    getOutsideContentLock.mockResolvedValue(locked());
+    await tick();
+    const region = (await screen.findByText(/^Claude read outside content/)).closest("output") as HTMLElement;
+    expect(regions).toContain(region);
+  });
+
   it("omits the parentheses when the lock gives no source", async () => {
     render(<App transport={lockTransport(async () => locked())} />);
     expect(
