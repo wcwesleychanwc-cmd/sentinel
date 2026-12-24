@@ -323,6 +323,9 @@ fn aliases_name_every_link_passed_through() {
         fx.ws.aliases("a.txt", &p("private")).unwrap(),
         [p("private/a.txt")]
     );
+    // A link whose target goes through another link and back up: the link in the middle is judged too.
+    symlink("private/sub/../dev.env", p("pub")).unwrap();
+    assert_eq!(aliases("pub"), [p("private/dev.env"), p("pub")]);
     // A link outside the root that leads in is not a name a workspace rule can use.
     symlink(r, fx.outside.join("in")).unwrap();
     assert!(aliases(&format!("{}/in/src/a.txt", fx.outside.display())).is_empty());

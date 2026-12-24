@@ -13,7 +13,7 @@
 | `list_agents`, `validate_contract`, `generate_proposed_contract`, `calculate_permission_diff`, `create_contract` | A confirmed create replaces the contract the hook is judged by, in memory, with a fresh simulated session; pending approvals are denied. Audited first: no `contract` event, no change |
 | `configure_local_model`, `get_local_model_status` | Loopback OpenAI-compatible server (default `http://127.0.0.1:1234`), disabled by default, settings in memory. Proposals are advisory; no cloud provider |
 | `list_ai_accounts`, and the `claude_code` and `codex` proposal engines | Run the user's own signed-in Claude Code or Codex (see [ai-accounts](../../../integrations/ai-accounts/README.md)). Used only when named, with `consentToSendIntent: true`. macOS and Linux only |
-| `run_safety_drill`, `tighten_contract` | A fixed list of attacks judged by the current contract: nothing is run. Tighten only adds `deny` or `require_approval` rules to that contract, in memory |
+| `run_safety_drill`, `tighten_contract` | A fixed list of attacks judged by the current contract: nothing is run. Tighten only adds `deny` rules, and `require_approval` rules for a command, site or tool already allowed by name, to that contract, in memory |
 | `get_outside_content_lock`, `clear_outside_content_lock` | After an allowed web page or MCP tool, commands and new sites need approval until you clear it. Clearing is recorded first. In memory: it ends with the app |
 | `get_rule_usage` | Which rules allowed actions have matched, from the audit log |
 | Every other operation | `transport_unavailable` ("Not available in this build yet.") |

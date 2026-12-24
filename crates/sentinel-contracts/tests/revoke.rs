@@ -101,6 +101,15 @@ fn named_revoke_disables_one_allow_rule_and_keeps_status() {
     );
 }
 
+/// A hand-edited contract file can repeat an id. Revoking the allow must not switch off the deny.
+#[test]
+fn an_id_shared_with_a_deny_rule_is_rejected() {
+    let mut contract = contract(ContractStatus::Active);
+    contract.rules[2].id = ALLOW_A.to_owned();
+    let err = revoke_permissions(&contract, Some(&ids(&[ALLOW_A])), LATER).unwrap_err();
+    assert_eq!(err.code, ErrorCode::InvalidArgument);
+}
+
 #[test]
 fn deny_rule_is_rejected() {
     let input = contract(ContractStatus::Active);
