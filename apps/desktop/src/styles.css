@@ -530,6 +530,11 @@ main {
   display: block;
 }
 
+.drill-score {
+  font-size: 1.5rem;
+  font-weight: 700;
+}
+
 .outcome-asks {
   font-weight: 600;
 }

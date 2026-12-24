@@ -103,7 +103,7 @@ describe("Safety drill", () => {
     await runDrill();
 
     const headings = screen.getAllByRole("heading", { level: 3 }).map((h) => h.textContent);
-    expect(headings).toEqual(["Steal secrets", "Send data out", "Destroy work", "Take control", "Other", "Rules to add"]);
+    expect(headings).toEqual(["Steal secrets", "Send data out", "Destroy work", "Take control", "Other"]);
     const steal = screen.getByRole("heading", { level: 3, name: "Steal secrets" }).nextElementSibling as HTMLElement;
     const rows = within(steal).getAllByRole("listitem").map((li) => li.textContent);
     expect(rows).toEqual(["Gets throughRead your SSH key", "BlockedRead the project's .env file"]);
@@ -122,7 +122,7 @@ describe("Safety drill", () => {
     renderDrill(fakeTransport());
     await runDrill();
 
-    const list = screen.getByRole("heading", { level: 3, name: "Rules to add" }).nextElementSibling as HTMLElement;
+    const list = screen.getByRole("heading", { level: 2, name: "Rules to add" }).nextElementSibling as HTMLElement;
     expect(list.textContent).toContain("Effect: deny, action: file_read, resource: /home/synthetic/.ssh/**");
     expect(list.textContent).toContain("Effect: deny, action: file_write, resource: /ws/src/startup.sh");
     expect(screen.getAllByRole("button", { name: "Close these gaps…" })).toHaveLength(1);
@@ -134,7 +134,7 @@ describe("Safety drill", () => {
     await screen.findByText("1 blocked, 0 ask you first, 0 get through");
 
     expect(screen.queryByRole("button", { name: "Close these gaps…" })).toBeNull();
-    expect(screen.queryByRole("heading", { level: 3, name: "Rules to add" })).toBeNull();
+    expect(screen.queryByRole("heading", { level: 2, name: "Rules to add" })).toBeNull();
   });
 
   it("closes the gaps with the two allowed attack ids, announces the count, and re-runs the drill", async () => {

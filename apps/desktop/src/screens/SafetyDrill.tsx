@@ -113,11 +113,40 @@ export function SafetyDrill({ transport }: { transport: Transport }) {
       {report !== undefined && (
         <>
           <output className="drill-summary" ref={summaryRef} tabIndex={-1}>
-            <span>{`${count("blocked")} blocked, ${count("asks")} ${count("asks") === 1 ? "asks" : "ask"} you first, ${count("through")} ${count("through") === 1 ? "gets" : "get"} through`}</span>
+            <span className="drill-score">{`${count("blocked")} blocked, ${count("asks")} ${count("asks") === 1 ? "asks" : "ask"} you first, ${count("through")} ${count("through") === 1 ? "gets" : "get"} through`}</span>
             <span className="muted">
               Contract {report.contractName} <ProvenanceBadge provenance={report.provenance} />
             </span>
           </output>
+          {gaps.length > 0 && (
+            <>
+              <h2>Rules to add</h2>
+              <ul className="rule-list">
+                {gaps.flatMap((gap) =>
+                  gap.fixes.map((fix, index) => (
+                    <li key={`${gap.attackId}-${index}`}>
+                      <span>
+                        Effect: <code>{fix.effect}</code>, action: <code>{fix.actionKind}</code>, resource:{" "}
+                        <code>{fix.resource}</code>
+                      </span>
+                    </li>
+                  )),
+                )}
+              </ul>
+              <div className="toolbar">
+                <ConfirmControl
+                  label="Close these gaps…"
+                  busyLabel="Closing…"
+                  title="Close these gaps?"
+                  consequence={ADD_CONSEQUENCE}
+                  confirmLabel="Add rules"
+                  busy={tightening}
+                  disabled={busy}
+                  onConfirm={() => closeGaps(report.contractId, gaps.map((gap) => gap.attackId))}
+                />
+              </div>
+            </>
+          )}
           <h2>Results</h2>
           {groups.map((group) => (
             <div key={group.key}>
@@ -135,34 +164,6 @@ export function SafetyDrill({ transport }: { transport: Transport }) {
               </ul>
             </div>
           ))}
-          {gaps.length > 0 && (
-            <>
-              <h3>Rules to add</h3>
-              <ul className="rule-list">
-                {gaps.flatMap((gap) =>
-                  gap.fixes.map((fix, index) => (
-                    <li key={`${gap.attackId}-${index}`}>
-                      <span>
-                        Effect: <code>{fix.effect}</code>, action: <code>{fix.actionKind}</code>, resource:{" "}
-                        <code>{fix.resource}</code>
-                      </span>
-                    </li>
-                  )),
-                )}
-              </ul>
-              <ConfirmControl
-                label="Close these gaps…"
-                busyLabel="Closing…"
-                title="Close these gaps?"
-                consequence={ADD_CONSEQUENCE}
-                confirmLabel="Add rules"
-                busy={tightening}
-                disabled={busy}
-                danger
-                onConfirm={() => closeGaps(report.contractId, gaps.map((gap) => gap.attackId))}
-              />
-            </>
-          )}
         </>
       )}
     </div>
