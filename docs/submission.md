@@ -109,7 +109,7 @@ We started the project on December 20, 2026. It uses open-source libraries, list
 
 The branch of #96 (`docs/d1-final`) already contains every open PR except the Dependabot ones, so one merge is enough.
 
-1. [ ] Developer 2 has approved every PR from #69 to #96 (their own #85 needs Developer 1). Any fix goes on the PR it belongs to and is merged up to `docs/d1-final`.
+1. [ ] Developer 2 has approved every PR from #69 to #96 (Developer 1 has approved #85). Any fix goes on the PR it belongs to and is merged up to `docs/d1-final`.
 2. [ ] CI and `ci-cross-platform-build` pass on the last commit of `docs/d1-final`.
 3. [ ] Change the base of #96 to `develop`, get it approved, and merge it with a **merge commit**, not a squash. PRs based on `develop` then show as merged. Close the others with a comment that points to #96; their commits are in it.
 4. [ ] On `develop`: run all tests again and put the final counts in this text and in the demo script.

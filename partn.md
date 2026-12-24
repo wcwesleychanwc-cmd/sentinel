@@ -475,3 +475,4 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   5. **Merging is now one step.** #96 contains every open PR except Dependabot's. Please approve each PR, but don't merge them one by one, because each merge cancels other approvals. The steps are in the release checklist at the end of `docs/submission.md`. This replaces the merge order in R22.
   - **State on December 23:** all four work. I clicked through them in Chrome against the real backend, and ran helpful blocks and the lock with real Claude Code on macOS. R22 still comes first.
 - **Notes:**
+  - Developer1: Decided December 23. #96 is the single merge, once every PR is approved. #85 is approved. Dependabot #34 to #36 wait until after December 27, as you suggested.
