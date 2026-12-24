@@ -375,7 +375,8 @@ mod tests {
         let mut stream = connect(dir);
         let req = serde_json::json!({ "version": 1, "sessionToken": token, "toolName": "Bash",
             "actionKind": "shell_exec", "rawResource": resource, "cwd": dir, "toolUseId": "tu" });
-        stream.write_all(format!("{req}\n").as_bytes()).unwrap();
+        // Over the cap the server may close first; the reply is then empty, which each test checks.
+        let _ = stream.write_all(format!("{req}\n").as_bytes());
         stream
     }
 
