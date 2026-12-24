@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-21. Update this file in every PR that changes project state.
+Last updated: 2026-12-23. Update this file in every PR that changes project state.
 
 **Current phase:** P0 and P1 are complete (P0-D1-02, P0-D1-06, P1-D1-03 and P1-D2-03 closed 2026-12-21); work continues in P2 to P6. **Nothing is enforced as product protection yet.** No capability below is verified, and every cell of the [TESTING.md](TESTING.md) platform matrix is Unverified.
 
@@ -9,6 +9,7 @@ CI: generated TS drift check; detect gates removed; actions pinned by SHA; devel
 
 ## Completed
 
+- Shared interfaces v0.5.0 (proposed, `feat/d1-safety-interface`): five operations for the safety drill, the outside-content lock and rule usage, plus `restrict_contract` (adds only deny or approval rules) and `rule_usage` (audit log query) with tests. Not wired to the app in this PR. Needs approval from both developers.
 - Backend reliability fixes (`fix/d1-review-backend`): the startup failure reason reaches the app errors; leftovers of a crashed instance are replaced; invalid contracts are refused at startup; a deleted or replaced audit log denies, and lost records are reported; slow and excess unread connections are bounded; each run has its own session id. Tested with synthetic data; nothing is enforced.
 - Review fixes (`fix/d1-review-security`): rules on symlink names apply, `..` through a link that means two places is denied, a path changed while its approval waits is denied, and the approval card names the real file and no longer masks command text. Tests in `tests/security`, sandbox, sessions and ipc. Nothing is enforced as product protection.
 - Integration fixes (`fix/d1-review-hook`): the hook denies remote agents and judges portless `http://` WebFetch as port 443, AI drafting drops `PATH` folders that resolve into the workspace and keeps the answer when a detached helper holds the pipe, and the local model client stops at the end of a complete response. Nothing is enforced as product protection.
