@@ -1,6 +1,6 @@
-# Quickstart (draft)
+# Quickstart
 
-SENTINEL is in active development for ForgeHacks. **Nothing is enforced on any platform yet**: see the matrix in [TESTING.md](../../TESTING.md). This guide shows how to try what exists today.
+SENTINEL is in active development for ForgeHacks. It is a working prototype: it checks Claude Code's actions, but **no platform counts as protected yet** (see the matrix in [TESTING.md](../../TESTING.md)). This guide shows how to try what exists today.
 
 ## 1. Try the desktop app (mock data)
 
@@ -13,15 +13,59 @@ npx -y pnpm@12.30.1 --filter @sentinel/desktop exec vite
 
 Open the printed URL. A banner says "Demo mode: mock data. This is not real protection." Everything you see is synthetic.
 
-- **Contracts:** browse contracts and their rules. "New contract" opens the editor: new rules start as deny, "Check with backend" shows the backend's validation errors next to each field, and Create asks for confirmation first.
-- **Revoke:** revoke a whole active contract, or a single allow rule. The app shows only what the backend returns.
-- **Approvals:** pending requests show a countdown and Approve / Deny. Approving allows one action once; no answer in time means deny.
+The menu on the left has six screens: **Status**, **Contracts**, **Safety drill**, **Approvals**, **Evidence** and **Settings**.
 
 The app works fully from the keyboard: start with the "Skip to main content" link, and use Tab and Enter.
 
+In the demo, both AI accounts show as signed out, so use "Built-in template (no AI)" to try drafting.
+
 ## 2. Use the real app with Claude Code (macOS or Linux)
 
-Follow "Connect it to Claude Code" in the [README](../../README.md). The app then uses the real backend: approvals, contracts, revoking, AI drafts, the audit log and evidence export.
+Follow "Connect it to Claude Code" in the [README](../../README.md). The app then uses the real backend. The screens below look the same with mock data.
+
+### Get a contract
+
+On **Contracts**:
+
+- **Draft with AI** writes a first version for you.
+  1. Describe the task, then choose who drafts it: **Claude Code**, **Codex**, **Local model** or **Built-in template (no AI)**.
+  2. Claude Code and Codex use your existing sign-in. They ask you to agree each time, because your task description and the workspace path are sent to that company.
+  3. Press **Draft contract** and read every rule. **Show blast radius** lists what the draft adds and removes.
+  4. Press **Create contract…**, then **Create**. Until then the draft allows nothing. Creating it replaces the current contract and denies any approvals still waiting.
+- **New contract** opens an empty editor. New rules start as deny. **Check with backend** shows problems next to each field.
+- **Revoke contract…** and **Revoke rule…** take permissions away. The next request sees the change.
+
+Created contracts and revokes last until you close the app.
+
+### Test it: Safety drill
+
+1. Press **Run safety drill**. It checks your current contract against 20 known attacks. Nothing is run, and no AI is used.
+2. Each attack is marked **Blocked**, **Asks you first** or **Gets through**.
+3. If some get through, **Rules to add** lists the fixes. Press **Close these gaps…**, then **Add rules**. They only block or ask, never allow, and you can't undo them in the app.
+
+It is a fixed list. A full score doesn't mean nothing can go wrong.
+
+### Answer requests: Approvals
+
+Sensitive actions wait here with a countdown. **Approve** allows one action once. **Deny**, or no answer within two minutes, blocks it. On other screens a banner tells you something is waiting, and **Review** takes you there.
+
+### The outside-content banner
+
+After Claude reads a web page or uses an MCP tool, a banner says "Claude read outside content". From then on, commands and new sites wait for your approval, even ones your contract allows, because a page can hide instructions meant to trick Claude.
+
+Press **Clear…**, then **Clear**, if you trust what Claude read or have started a new Claude session. Pages fetched by an allowed program such as `curl` don't turn the banner on.
+
+### Remove what isn't used
+
+On an active contract, press **Find unused rules**. The app compares your allow rules with what Claude really did. **Remove … unused rule(s)…**, then **Remove**, takes the unused ones away. Claude may be blocked if it needs one later.
+
+### See what happened: Evidence
+
+**Audit history** lists each decision, without commands or prompts. **Export evidence report** writes a Markdown or JSON file and shows where it is. The report lists what is not verified.
+
+### Settings
+
+To draft with a model on your own computer, start LM Studio or Ollama, tick **Use a local AI model**, fill in the server address and model name, and press **Save and check**. Only addresses on this computer are accepted, and the settings are forgotten when the app closes. This has not been tried with a real model yet.
 
 ## 3. Try the hook without the app (developers, macOS or Linux)
 
@@ -37,7 +81,7 @@ With the example contract:
 
 - Operating-system isolation. An allowed program runs with your full rights.
 - Real sessions: the app uses a simulated one.
-- Windows native: the workspace sandbox refuses to run (fail closed).
+- Windows: you can look around with mock data, but the hook denies everything.
 
 ## Reporting a problem
 

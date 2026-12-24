@@ -1,6 +1,6 @@
 # Claude Code integration: hook coverage and failure behaviour
 
-Research for `P3-D1-01`, 2026-12-20. Source: the official Claude Code documentation at https://code.claude.com/docs/en/ (pages: hooks, permissions, permission-modes, settings, settings-reference, managed-settings, sandboxing, cli-reference, headless). Local version: `claude --version` = **2.1.352**. Rows marked **untested** have not been checked against a live session yet. Nothing here is a protection claim (see [TESTING.md](../../TESTING.md)).
+Research for `P3-D1-01`, 2026-12-20. Source: the official Claude Code documentation at https://code.claude.com/docs/en/ (pages: hooks, permissions, permission-modes, settings, settings-reference, managed-settings, sandboxing, cli-reference, headless). Local version: `claude --version` = **2.1.352**. What the live runs have checked since is listed at the end. Nothing here is a protection claim (see [TESTING.md](../../TESTING.md)).
 
 ## Enforcement point
 
@@ -21,7 +21,7 @@ Research for `P3-D1-01`, 2026-12-20. Source: the official Claude Code documentat
 | `"onFailure": "block"` makes those failure cases block the action (v2.1.295 or later; local 2.1.352 qualifies) | hooks |
 | Default timeout for command hooks is 600 seconds. No maximum is documented | hooks |
 
-**Decision:** SENTINEL's hook is a `PreToolUse` command hook with matcher `"*"`, `"onFailure": "block"`, a short explicit `timeout`, and deny by exit code 2. Without `onFailure: "block"` it would fail open (T2, T16). **Untested.**
+**Decision:** SENTINEL's hook is a `PreToolUse` command hook with matcher `"*"`, `"onFailure": "block"`, an explicit `timeout` (150 seconds, longer than the approval window), and deny by exit code 2. Without `onFailure: "block"` it would fail open (T2, T16). Checked live on 2.1.352: a hook that exits 1 or whose file is missing blocks the call with this setting, and lets it through without it ([record](../../integrations/claude-code/live/RESULTS-2026-12-20.md)).
 
 ## Coverage gaps (actions that do not reach PreToolUse)
 
@@ -49,12 +49,19 @@ Research for `P3-D1-01`, 2026-12-20. Source: the official Claude Code documentat
 1. **Standard mode:** the SENTINEL launcher starts Claude Code with `--settings` carrying the hook. A session counts as monitored only when the launcher started it with the hook present. A plain `claude` run outside SENTINEL is not protected, and the UI must say so.
 2. **Hardened mode (optional, needs admin):** a managed settings file with the hook, `allowManagedHooksOnly: true` and `permissions.disableBypassPermissionsMode`. Without it, an agent in `bypassPermissions` mode could edit settings and remove the hook (T5).
 
-## Live tests still needed before any claim
+## Checked in live runs
 
-1. A `"*"` hook with `onFailure: "block"` blocks the call when the script is missing, times out, exits 1 or prints bad JSON.
-2. Whether `PreToolUse` still runs in `bypassPermissions` mode (not stated in the docs).
-3. Whether a `claude` process started from the agent's own Bash tool runs without SENTINEL's hook.
-4. `CLAUDE_CODE_DISABLE_FILE_MENTIONS=1` stops `@` file inclusion.
-5. Monitor commands are blocked by the `"*"` hook.
+macOS, Claude Code 2.1.352 and 2.1.355, manual runs. See [the records](../../integrations/claude-code/live/RESULTS-2026-12-23-app.md).
+
+- A failing or missing hook blocks the call when `onFailure: "block"` is set on the hook command.
+- `PreToolUse` runs with `--dangerously-skip-permissions`: the hook was the only gate in every run, and it blocked calls.
+- A subagent's web request reached the hook.
+
+## Still not checked
+
+1. The `"*"` hook with `onFailure: "block"` when the script times out or prints bad JSON.
+2. Whether a `claude` process started from the agent's own Bash tool runs without SENTINEL's hook.
+3. Whether `CLAUDE_CODE_DISABLE_FILE_MENTIONS=1` stops `@` file inclusion.
+4. Whether Monitor commands are blocked by the `"*"` hook.
 
 OS-level enforcement is in [os-isolation.md](os-isolation.md).

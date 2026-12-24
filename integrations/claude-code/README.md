@@ -1,6 +1,6 @@
 # sentinel-hook (Claude Code PreToolUse hook)
 
-`P3-D1-02`. **Not yet protection.** This is a library plus binary with tests. The desktop app hosts the server it talks to, with a simulated session. The recorded runs inside Claude Code used the dev-only server: see [live/RESULTS-2026-12-20.md](live/RESULTS-2026-12-20.md) and [live/RESULTS-2026-12-21-approvals.md](live/RESULTS-2026-12-21-approvals.md).
+`P3-D1-02`. **Not verified protection.** This is a library plus binary with tests. The desktop app hosts the server it talks to, with a simulated session. Recorded runs inside Claude Code: [with the app](live/RESULTS-2026-12-23-app.md), and earlier with the dev-only server ([first run](live/RESULTS-2026-12-20.md), [approvals](live/RESULTS-2026-12-21-approvals.md)).
 
 ## Register
 

@@ -4,7 +4,7 @@ Task-level detail lives in [TASKS.md](TASKS.md). Current position lives in [STAT
 
 ## Deadline
 
-- **Submission deadline:** December 27, 2026, 9 AM Pacific. Build window December 20 to 26. Source: the team's master development spec. The official rules page (https://forgehacks-december-2026.devpost.com/rules) was not independently verified; recheck it before submitting.
+- **Submission deadline:** December 27, 2026, 9 AM Pacific. Build window December 20 to 26. Confirmed from the [official rules page](https://forgehacks-december-2026.devpost.com/rules) on December 20 (partn.md R6).
 - **Target schedule** (dates are targets; a phase still exits only on its exit criteria):
 
 | Date | Phases |
@@ -27,7 +27,7 @@ Task-level detail lives in [TASKS.md](TASKS.md). Current position lives in [STAT
 ## P0: Foundation and repository
 
 - **Goal:** repository, governance, foundation docs, toolchain pinned and licence-checked.
-- **D1:** `P0-D1-01` repository (done). `P0-D1-02` foundation docs (in progress). `P0-D1-03` toolchain and licence verification. `P0-D1-04` pin versions and check commands. `P0-D1-05` CI baseline and develop protection.
+- **D1:** `P0-D1-01` repository (done). `P0-D1-02` foundation docs (done). `P0-D1-03` toolchain and licence verification. `P0-D1-04` pin versions and check commands. `P0-D1-05` CI baseline and develop protection.
 - **D2:** `P0-D2-01` accept invitation and confirm clone. `P0-D2-02` review INTERFACES.md draft. `P0-D2-03` licence checks for frontend libraries.
 - **Depends on:** nothing. `P0-D2-02` depends on `P0-D1-02`.
 - **Exit:** foundation docs merged to develop. Pinned toolchain and check commands recorded in CONTRIBUTING.md. CI runs on PRs into develop. Both developers can clone and work on a branch.

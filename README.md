@@ -2,11 +2,17 @@
 
 **A deny-by-default permission contract between an AI agent and your computer.**
 
-AI coding agents read files, run commands and call the network on your behalf. SENTINEL checks each supported action against a contract you approved, before the action runs. If no rule allows it, the answer is no. SENTINEL itself runs entirely on your machine.
+AI coding agents read files, run commands and go online with all your rights. One hidden instruction in a web page can be enough to leak a key or delete work, and people stop reading "Allow this?" prompts.
 
-The first supported agent is Claude Code. SENTINEL is an entry for ForgeHacks, December 2026 (AI + Cybersecurity).
+SENTINEL checks each supported action against a contract you approved, before the action runs. If no rule allows it, the answer is no. AI can help you write the contract, but it never decides what runs. SENTINEL itself runs entirely on your machine, and the first supported agent is Claude Code.
+
+![The Safety drill screen. It reads "18 blocked, 2 ask you first, 0 get through" and lists attacks such as reading a .env file and reading an SSH key, each marked Blocked.](docs/images/safety-drill.png)
+
+*The safety drill, after adding the 6 rules it suggested. Before that, 6 of the 20 attacks would have got through. Shown in a browser connected to the real backend, with made-up data and a simulated session.*
 
 > **Status: working prototype, not verified protection.** The decision path below is real and tested, but sessions are still simulated and there is no operating-system isolation. No platform is listed as protected in [TESTING.md](TESTING.md).
+
+SENTINEL is an entry for ForgeHacks, December 2026 (AI + Cybersecurity).
 
 ## How it works
 
@@ -31,6 +37,10 @@ flowchart LR
 - **It tests your rules for you.** The safety drill checks your contract against 20 known attacks, shows which would get through, and offers rules that close the gaps. Nothing is run.
 - **It gets stricter when it should.** After the agent reads a web page or uses an MCP tool, commands and new sites wait for your OK, because text on that page could be steering the agent.
 - **It leaves evidence.** Each decision is recorded locally before the answer is sent. If recording fails, an allow becomes a deny. The log holds no commands, prompts or tokens.
+
+![The Approvals screen. A banner says Claude read outside content, and that commands and new sites now need your OK. Below it, the command ls waits with Approve and Deny buttons.](docs/images/held-command.png)
+
+*After the agent read a web page, even `ls` waits for you. Same setup as above. This test run gave one minute to answer; the app gives two.*
 
 ## What works today
 
@@ -147,7 +157,7 @@ The [security suite](tests/security) sends about 500 bypass attempts through the
 | `apps/desktop/` | Desktop app: React in `src/`, Tauri in `src-tauri/` |
 | `tests/security/` | Security suite |
 
-More: [architecture](ARCHITECTURE.md), [interfaces](INTERFACES.md), [security policy](SECURITY.md), [status](STATUS.md), [contributing](CONTRIBUTING.md), [third-party notices](THIRD_PARTY_NOTICES.md).
+More: [quickstart](docs/user-guide/quickstart.md), [architecture](ARCHITECTURE.md), [interfaces](INTERFACES.md), [security policy](SECURITY.md), [status](STATUS.md), [contributing](CONTRIBUTING.md), [third-party notices](THIRD_PARTY_NOTICES.md).
 
 ## Team
 

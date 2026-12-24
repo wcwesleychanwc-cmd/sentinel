@@ -94,13 +94,12 @@ The full threat analysis is in [docs/threat-model/THREAT_MODEL.md](docs/threat-m
 | Risk | Why it matters | Next step | Owner |
 |------|----------------|-----------|-------|
 | Cedar fit | Cedar was evaluated in `P2-D1-01` and not adopted: a forbid that errors is skipped, so a permit can still allow, and `like` lets `*` cross `/`. Matching is plain Rust in `P2-D1-03` (`crates/sentinel-policy`), and a malformed rule fails the whole evaluation closed | Path normalization before evaluation (`P4-D1-01`). Results are deterministic in-process only; not tested across processes or platforms | D1 |
-| Claude Code hook coverage | Hooks fail open by default, and some actions (`@` mentions, skill shell commands) never reach PreToolUse. Shell execution can bypass per-tool rules | Coverage table in [docs/architecture/claude-code-hooks.md](docs/architecture/claude-code-hooks.md). Live tests still needed. Enforce at the OS layer, not only at the hook | D1 |
+| Claude Code hook coverage | Hooks fail open by default, and some actions (`@` mentions, skill shell commands) never reach PreToolUse. Shell execution can bypass per-tool rules | Coverage table in [docs/architecture/claude-code-hooks.md](docs/architecture/claude-code-hooks.md). Three live runs are recorded in [integrations/claude-code/live](integrations/claude-code/live/RESULTS-2026-12-23-app.md). Enforce at the OS layer, not only at the hook | D1 |
 | Windows native isolation | No practical unprivileged filesystem or network mechanism found for this build ([docs/architecture/os-isolation.md](docs/architecture/os-isolation.md)) | Job Objects for lifecycle only. Native Windows enforcement unsupported; WSL2 uses the Linux recipe | D1 |
 | Sandbox escapes | Confinement may be bypassed through allowed resources, child processes or kernel bugs | Security tests in `tests/security/`. State residual risk in [SECURITY.md](SECURITY.md) | D1 |
-| MCP SDK compatibility | Official SDK version, licence and transport compatibility unverified | Verify in `P0-D1-03` | D1 |
-| Tauri 2 compatibility | Pinned toolchain and plugin versions unverified | Verify in `P0-D1-03` and `P0-D1-04` | D1 |
+| MCP gateway | Not built. MCP tools are checked by name through the Claude Code hook, not by their arguments | The official SDK (`rmcp` 3.16.0) passed the `P0-D1-03` check. The gateway is not in this release | D1 |
 | Model latency and quality | Could slow contract proposals. Output is untrusted | Output is always advisory and validated by `validate_contract`. Templates are the fallback | D1 |
-| Cloud key exposure and data egress | An API key could leak through logs or exports. Intent text leaves the machine | Keychain storage, write-only key, redacted Debug, consent per provider, no automatic cloud fallback (`P6-D1-04`) | D1 |
+| Data sent to an AI provider | When Claude Code or Codex drafts a contract, the task description and workspace path leave the machine | Consent for each request, no automatic fallback, no API keys stored. Cloud API keys (`P6-D1-04`) are not in this release | D1 |
 
 ## Logical target layout
 
