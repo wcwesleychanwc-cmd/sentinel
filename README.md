@@ -28,14 +28,20 @@ flowchart LR
 - **AI drafts, rules decide.** A model can suggest a contract. It cannot approve one, and it never decides whether an action runs. Those decisions come from plain Rust code with fixed rules.
 - **Failing means no.** If the backend is down, slow, or gets something it can't parse, the hook blocks the action.
 - **You stay in control.** Sensitive actions wait for your approval, which works once and expires after two minutes. You can revoke a rule at any time, and the next request sees the change.
+- **It tests your rules for you.** The safety drill checks your contract against 20 known attacks, shows which would get through, and offers rules that close the gaps. Nothing is run.
+- **It gets stricter when it should.** After the agent reads a web page or uses an MCP tool, commands and new sites wait for your OK, because text on that page could be steering the agent.
 - **It leaves evidence.** Each decision is recorded locally before the answer is sent. If recording fails, an allow becomes a deny. The log holds no commands, prompts or tokens.
 
 ## What works today
 
 | Part | State |
 |------|-------|
-| Checking Claude Code actions through the hook | Works on macOS. [Recorded live run](integrations/claude-code/live/RESULTS-2026-12-21-approvals.md) |
+| Checking Claude Code actions through the hook | Works on macOS. Recorded live runs [with the app](integrations/claude-code/live/RESULTS-2026-12-23-app.md) and [with approvals](integrations/claude-code/live/RESULTS-2026-12-21-approvals.md) |
 | Approvals, revoking and audit log in the desktop app | Connected to the real backend, with a simulated session |
+| Safety drill, and rules that close the gaps it finds | Works in the app against the real backend. It uses the same code that decides real requests |
+| Outside-content lock | Works through the real hook ([SEC-11](tests/security/tests/sec11_outside_content.rs)). Turns on after an allowed web fetch or MCP call, until you clear it |
+| Helpful blocks | A blocked agent is told what the contract does allow and that retrying won't help |
+| Unused rules | The app shows which allow rules the agent never used and removes them after you confirm |
 | Evidence reports (JSON or Markdown) | Work, and list everything that is not verified |
 | Contract editor and Blast Radius view | Connected to the real backend. Creating a contract replaces the active one |
 | Contract drafts from AI | The app's backend can draft with your own Claude Code or Codex sign-in (tested for real on macOS) or a local model you turn on in Settings (tested against a fake server). The "Draft with AI" screen shows the rules and what changes, and creates nothing until you confirm |
@@ -102,7 +108,9 @@ npx -y pnpm@12.30.1 --filter @sentinel/desktop exec vite
    claude
    ```
 
-Ask it to read `hello.txt` (allowed), read `secret.txt` with its Read tool (denied), and run `git status` (waits for you in the app's Approvals screen).
+Ask it to read `hello.txt` (allowed), read `secret.txt` with its Read tool (denied), and run `git status` (waits for you in the app's Approvals screen). Then ask it to fetch `https://example.com/` and run `ls`: the app shows that outside content was read, and `ls` now waits for you too.
+
+Then open **Safety drill** in the app and run it. The example contract lets several attacks through, so you can watch the drill close them.
 
 If the app isn't connected, its screens say why and what to do. Every start makes a new token, so run step 4 again after restarting the app.
 
@@ -112,6 +120,8 @@ If the app isn't connected, its screens say why and what to do. Every start make
 - **An allowed shell program can switch the hook off.** SENTINEL always blocks the agent's file tools from changing `.claude/`, where the hook is registered. A shell program you allow could still change it.
 - **The hook is the only gate.** An allowed program runs with your full user rights, and some Claude Code features, such as `@` file mentions, never reach the hook.
 - **A file can change between the check and the action.** This includes swapping a folder for a symlink. After an approval, SENTINEL checks the path again, but a small gap remains.
+- **The safety drill is a fixed list.** A full score means those 20 attacks are covered, not that nothing can go wrong.
+- **The outside-content lock has gaps.** It doesn't notice pages fetched by an allowed shell program such as `curl`. While it is on, file edits, and sites the agent has already used, still go through.
 - **Created contracts and revokes last until the app restarts.** The contract file is not changed.
 - **The audit log is not tamper-proof.** A program running as you can edit it. If it is deleted while the app runs, SENTINEL denies new actions.
 

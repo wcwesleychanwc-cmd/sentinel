@@ -9,7 +9,8 @@
     { "id": "rul_01J9Z3K8V0XQ7T5R2M4NRBX002", "contractId": "ctr_01J9Z3K8V0XQ7T5R2M4NDEV001", "effect": "allow", "actionKind": "file_write", "resource": "/WORKSPACE/**", "description": "Write the workspace", "enabled": true },
     { "id": "rul_01J9Z3K8V0XQ7T5R2M4NRBX003", "contractId": "ctr_01J9Z3K8V0XQ7T5R2M4NDEV001", "effect": "deny", "actionKind": "file_read", "resource": "/WORKSPACE/secret.txt", "description": "Secret file stays unreadable", "enabled": true },
     { "id": "rul_01J9Z3K8V0XQ7T5R2M4NRBX004", "contractId": "ctr_01J9Z3K8V0XQ7T5R2M4NDEV001", "effect": "allow", "actionKind": "shell_exec", "resource": "ls", "enabled": true },
-    { "id": "rul_01J9Z3K8V0XQ7T5R2M4NRBX006", "contractId": "ctr_01J9Z3K8V0XQ7T5R2M4NDEV001", "effect": "require_approval", "actionKind": "shell_exec", "resource": "git", "description": "Git needs a human yes", "enabled": true }
+    { "id": "rul_01J9Z3K8V0XQ7T5R2M4NRBX006", "contractId": "ctr_01J9Z3K8V0XQ7T5R2M4NDEV001", "effect": "require_approval", "actionKind": "shell_exec", "resource": "git", "description": "Git needs a human yes", "enabled": true },
+    { "id": "rul_01J9Z3K8V0XQ7T5R2M4NRBX007", "contractId": "ctr_01J9Z3K8V0XQ7T5R2M4NDEV001", "effect": "allow", "actionKind": "network_connect", "resource": "example.com:443", "description": "A harmless site to try the outside-content lock", "enabled": true }
   ],
   "approvedAt": "2026-12-20T00:00:00Z",
   "provenance": "simulated",

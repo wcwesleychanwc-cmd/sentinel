@@ -26,7 +26,10 @@ Developers who let AI agents work on their own machines, and small teams that wa
 2. You review and confirm it. Nothing takes effect until you do.
 3. Before each supported Claude Code action, a hook asks SENTINEL. The answer is allow, deny, or wait for a person.
 4. Approvals work once and expire after two minutes. You can revoke a rule at any time.
-5. Decisions go into a local log, and you can export a report that also states what has not been verified.
+5. A safety drill checks your contract against 20 known attacks, such as reading an SSH key or uploading a file. It shows what would get through and offers rules that close the gaps.
+6. After the agent reads a web page or uses an MCP tool, commands and new sites wait for your OK until you clear the lock. That limits what instructions hidden in a page can do.
+7. When something is blocked, the agent is told what it may do instead, so it doesn't waste effort retrying.
+8. Decisions go into a local log. From it, SENTINEL can show which rules the agent never used and remove them, and export a report that also states what has not been verified.
 
 **TO CONFIRM:** the drafting screen in the app window. It works in a browser against the real backend with both accounts, but nobody has clicked through it in the desktop app yet.
 
@@ -56,6 +59,8 @@ We tested this for real on macOS. Three made-up tasks, each run with both Claude
 
 **TO CONFIRM:** a run with a local model on our own hardware.
 
+Everything after the draft uses no AI. The drill, the lock, the hints and the unused-rule check are ordinary code, so they make no AI requests and give the same answer every time.
+
 We also used AI coding tools, including Claude Code, to build SENTINEL. Both developers review changes, and automated checks run on each pull request.
 
 ## Impact
@@ -64,15 +69,18 @@ SENTINEL replaces a stream of permission prompts with one decision you make up f
 
 ## What we tested
 
-- In a recorded run with real Claude Code on macOS, SENTINEL allowed a normal file read, blocked a protected file, and paused two `git` commands. One was approved and ran; the other was denied and didn't. This run used our development server, and a script gave the two answers in place of a person. The fake secret never appeared in the session transcript.
+- In a recorded run with real Claude Code and the desktop app on macOS, SENTINEL allowed `ls`, blocked a command with no rule, and allowed a web page to be read. After that it held the same `ls` until the approval window ran out. Claude read the block message and moved on without retrying.
+- In an earlier recorded run, SENTINEL allowed a normal file read, blocked a protected file, and paused two `git` commands. One was approved and ran; the other was denied and didn't. This run used our development server, and a script gave the two answers in place of a person. The fake secret never appeared in the session transcript.
 - About 500 bypass attempts go through the real hook and backend. They include disguised tool names, shell tricks, path escapes and malformed input. None got through.
-- With all open changes merged together, 573 Rust tests and 284 frontend tests pass. **TO CONFIRM:** update these numbers on the final commit.
+- With all open changes merged together, 611 Rust tests and 321 frontend tests pass. **TO CONFIRM:** update these numbers on the final commit.
 
 ## What it does not do yet
 
 - There is no operating-system isolation. An allowed program runs with your full rights.
 - Shell rules look at the program name, not its arguments. If you allow `cat`, it can read any file you can.
 - The agent's file tools can't change the settings that turn SENTINEL on, but a shell program you allow could.
+- The safety drill is a fixed list of attacks, so a full score is not a guarantee.
+- The outside-content lock doesn't notice pages fetched by an allowed shell program, and it doesn't hold file edits.
 - Some Claude Code features, such as `@` file mentions, don't go through the hook.
 - Windows is not supported yet: the app builds there, but the hook denies everything.
 - The session is simulated, and we don't claim verified protection on any platform.

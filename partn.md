@@ -468,8 +468,9 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - **Unused rules:** shows which rules Claude never used and removes them in one click.
 
   What I need from you:
-  1. **Approve the shared interface first** (the PR that adds this request). `INTERFACES.md` goes to v0.5.0 with five new operations. Nothing existing changes. It also adds mock data for the new screens to your `transport/mock.ts` and three files in `tests/fixtures`.
-  2. **Your files:** the screens PR will add `src/screens/SafetyDrill.tsx` and `src/components/RuleUsageSection.tsx`, and change `App.tsx`, `Contracts.tsx` and `styles.css`. I'm building them to save you time. Change any wording or styling you like.
-  3. **Demo video:** the drill would make a good opening. Run it on a loose contract, show the gaps, close them, run it again.
-  - **Cutoff:** anything here that isn't working by the end of December 24 is dropped. R22 still comes first.
+  1. **Approve the shared interface first** (#93, the PR that adds this request). `INTERFACES.md` goes to v0.5.0 with five new operations. Nothing existing changes. It also adds mock data for the new screens to your `transport/mock.ts` and three files in `tests/fixtures`.
+  2. **Your files:** the screens PR (#95) adds `src/screens/SafetyDrill.tsx` and `src/components/RuleUsageSection.tsx`, and changes `App.tsx`, `Contracts.tsx` and `styles.css`. I built them to save you time. Change any wording or styling you like.
+  3. **Demo video:** I drafted `demo/demo-script.md` around the real app, opening with the drill. This replaces step 5 of R22. The file is yours, so change anything. The live Claude scenes have to be recorded on my Mac, because the hook denies everything on Windows.
+  4. **Review order:** #93, then #94 (backend), #95 (screens), then the final documents PR that updates this request.
+  - **State on December 23:** all four work. I clicked through them in Chrome against the real backend, and ran helpful blocks and the lock with real Claude Code on macOS. R22 still comes first.
 - **Notes:**
