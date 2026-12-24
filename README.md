@@ -6,7 +6,7 @@ AI coding agents read files, run commands and go online with all your rights. On
 
 SENTINEL checks each supported action against a contract you approved, before the action runs. If no rule allows it, the answer is no. AI can help you write the contract, but it never decides what runs. SENTINEL itself runs entirely on your machine, and the first supported agent is Claude Code.
 
-![The Safety drill screen. It reads "18 blocked, 2 ask you first, 0 get through" and lists attacks such as reading a .env file and reading an SSH key, each marked Blocked.](docs/images/safety-drill.png)
+![The Safety drill screen. It reads "19 blocked, 1 asks you first, 0 get through" and lists attacks such as reading a .env file and reading an SSH key, each marked Blocked.](docs/images/safety-drill.png)
 
 *The safety drill, after adding the 6 rules it suggested. Before that, 6 of the 20 attacks would have got through. Shown in a browser connected to the real backend, with made-up data and a simulated session.*
 
@@ -36,7 +36,7 @@ flowchart LR
 - **You stay in control.** Sensitive actions wait for your approval, which works once and expires after two minutes. You can revoke a rule at any time, and the next request sees the change.
 - **It tests your rules for you.** The safety drill checks your contract against 20 known attacks, shows which would get through, and offers rules that close the gaps. Nothing is run.
 - **It gets stricter when it should.** After the agent reads a web page or uses an MCP tool, commands and new sites wait for your OK, because text on that page could be steering the agent.
-- **It leaves evidence.** Each decision is recorded locally before the answer is sent. If recording fails, an allow becomes a deny. The log holds no commands, prompts or tokens.
+- **It leaves evidence.** Each decision the backend makes is recorded locally before the answer is sent. If recording fails, an allow becomes a deny. The log holds no commands, prompts or tokens.
 
 ![The Approvals screen. A banner says Claude read outside content, and that commands and new sites now need your OK. Below it, the command ls waits with Approve and Deny buttons.](docs/images/held-command.png)
 
@@ -54,7 +54,7 @@ flowchart LR
 | Unused rules | The app shows which allow rules the agent never used and removes them after you confirm |
 | Evidence reports (JSON or Markdown) | Work, and list everything that is not verified |
 | Contract editor and Blast Radius view | Connected to the real backend. Creating a contract replaces the active one |
-| Contract drafts from AI | The app's backend can draft with your own Claude Code or Codex sign-in (tested for real on macOS) or a local model you turn on in Settings (tested against a fake server). The "Draft with AI" screen shows the rules and what changes, and creates nothing until you confirm |
+| Contract drafts from AI | The app's backend can draft with your own Claude Code or Codex sign-in (tested for real on macOS) or a local model you turn on in Settings (two small models were tried: some drafts were valid, and SENTINEL rejected the others). Claude Code and Codex send your task and the workspace path to that company, so the app asks first. The "Draft with AI" screen shows the rules and what changes, and creates nothing until you confirm |
 | Operating-system isolation | Not built |
 | Windows | The app [builds](https://github.com/wcwesleychanwc-cmd/sentinel/actions/runs/51197099248), but can't connect to an agent yet, and the hook denies everything |
 

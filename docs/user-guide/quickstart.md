@@ -61,7 +61,7 @@ On an active contract, press **Find unused rules**. The app compares your allow 
 
 ### See what happened: Evidence
 
-**Audit history** lists each decision, without commands or prompts. **Export evidence report** writes a Markdown or JSON file and shows where it is. The report lists what is not verified.
+**Audit history** lists each decision the backend made, without commands or prompts. Open one to see the rules behind it. Calls the hook refuses itself, such as a web search, are blocked but not listed. **Export evidence report** writes a Markdown or JSON file and shows where it is. The report lists what is not verified.
 
 ### Settings
 

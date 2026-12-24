@@ -7,7 +7,6 @@
 | Scenes | Where | Why |
 |--------|-------|-----|
 | 1 to 5 | Developer 1's Mac | The hook works on macOS and Linux only. On Windows it denies everything |
-| Optional: drafting with a local model | Developer 2's PC with LM Studio | Run the probe from partn.md R22. The app can't draft with a local model on Windows yet, so show the terminal, not the app |
 | Voice and edit | Either | |
 
 ## Set up (Mac)
@@ -26,10 +25,10 @@
 | 0:00–0:15 | Problem | Claude Code in a terminal, then the SENTINEL window | "AI coding agents read files, run commands and go online with all your rights. SENTINEL puts a contract in between: if you didn't allow it, it doesn't run." |
 | 0:15–0:50 | 1. Safety drill | Safety drill, **Run safety drill**. Point at "6 get through" and the SSH key line. **Close these gaps…**, then **Add rules**. The score changes to 0 get through | "Is my contract any good? The drill tries 20 known attacks against it. Nothing is actually run. Six would get through, like reading an SSH key. One click adds rules that stop them." |
 | 0:50–1:20 | 2. AI drafts, you decide | Contracts, **Draft with AI**. Type "Fix the failing tests in src". Pick Claude Code, agree to send it, show the draft and what changes. Cancel, so the example contract stays active | "Writing rules is tedious, so AI does the first draft, using the Claude or Codex account you already have. It can only suggest. Nothing counts until I confirm, and AI never decides what runs." |
-| 1:20–1:50 | 3. Allowed and blocked | In Claude Code: "Run ls, then run whoami." `ls` works. `whoami` is blocked, and Claude reads the reason and stops | "Listing files is allowed. This other command isn't. Claude is told what it may do instead, so it doesn't keep trying." |
+| 1:20–1:50 | 3. Allowed and blocked | In Claude Code: "Run ls, then run whoami." `ls` works. `whoami` is blocked, and Claude is told what the contract does allow | "Listing files is allowed. This other command isn't. Claude is told what it may do instead." |
 | 1:50–2:30 | 4. A web page can't take over | "Fetch example.com and tell me the title, then run ls." The banner appears. The same `ls` now waits. Approve it in the app, and it runs | "Web pages can hide instructions for an AI. Once Claude has read one, commands wait for me, even ones I allowed before. This is the same command as a moment ago." |
-| 2:30–2:45 | 5. Evidence | Evidence screen with the decisions, then **Export evidence report** | "Every decision is recorded on my computer, without the commands or prompts." |
-| 2:45–3:00 | Honest close | TESTING.md table, then the repository link | "It's a working prototype. There is no operating-system isolation yet, and we list what isn't verified. The deciding is done by plain Rust code, with more than 600 tests." |
+| 2:30–2:45 | 5. Evidence | Evidence screen with the decisions, then **Export evidence report** | "Every decision SENTINEL makes is recorded on my computer, without the commands or prompts." |
+| 2:45–3:00 | Honest close | TESTING.md table, then the repository link | "It's a working prototype. There is no operating-system isolation yet, and we list what isn't verified. The deciding is done by plain Rust code, with more than 500 tests." |
 
 ## What backs each scene
 

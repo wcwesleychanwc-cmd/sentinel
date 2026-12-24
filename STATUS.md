@@ -12,24 +12,24 @@ Everything below is on the branch `docs/d1-final` (#96), which holds every open 
 - **Approvals, revoking, the audit log and evidence reports**, in the desktop app against the real backend.
 - **Safety drill** (20 fixed attacks), **outside-content lock**, **hints on blocked actions** and **unused rules**. None of them uses AI.
 - **Contract drafts** from the user's own Claude Code or Codex sign-in, run for real on macOS, or from a built-in template.
-- **Tests:** 611 Rust and 321 frontend tests pass with all open work merged together. The Rust tests ran on macOS. CI runs them on Linux.
+- **Tests:** 614 Rust results (89 of them generated type checks) and 330 frontend tests pass with all open work merged together. The Rust tests ran on macOS. CI runs them on Linux.
 
 ## What doesn't
 
 - No operating-system isolation. An allowed program runs with the user's full rights.
 - A link swapped in between the check and the action can still escape the workspace. The test for it is kept and ignored.
 - The session is simulated. SENTINEL doesn't launch or stop Claude Code itself.
-- Drafting with a local model has only been tested against fake servers.
+- Small local models often write an invalid draft, which SENTINEL rejects. Two were tried through LM Studio.
 - Drafting with Claude Code or Codex has not been tried in the app window, only in a browser against the real backend.
 - Windows: the app builds, but the hook denies everything.
 - Not in this release: Live Lens, the Sessions screen, cloud API keys and an MCP gateway. See [TASKS.md](TASKS.md).
 
 ## What's left before December 27, 9:00 AM Pacific
 
-1. **Reviews.** Developer 2 approves the open PRs. #75 and #81 still show "changes requested" from before their fixes. Requests R22 and R23 in [partn.md](partn.md) are open, including approval of interface v0.5.0 (#93).
+1. **Reviews.** Developer 2 has approved every open PR except #93, #94 and #96. Their requested changes are made and wait for another look.
 2. **One merge.** #96 goes into `develop`, then `develop` into `main` with a tag. The steps are in the [release checklist](docs/submission.md#release-checklist-december-26-internal).
 3. **Demo video**, 3 minutes or less, from the [script](demo/demo-script.md).
-4. **Devpost form**, from the [submission text](docs/submission.md), after its TO CONFIRM items are settled.
+4. **Devpost form**, from the [submission text](docs/submission.md).
 
 ## Capability status
 
@@ -45,7 +45,7 @@ Everything below is on the branch `docs/d1-final` (#96), which holds every open 
 | Controlled execution and isolation, Windows WSL2 | No | No |
 | Blast Radius | Yes | No |
 | Audit and evidence | Yes | No |
-| Local AI (LM Studio, Ollama) | Yes, tested against a fake server only | No |
+| Local AI (LM Studio, Ollama) | Yes. Tried with two real models in LM Studio, not in Ollama | No |
 | Cloud providers with API keys | No, dropped for the deadline | No |
 | Application UI | Yes (Status, Contracts, Safety drill, Approvals, Evidence, Settings). No Live Lens or Sessions screen | No |
 

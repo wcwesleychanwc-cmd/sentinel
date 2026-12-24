@@ -1,6 +1,6 @@
 # ForgeHacks submission text (draft)
 
-`P8-D1-02`. Text for the Devpost form. Track: **AI + Cybersecurity**. Items marked **TO CONFIRM** must be settled or removed before submitting. The checklists at the end are for us and are not part of the submission.
+`P8-D1-02`. Text for the Devpost form. Track: **AI + Cybersecurity**. The checklists at the end are for us and are not part of the submission.
 
 ## Title
 
@@ -30,7 +30,7 @@ Developers who let AI agents work on their own machines, and small teams that wa
 2. **Every supported action is checked first.** Before Claude Code acts, a hook asks SENTINEL. The answer is allow, deny, or wait for a person. An approval works once and expires after two minutes.
 3. **You can test the contract.** The safety drill judges 20 known attacks, such as reading an SSH key or uploading a file. It shows what would get through and offers rules that close the gaps. Nothing is run.
 4. **It gets stricter after outside content.** Once the agent has read a web page or used an MCP tool, commands and new sites wait for your OK until you clear the lock. That limits what instructions hidden in a page can do.
-5. **It tells the agent what it may do.** A blocked agent learns what the contract does allow, so it has no reason to keep retrying.
+5. **It tells the agent what it may do.** A blocked agent learns what the contract does allow, so it can choose something that works.
 6. **It leaves a record.** Decisions go into a local log. From it, SENTINEL finds rules the agent never used, so you can remove them, and exports a report that also says what has not been verified.
 
 ## How we use AI
@@ -48,9 +48,7 @@ You don't need a powerful computer or an API key. SENTINEL can use the Claude Co
 
 We tested drafting for real on macOS. Three made-up tasks, each run with both Claude Code and Codex, gave six valid contracts in 3 to 13 seconds. That is a small check, not a benchmark. We also accepted a draft in the drafting screen, connected to the real backend: a file write stayed blocked until we confirmed the contract, and was allowed after.
 
-**TO CONFIRM:** a run with a local model on our own hardware. So far the local model client has only been tested against fake servers.
-
-**TO CONFIRM:** one draft with Claude Code in the app window. The screen works there with the built-in template, and with both accounts in a browser against the real backend.
+We also tried two small local models on our own hardware. A local model produced valid drafts for some tasks, and SENTINEL rejected the invalid ones.
 
 We also used AI coding tools, including Claude Code, to build SENTINEL. Automated checks run on each pull request, and the developers review each other's work.
 
@@ -80,10 +78,10 @@ One concrete case: our example contract looks reasonable, but the drill found 6 
 
 ## What works today, and how we know
 
-- **Real Claude Code with the desktop app** (recorded run, macOS). SENTINEL allowed `ls`, blocked a command with no rule, and allowed a web page to be read. After that it held the same `ls` until the approval window ran out. Claude read the block message and moved on without retrying.
+- **Real Claude Code with the desktop app** (recorded run, macOS). SENTINEL allowed `ls`, blocked a command with no rule, and allowed a web page to be read. After that it held the same `ls` until the approval window ran out. Claude was told why, and what the contract does allow.
 - **Approvals** (earlier recorded run). SENTINEL allowed a normal file read, blocked a protected file, and paused two `git` commands. One was approved and ran; the other was denied and didn't. This run used our development server, and a script gave the two answers in place of a person. The fake secret never appeared in the session transcript.
 - **Bypass attempts.** About 500 go through the real hook and backend in our automated tests: disguised tool names, shell tricks, path escapes and malformed input. None got through.
-- **Automated tests.** With all open changes merged together, 611 Rust tests and 321 frontend tests pass. **TO CONFIRM:** update these numbers on the final commit.
+- **Automated tests.** With all open changes merged together, more than 500 Rust tests and 330 frontend tests pass.
 
 The recorded runs are in [integrations/claude-code/live](../integrations/claude-code/live/RESULTS-2026-12-23-app.md), and the attack tests are in [tests/security](../tests/security).
 
@@ -123,8 +121,7 @@ Rust, Tauri 2, React 19, TypeScript, Vite, SQLite, React Aria Components, Serde,
 
 ## Before submitting (internal)
 
-- [ ] Settle every **TO CONFIRM** above.
-- [ ] Update the test counts on the final commit.
+- [ ] Check the test counts on the final commit (614 Rust results include 89 generated type checks, so the text says "more than 500").
 - [ ] Public demo video, 3 minutes or less, with the link added.
 - [ ] Track set to **AI + Cybersecurity**.
 - [ ] Screenshots and the architecture diagram uploaded (see "Images for the form").
@@ -139,7 +136,7 @@ The branch of #96 (`docs/d1-final`) already contains every open PR except the De
 1. [ ] Developer 2 has approved every PR from #69 to #96 (Developer 1 has approved #85). Any fix goes on the PR it belongs to and is merged up to `docs/d1-final`.
 2. [ ] CI and `ci-cross-platform-build` pass on the last commit of `docs/d1-final`.
 3. [ ] Change the base of #96 to `develop`, get it approved, and merge it with a **merge commit**, not a squash. PRs based on `develop` then show as merged. Close the others with a comment that points to #96; their commits are in it.
-4. [ ] On `develop`: run all tests again and put the final counts in this text and in the demo script.
+4. [ ] On `develop`: run all tests again and check the counts in this text and in the demo script.
 5. [ ] Follow the README from a clean clone on a Mac, as a judge would.
 6. [ ] Open a PR from `develop` to `main`, merge it with a merge commit, and tag it `v0.1.0`.
 7. [ ] Leave the Dependabot PRs (#34 to #36) until after December 27.

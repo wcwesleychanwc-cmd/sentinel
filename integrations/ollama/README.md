@@ -4,7 +4,7 @@
 
 It speaks two local dialects: **Ollama**, and **OpenAI-compatible** servers such as **LM Studio**. Both are loopback only, and in both nothing leaves the machine.
 
-**Status: real-model run pending.** The tests use fake servers. Neither dialect has yet been run against a real model in this repository. The Groq probe below is a one-off check of the prompt and parser with two hosted models.
+**Status: tried with two real models.** On December 23, LM Studio on a PC with an 8 GB graphics card drafted three made-up tasks. `meta-llama-3.1-8b-instruct` gave 1 valid draft and `google/gemma-3-4b` gave 2; the rest broke a rule and were rejected. Drafts took 2 to 5 seconds once the model was loaded. A small sample, not a benchmark. The Ollama dialect has not been run against a real model, and the automated tests use fake servers. The Groq probe below is a one-off check of the prompt and parser with two hosted models.
 
 ## What it does
 
