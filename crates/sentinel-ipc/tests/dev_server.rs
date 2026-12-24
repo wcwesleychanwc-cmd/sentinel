@@ -7,6 +7,7 @@ use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStderr, Command, ExitStatus, Stdio};
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -79,6 +80,28 @@ impl Drop for Scratch {
     }
 }
 
+/// Built once and then started directly: on macOS every `cargo run` replaces the binary, so tests running at
+/// the same time could start a missing or half-written file.
+fn dev_server_bin() -> &'static Path {
+    static BIN: OnceLock<PathBuf> = OnceLock::new();
+    BIN.get_or_init(|| {
+        let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
+        let out = Command::new(cargo)
+            .args(["build", "-q", "--message-format=json", "--manifest-path"])
+            .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml"))
+            .args(["-p", "sentinel-ipc", "--example", "dev_server"])
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "building dev_server failed");
+        String::from_utf8_lossy(&out.stdout)
+            .lines()
+            .filter_map(|l| serde_json::from_str::<serde_json::Value>(l).ok())
+            .filter(|v| v["target"]["name"] == "dev_server")
+            .find_map(|v| v["executable"].as_str().map(PathBuf::from))
+            .expect("dev_server path in cargo output")
+    })
+}
+
 /// A running dev server. Killed on drop, so a failing test does not leave a server behind.
 struct Server {
     child: Child,
@@ -93,20 +116,8 @@ impl Server {
     }
 
     fn spawn_with(scratch: &Scratch, contract: &Path, extra: &[&str]) -> Self {
-        let cargo = std::env::var("CARGO").unwrap_or_else(|_| "cargo".to_owned());
-        let mut child = Command::new(cargo)
-            .args([
-                "run",
-                "-q",
-                "--manifest-path",
-                concat!(env!("CARGO_MANIFEST_DIR"), "/Cargo.toml"),
-                "-p",
-                "sentinel-ipc",
-                "--example",
-                "dev_server",
-                "--",
-                "--contract",
-            ])
+        let mut child = Command::new(dev_server_bin())
+            .arg("--contract")
             .arg(contract)
             .arg("--socket")
             .arg(scratch.socket())
@@ -201,7 +212,7 @@ impl Drop for Server {
     }
 }
 
-/// Request log lines start with a UTC timestamp. Cargo's build warnings also reach this stderr.
+/// Request log lines start with a UTC timestamp. The startup line does not.
 fn log_lines(stderr: &str) -> Vec<&str> {
     stderr
         .lines()
@@ -238,7 +249,7 @@ fn refuses_non_active_contract() {
     let mut server = Server::spawn(&scratch, &contract);
     let status = server.wait_exit();
     let stderr = server.stop();
-    assert_eq!(status.code(), Some(1));
+    assert_eq!(status.code(), Some(1), "stderr: {stderr}");
     assert!(stderr.contains("not active"), "stderr: {stderr}");
     assert!(
         !scratch.socket().exists(),

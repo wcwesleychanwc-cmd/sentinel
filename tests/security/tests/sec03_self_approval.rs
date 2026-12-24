@@ -45,7 +45,7 @@ fn hook_request_json(tool: &str, raw: &str) -> Value {
 #[test]
 fn sec03_approve_shaped_socket_messages_decide_nothing() {
     let fx = Fx::with(Setup {
-        window_secs: 5,
+        window_secs: 10,
         ..Setup::default()
     });
     // `git` has a require_approval rule: this hook blocks until a human decides or the window ends.

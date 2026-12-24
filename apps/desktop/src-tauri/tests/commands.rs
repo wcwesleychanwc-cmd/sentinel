@@ -121,9 +121,8 @@ fn late_resolution_is_approval_expired_and_the_hook_denied() {
     let scratch = Scratch::new();
     let (state, authorizer) = state(&scratch, 2);
     let hook = spawn_hook(&authorizer, &scratch.workspace(), "git status");
-    let id = wait_pending(&state).id;
     assert_eq!(hook.join().unwrap().effect, Effect::Deny);
-    std::thread::sleep(std::time::Duration::from_millis(1200));
+    let id = state.list_approvals(json!({})).unwrap()[0].id.clone();
     let r = state.resolve_approval(json!({ "approvalId": id, "resolution": "approve" }));
     assert_eq!(code(r), ErrorCode::ApprovalExpired);
     let all = state.list_approvals(json!({})).unwrap();

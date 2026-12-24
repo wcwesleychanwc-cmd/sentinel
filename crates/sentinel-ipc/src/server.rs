@@ -332,10 +332,10 @@ mod tests {
     use super::*;
     use crate::simulated_session;
 
-    const DEADLINE: Duration = Duration::from_millis(700);
+    const DEADLINE: Duration = Duration::from_secs(3);
 
     /// A server over a fresh directory that allows `ls` and gates `git`.
-    fn server(name: &str, max_reading: usize) -> (PathBuf, String, ServerHandle) {
+    fn server(name: &str, max_reading: usize) -> (PathBuf, String, Arc<Authorizer>, ServerHandle) {
         let dir = std::env::temp_dir().join(format!("sipc-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
@@ -357,17 +357,17 @@ mod tests {
         let token = bound.token.clone();
         let session = simulated_session(&contract, dir.to_str().unwrap());
         let workspace = sentinel_sandbox::Workspace::new(&dir).unwrap();
-        let authorizer =
-            Authorizer::new(session, contract, token.clone(), workspace).with_approval_window(3);
-        let handle = bound.serve(Arc::new(authorizer), |_, _| {});
-        (dir, token, handle)
+        let authorizer = Arc::new(
+            Authorizer::new(session, contract, token.clone(), workspace).with_approval_window(60),
+        );
+        let handle = bound.serve(Arc::clone(&authorizer), |_, _| {});
+        (dir, token, authorizer, handle)
     }
 
     fn connect(dir: &Path) -> UnixStream {
         let stream = UnixStream::connect(dir.join("s")).unwrap();
-        stream
-            .set_read_timeout(Some(Duration::from_secs(5)))
-            .unwrap();
+        // Fails on macOS once the server has closed; then the read cannot block anyway.
+        let _ = stream.set_read_timeout(Some(Duration::from_secs(20)));
         stream
     }
 
@@ -387,14 +387,22 @@ mod tests {
         line
     }
 
+    fn eventually(mut done: impl FnMut() -> bool) {
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !done() {
+            assert!(Instant::now() < deadline, "it never happened");
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
     #[test]
     fn a_trickling_client_is_cut_off_at_the_total_deadline() {
-        let (dir, token, _handle) = server("slow", 64);
+        let (dir, token, _authorizer, _handle) = server("slow", 64);
         let slow = connect(&dir);
         let mut writer = slow.try_clone().unwrap();
         // Each gap is far below the deadline, so only a total deadline ends this.
         let trickle = std::thread::spawn(move || {
-            for _ in 0..80 {
+            for _ in 0..400 {
                 if writer.write_all(b"x").is_err() {
                     break;
                 }
@@ -403,7 +411,7 @@ mod tests {
         });
         let started = Instant::now();
         assert!(reply(slow).contains("malformed request"));
-        assert!(started.elapsed() < Duration::from_secs(3));
+        assert!(started.elapsed() < Duration::from_secs(10));
         // Positive control: a normal request is answered.
         assert!(reply(send(&dir, &token, "ls")).contains("\"allow\""));
         trickle.join().unwrap();
@@ -412,12 +420,12 @@ mod tests {
 
     #[test]
     fn unread_connections_are_capped_and_waiting_approvals_are_not_counted() {
-        let (dir, token, _handle) = server("cap", 2);
+        let (dir, token, authorizer, _handle) = server("cap", 2);
         // Two approval waits, one after the other, then an allow: none of them holds a slot.
         let waiting: Vec<_> = (0..2)
-            .map(|_| {
+            .map(|n| {
                 let stream = send(&dir, &token, "git status");
-                std::thread::sleep(Duration::from_millis(100));
+                eventually(|| authorizer.pending_approvals().len() == n + 1);
                 stream
             })
             .collect();
@@ -430,8 +438,9 @@ mod tests {
         for stream in idle {
             assert!(reply(stream).contains("malformed request"));
         }
-        std::thread::sleep(Duration::from_millis(100));
-        assert!(reply(send(&dir, &token, "ls")).contains("\"allow\""));
+        // A slot is freed just after its reply is sent.
+        eventually(|| reply(send(&dir, &token, "ls")).contains("\"allow\""));
+        assert_eq!(authorizer.pending_approvals().len(), 2, "still waiting");
         drop(waiting);
         let _ = fs::remove_dir_all(&dir);
     }

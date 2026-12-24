@@ -351,10 +351,11 @@ fn a_hung_tool_and_its_child_are_killed() {
     for provider in PROVIDERS {
         let fake = Fake::signed_in(provider, "sleep 60 &\necho $! > \"$T/child\"\nwait");
         let mut account = fake.account(provider);
-        account.draft_timeout = Duration::from_secs(2);
+        // Covers the status check and the tool's start too, and those must finish on a slow machine.
+        account.draft_timeout = Duration::from_secs(5);
         let started = Instant::now();
         assert_eq!(code(&account), ErrorCode::Internal);
-        assert!(started.elapsed() < Duration::from_secs(10));
+        assert!(started.elapsed() < Duration::from_secs(20));
         let child = fake.read("child");
         assert!(!child.trim().is_empty(), "the tool never started");
         assert!(gone(child.trim()), "child process survived");

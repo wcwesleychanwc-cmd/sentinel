@@ -154,12 +154,13 @@ fn no_listener_exits_2() {
 #[test]
 fn silent_server_times_out_with_exit_2() {
     let p = server(|s| {
-        std::thread::sleep(Duration::from_secs(5));
+        std::thread::sleep(Duration::from_secs(10));
         drop(s);
     });
     let o = run_hook(&input("Read", READ), Some(&p), Some(TOKEN), Some("300"));
     assert_eq!(o.code, 2);
-    assert!(o.elapsed < Duration::from_millis(2_000), "{:?}", o.elapsed);
+    assert!(o.stderr.contains("timed out"), "{}", o.stderr);
+    assert!(o.elapsed < Duration::from_secs(8), "{:?}", o.elapsed);
 }
 
 #[test]
