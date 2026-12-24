@@ -19,6 +19,13 @@ fn input(effect: Effect, resource: &str) -> PolicyRuleInput {
     }
 }
 
+fn shell(effect: Effect, program: &str) -> PolicyRuleInput {
+    PolicyRuleInput {
+        action_kind: ActionKind::ShellExec,
+        ..input(effect, program)
+    }
+}
+
 fn contract(status: ContractStatus) -> SecurityContract {
     let rule = |id: &str, effect, resource: &str, enabled| PolicyRule {
         id: id.to_owned(),
@@ -41,6 +48,10 @@ fn contract(status: ContractStatus) -> SecurityContract {
             rule("rul_a", Effect::Allow, "/ws/**", true),
             rule("rul_b", Effect::Deny, "/ws/**/.env", true),
             rule("rul_c", Effect::Deny, "/ws/off", false),
+            PolicyRule {
+                action_kind: ActionKind::ShellExec,
+                ..rule("rul_d", Effect::Allow, "git", true)
+            },
         ],
         approved_at: None,
         provenance: Provenance::Mock,
@@ -68,13 +79,13 @@ fn adds_deny_and_approval_rules_and_keeps_the_rest() {
         &before,
         vec![
             input(Effect::Deny, "/ws/**/*.pem"),
-            input(Effect::RequireApproval, "/ws/ci/**"),
+            shell(Effect::RequireApproval, "git"),
         ],
     )
     .unwrap();
     assert_eq!(done.added_rule_ids, ["rul_new1", "rul_new2"]);
     assert_eq!(done.contract.id, before.id);
-    assert_eq!(done.contract.rules[..3], before.rules[..]);
+    assert_eq!(done.contract.rules[..before.rules.len()], before.rules[..]);
     assert!(done.contract.rules.iter().all(|r| r.contract_id == "ctr_1"));
     assert_eq!(done.contract.updated_at, LATER);
 }
@@ -90,6 +101,28 @@ fn skips_a_rule_that_is_already_on_but_not_a_disabled_one() {
     ];
     let done = restrict(&contract(ContractStatus::Active), twice).unwrap();
     assert_eq!(done.added_rule_ids, ["rul_new1"]);
+}
+
+/// An approval rule makes a denied action approvable, so it is only a restriction on what is allowed now.
+#[test]
+fn refuses_an_approval_rule_for_anything_not_allowed_by_name() {
+    let mut active = contract(ContractStatus::Active);
+    for bad in [
+        shell(Effect::RequireApproval, "curl"),
+        // Approval rules on files ignore case and allow rules do not, so even an allowed path could widen.
+        input(Effect::RequireApproval, "/ws/ci/**"),
+        input(Effect::RequireApproval, "/ws/**"),
+    ] {
+        assert_eq!(
+            restrict(&active, vec![bad]).unwrap_err(),
+            ErrorCode::InvalidArgument
+        );
+    }
+    active.rules[3].enabled = false;
+    assert_eq!(
+        restrict(&active, vec![shell(Effect::RequireApproval, "git")]).unwrap_err(),
+        ErrorCode::InvalidArgument
+    );
 }
 
 #[test]
