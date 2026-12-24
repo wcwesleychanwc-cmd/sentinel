@@ -15,8 +15,9 @@ pub enum Mapped {
 
 /// Tools that perform no side effects by themselves. Subagents (Agent/Task) run their own tool
 /// calls, and those pass through this hook too, unless the agent runs remotely (denied below).
+/// ToolSearch only loads tool definitions; a loaded tool is still checked when it is called.
 /// Everything not mapped and not listed is denied.
-const NO_SIDE_EFFECT_TOOLS: &[&str] = &["TodoWrite", "Agent", "Task"];
+const NO_SIDE_EFFECT_TOOLS: &[&str] = &["TodoWrite", "ToolSearch", "Agent", "Task"];
 
 fn str_field<'a>(input: &'a Value, key: &str) -> Option<&'a str> {
     input.get(key)?.as_str().filter(|s| !s.is_empty())
@@ -260,7 +261,7 @@ mod tests {
 
     #[test]
     fn unmapped_tools() {
-        for t in ["TodoWrite", "Agent", "Task"] {
+        for t in ["TodoWrite", "ToolSearch", "Agent", "Task"] {
             assert_eq!(m(t, json!({})), Mapped::Passthrough);
         }
         for t in [

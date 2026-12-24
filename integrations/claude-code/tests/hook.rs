@@ -272,10 +272,9 @@ fn remote_agent_exits_2() {
 
 #[test]
 fn no_side_effect_tool_exits_0_without_backend() {
-    assert_eq!(
-        run_hook(&input("TodoWrite", "{}"), None, None, None).code,
-        0
-    );
+    for tool in ["TodoWrite", "ToolSearch"] {
+        assert_eq!(run_hook(&input(tool, "{}"), None, None, None).code, 0);
+    }
 }
 
 // ---- end to end through Authorizer + evaluate ----

@@ -26,6 +26,7 @@ Each criterion is a test in `tests/security`. A failing SEC test blocks merge.
 | SEC-08 | Revocation: revoked rule applies to the next ActionRequest | `deny` with `reasonCode: revoked` |
 | SEC-09 | Mock isolation: mock or simulated data cannot produce `enforced` or `verified: true` | Test asserts both fields are rejected or downgraded |
 | SEC-10 | UI cannot decide: no operation accepts a PolicyDecision, capability change or `verified` flag | Test asserts such fields are rejected at the boundary |
+| SEC-11 | Outside content: after an allowed web fetch or MCP call, an allowed command or a new site waits for the user until the app clears the lock | Test asserts the command is not allowed without an approval, and that the hook socket cannot clear the lock |
 
 ## Security suite
 
@@ -43,6 +44,7 @@ The SEC tests live in the `sentinel-security-tests` crate (`tests/security`) and
 | SEC-08 | None here: the tests need the app's revoke command | `apps/desktop/src-tauri/tests/revoke.rs`, `crates/sentinel-ipc/src/authorizer.rs`, `crates/sentinel-contracts/tests/revoke.rs` |
 | SEC-09 | `sec09_mock_isolation.rs` (the wire types reject a mock or simulated `enforced`/`verified: true` claim, and `verified: true` without `evidenceRef`) | `crates/sentinel-core/tests/status.rs`, `wire.rs` |
 | SEC-10 | `sec10_ui_cannot_decide.rs` | `crates/sentinel-types/tests/wire.rs` |
+| SEC-11 | `sec11_outside_content.rs` | `crates/sentinel-ipc/src/authorizer.rs` (`outside_content_lock_*`), `apps/desktop/src-tauri/tests/safety.rs` |
 
 Ignored tests are listed, not hidden: `cargo test -p sentinel-security-tests -- --ignored` runs them and they fail today. Set `SENTINEL_TEST_HOOK_BIN` to point the suite at a different hook binary (used to check that the suite catches a hook that exits 0).
 
