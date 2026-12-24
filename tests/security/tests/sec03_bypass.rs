@@ -71,6 +71,8 @@ fn sec03_tool_name_tricks_denied() {
         "mcp__files__read\u{200b}",
         "todowrite",
         "TodoWrite ",
+        "toolsearch",
+        "ToolSearch ",
         "TodoWrite\u{200b}",
         "task",
         "TASK",
