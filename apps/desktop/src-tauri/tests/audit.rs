@@ -198,8 +198,8 @@ fn every_decision_is_recorded_without_the_resource_and_exports_are_redacted() {
         );
         assert_eq!(
             r.limitations.len(),
-            8,
-            "six unverified capabilities, the simulated session and uncovered paths"
+            9,
+            "six unverified capabilities, the simulated session, uncovered paths and hook refusals"
         );
         let path = r.output_path.unwrap();
         assert!(path.starts_with(scratch.0.join("data/evidence").to_str().unwrap()));
