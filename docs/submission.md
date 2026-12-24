@@ -31,7 +31,7 @@ Developers who let AI agents work on their own machines, and small teams that wa
 7. When something is blocked, the agent is told what it may do instead, so it doesn't waste effort retrying.
 8. Decisions go into a local log. From it, SENTINEL can show which rules the agent never used and remove them, and export a report that also states what has not been verified.
 
-**TO CONFIRM:** the drafting screen in the app window. It works in a browser against the real backend with both accounts, but nobody has clicked through it in the desktop app yet.
+**TO CONFIRM:** one draft with Claude Code in the app window. The screen works there with the built-in template, and with both accounts in a browser against the real backend.
 
 ## How we built it
 
@@ -111,7 +111,7 @@ The branch of #96 (`docs/d1-final`) already contains every open PR except the De
 
 1. [ ] Developer 2 has approved every PR from #69 to #96 (their own #85 needs Developer 1). Any fix goes on the PR it belongs to and is merged up to `docs/d1-final`.
 2. [ ] CI and `ci-cross-platform-build` pass on the last commit of `docs/d1-final`.
-3. [ ] Change the base of #96 to `develop`, get it approved, and merge it with a **merge commit**, not a squash. GitHub then marks the other PRs as merged.
+3. [ ] Change the base of #96 to `develop`, get it approved, and merge it with a **merge commit**, not a squash. PRs based on `develop` then show as merged. Close the others with a comment that points to #96; their commits are in it.
 4. [ ] On `develop`: run all tests again and put the final counts in this text and in the demo script.
 5. [ ] Follow the README from a clean clone on a Mac, as a judge would.
 6. [ ] Open a PR from `develop` to `main`, merge it with a merge commit, and tag it `v0.1.0`.

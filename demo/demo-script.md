@@ -15,8 +15,9 @@
 1. Follow "Connect it to Claude Code" in the [README](../README.md) in an empty folder with made-up files. The example contract already allows `example.com`.
 2. Put the app and the Claude Code terminal side by side, with a large font.
 3. Sign in to Claude Code first. Scene 2 sends one short request to it, and scenes 3 and 4 use a few more.
-4. Start with a fresh app, so the outside-content lock is off and the example contract is active. Everything created in the app is lost when it closes.
-5. Do one full practice run, then restart the app.
+4. Start Claude Code with `claude --setting-sources project`, so your own hooks and settings don't get in the way.
+5. Start with a fresh app, so the outside-content lock is off and the example contract is active. Everything created in the app is lost when it closes.
+6. Do one full practice run, then restart the app.
 
 ## Script
 
