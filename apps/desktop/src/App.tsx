@@ -1,14 +1,17 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import type { AppStatus, Transport } from "@sentinel/shared-types";
+import type { AppStatus, OutsideContentLock, Transport } from "@sentinel/shared-types";
+import { ConfirmControl } from "./components/ConfirmControl";
+import { errorLine } from "./components/errorLine";
 import { ProvenanceBadge } from "./components/ProvenanceBadge";
 import { Approvals, POLL_MS } from "./screens/Approvals";
 import { Contracts } from "./screens/Contracts";
 import { Evidence } from "./screens/Evidence";
+import { SafetyDrill } from "./screens/SafetyDrill";
 import { Settings } from "./screens/Settings";
 import { Status } from "./screens/Status";
 import { createTransport, isMockMode } from "./transport";
 
-export const SECTIONS = ["Status", "Contracts", "Approvals", "Evidence", "Settings"] as const;
+export const SECTIONS = ["Status", "Contracts", "Safety drill", "Approvals", "Evidence", "Settings"] as const;
 type Section = (typeof SECTIONS)[number];
 
 type Load = { state: "loading" } | { state: "ready"; status: AppStatus } | { state: "error"; code: string };
@@ -28,6 +31,13 @@ export function App({ transport: injected }: { transport?: Transport }) {
   // Requests still open (not past expiresAt), counted outside the Approvals screen. Undefined when unknown.
   const [waiting, setWaiting] = useState<number | undefined>(undefined);
   const pollBusy = useRef(false);
+  // The outside-content lock, checked on every section. Undefined until one check succeeds.
+  const [lock, setLock] = useState<OutsideContentLock | undefined>(undefined);
+  const [lockError, setLockError] = useState("");
+  const [clearing, setClearing] = useState(false);
+  const lockBusy = useRef(false);
+  // Bumped by a successful clear, so a check that started before it cannot bring the banner back.
+  const lockRevision = useRef(0);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -81,6 +91,52 @@ export function App({ transport: injected }: { transport?: Transport }) {
       clearInterval(id);
     };
   }, [transport, section]);
+
+  // Its own effect and busy flag, so a failed check here never affects the approvals count, and it runs on every section.
+  useEffect(() => {
+    if (transport === undefined) return;
+    let active = true;
+    const check = async (): Promise<void> => {
+      if (lockBusy.current) return;
+      lockBusy.current = true;
+      const revision = lockRevision.current;
+      try {
+        const next = await transport.getOutsideContentLock({});
+        if (active && revision === lockRevision.current) setLock(next);
+      } catch {
+        // A failed check keeps what was shown, so a lock is never hidden because a check failed.
+      } finally {
+        lockBusy.current = false;
+      }
+    };
+    void check();
+    const id = setInterval(() => void check(), POLL_MS);
+    return () => {
+      active = false;
+      clearInterval(id);
+    };
+  }, [transport]);
+
+  const clearLock = async (current: Transport): Promise<void> => {
+    setClearing(true);
+    setLockError("");
+    try {
+      const next = await current.clearOutsideContentLock({ userConfirmed: true });
+      lockRevision.current += 1;
+      setLock(next);
+    } catch (err: unknown) {
+      setLockError(errorLine(err));
+    } finally {
+      setClearing(false);
+    }
+  };
+
+  // Clearing removes the button that had focus, so focus goes to the page heading.
+  const wasClearing = useRef(false);
+  useEffect(() => {
+    if (wasClearing.current && !clearing && lock?.locked === false) headingRef.current?.focus();
+    wasClearing.current = clearing;
+  }, [clearing, lock]);
 
   const select = (name: Section) => {
     if (name === "Contracts") setContractsOpened(true);
@@ -141,6 +197,27 @@ export function App({ transport: injected }: { transport?: Transport }) {
           </ul>
         </nav>
         <main id="main" tabIndex={-1}>
+          {transport !== undefined && lock?.locked === true && (
+            <div className="approval-banner lock-banner">
+              <p>{`Claude read outside content${lock.source ? ` (${lock.source})` : ""}. Running commands and contacting new sites now needs your OK.`}</p>
+              <ProvenanceBadge provenance={lock.provenance} />
+              <ConfirmControl
+                label="Clear…"
+                busyLabel="Clearing…"
+                title="Clear the outside-content lock?"
+                consequence="Web pages can hide instructions meant to trick Claude. Clear this only if you trust what it read, or after you started a new Claude session."
+                confirmLabel="Clear"
+                busy={clearing}
+                danger
+                onConfirm={() => clearLock(transport)}
+              />
+              {lockError !== "" && (
+                <p role="alert" className="notice-error">
+                  {lockError}
+                </p>
+              )}
+            </div>
+          )}
           <div className={waitingText === "" ? undefined : "approval-banner"}>
             <output>{waitingText}</output>
             {waitingText !== "" && (
@@ -165,6 +242,7 @@ export function App({ transport: injected }: { transport?: Transport }) {
               ))}
             </div>
           )}
+          {section === "Safety drill" && connected((t) => <SafetyDrill transport={t} />)}
           {section === "Approvals" && connected((t) => <Approvals transport={t} />)}
           {section === "Evidence" && connected((t) => <Evidence transport={t} />)}
           {section === "Settings" && connected((t) => <Settings transport={t} />)}

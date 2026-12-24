@@ -506,3 +506,40 @@ main {
   display: block;
   margin-top: 0.75rem;
 }
+
+/* Long text and file paths wrap inside the banner and screens; nothing scrolls sideways at 800 px. */
+.lock-banner p,
+.drill,
+.rule-usage {
+  overflow-wrap: anywhere;
+}
+
+.lock-banner p {
+  margin: 0;
+}
+
+.rule-usage {
+  margin-top: 12px;
+}
+
+.drill-summary {
+  display: block;
+}
+
+.drill-summary > span {
+  display: block;
+}
+
+.outcome-asks {
+  font-weight: 600;
+}
+
+.outcome-blocked {
+  color: var(--red-denied);
+  font-weight: 600;
+}
+
+.outcome-act {
+  color: var(--amber-approval);
+  font-weight: 600;
+}

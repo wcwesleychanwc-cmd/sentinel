@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type {
   Agent,
   AppStatus,
   ApprovalRequest,
   ApprovalStatus,
+  OutsideContentLock,
   SecurityContract,
   Transport,
 } from "@sentinel/shared-types";
@@ -46,18 +47,19 @@ describe("App shell", () => {
     expect(screen.getByRole("main")).toBeTruthy();
   });
 
-  it("lists the five built sections in order, without Live Lens or Sessions", async () => {
+  it("lists the six built sections in order, without Live Lens or Sessions", async () => {
     render(<App transport={mockTransport} />);
     await screen.findByText("Mock data", { selector: ".badge" });
     const nav = screen.getByRole("navigation", { name: "Sections" });
     expect(within(nav).getAllByRole("button").map((b) => b.textContent)).toEqual([
       "Status",
       "Contracts",
+      "Safety drill",
       "Approvals",
       "Evidence",
       "Settings",
     ]);
-    expect(SECTIONS).toHaveLength(5);
+    expect(SECTIONS).toHaveLength(6);
     expect(screen.queryByText("Not built yet.")).toBeNull();
   });
 
@@ -106,6 +108,16 @@ describe("App shell", () => {
     fireEvent.click(screen.getByRole("button", { name: "Contracts" }));
     expect(await screen.findByText("No contracts yet.")).toBeTruthy();
     expect(listContracts).toHaveBeenCalledWith({});
+  });
+
+  it("opens the Safety drill section without running the drill", async () => {
+    const runSafetyDrill = vi.fn();
+    render(<App transport={transportWith(async () => mockStatus, { runSafetyDrill } as Partial<Transport>)} />);
+    await screen.findByText("Mock data", { selector: ".badge" });
+    fireEvent.click(screen.getByRole("button", { name: "Safety drill" }));
+    expect(screen.getByRole("heading", { level: 1, name: "Safety drill" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Run safety drill" })).toBeTruthy();
+    expect(runSafetyDrill).not.toHaveBeenCalled();
   });
 
   it("gives the injected transport to the Approvals section", async () => {
@@ -301,5 +313,192 @@ describe("App: sections keep their work", () => {
     await screen.findByText("Mock data", { selector: ".badge" });
     fireEvent.click(screen.getByRole("button", { name: "Settings" }));
     expect(await screen.findByRole("checkbox", { name: "Use a local AI model" })).toBeTruthy();
+  });
+});
+
+describe("App: outside-content lock banner", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const tick = async (): Promise<void> => {
+    await act(async () => {
+      vi.advanceTimersByTime(POLL_MS);
+    });
+  };
+  const locked = (source?: string): OutsideContentLock => ({
+    locked: true,
+    lockedAt: "2026-12-20T10:08:00Z",
+    ...(source === undefined ? {} : { source }),
+    provenance: "mock",
+  });
+  const unlocked: OutsideContentLock = { locked: false, provenance: "mock" };
+  const BANNER = "Claude read outside content (api.example.com:443). Running commands and contacting new sites now needs your OK.";
+  // A transport whose lock answers are set per test. Approvals is empty unless a test overrides it.
+  const lockTransport = (getOutsideContentLock: () => Promise<OutsideContentLock>, extra: Partial<Transport> = {}) =>
+    transportWith(async () => mockStatus, {
+      listApprovals: vi.fn(async () => []),
+      getOutsideContentLock: vi.fn(getOutsideContentLock),
+      ...extra,
+    });
+
+  it("shows the source above the heading, and keeps it on every section", async () => {
+    const getOutsideContentLock = vi.fn(async () => locked("api.example.com:443"));
+    render(<App transport={transportWith(async () => mockStatus, { listApprovals: vi.fn(async () => []), getOutsideContentLock })} />);
+    const banner = await screen.findByText(BANNER);
+    const heading = screen.getByRole("heading", { level: 1, name: "Status" });
+    expect(banner.closest(".lock-banner")).not.toBeNull();
+    expect(within(banner.closest(".lock-banner") as HTMLElement).getByText("Mock data", { selector: ".badge" })).toBeTruthy();
+    expect(banner.compareDocumentPosition(heading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /^Approvals/ }));
+    expect(screen.getByText(BANNER)).toBeTruthy();
+    const before = getOutsideContentLock.mock.calls.length;
+    await tick();
+    expect(getOutsideContentLock.mock.calls.length).toBeGreaterThan(before);
+  });
+
+  it("omits the parentheses when the lock gives no source", async () => {
+    render(<App transport={lockTransport(async () => locked())} />);
+    expect(
+      await screen.findByText("Claude read outside content. Running commands and contacting new sites now needs your OK."),
+    ).toBeTruthy();
+  });
+
+  it("shows nothing when no check has ever succeeded, and no alert either", async () => {
+    const getOutsideContentLock = vi.fn(() => Promise.reject({ code: "internal", message: "down" }));
+    render(<App transport={transportWith(async () => mockStatus, { listApprovals: vi.fn(async () => []), getOutsideContentLock })} />);
+    await waitFor(() => expect(getOutsideContentLock).toHaveBeenCalledTimes(1));
+    await tick();
+    expect(getOutsideContentLock).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText(BANNER)).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("keeps the banner when a later check fails, because an error never hides a lock", async () => {
+    const getOutsideContentLock = vi
+      .fn<() => Promise<OutsideContentLock>>()
+      .mockResolvedValueOnce(locked("api.example.com:443"))
+      .mockRejectedValue({ code: "internal", message: "down" });
+    render(<App transport={transportWith(async () => mockStatus, { listApprovals: vi.fn(async () => []), getOutsideContentLock })} />);
+    await screen.findByText(BANNER);
+
+    await tick();
+    await tick();
+
+    expect(screen.getByText(BANNER)).toBeTruthy();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("a failing approvals check does not hide the lock banner", async () => {
+    const listApprovals = vi.fn(() => Promise.reject({ code: "internal", message: "down" }));
+    render(<App transport={lockTransport(async () => locked("api.example.com:443"), { listApprovals })} />);
+    await screen.findByText(BANNER);
+    await tick();
+    expect(screen.getByText(BANNER)).toBeTruthy();
+  });
+
+  it("a failing lock check does not hide the approvals count", async () => {
+    const listApprovals = vi.fn(async () => [approval(1, FUTURE)]);
+    render(
+      <App transport={lockTransport(() => Promise.reject({ code: "internal", message: "down" }), { listApprovals })} />,
+    );
+    expect(await screen.findByRole("button", { name: "Approvals (1)" })).toBeTruthy();
+  });
+
+  it("Clear asks first, then clears with userConfirmed and removes the banner", async () => {
+    const clearOutsideContentLock = vi.fn(async () => unlocked);
+    render(
+      <App
+        transport={lockTransport(async () => locked("api.example.com:443"), {
+          clearOutsideContentLock,
+        })}
+      />,
+    );
+    await screen.findByText(BANNER);
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear…" }));
+    const dialog = await screen.findByRole("alertdialog");
+    expect(within(dialog).getByText("Clear the outside-content lock?")).toBeTruthy();
+    expect(
+      within(dialog).getByText(
+        "Web pages can hide instructions meant to trick Claude. Clear this only if you trust what it read, or after you started a new Claude session.",
+      ),
+    ).toBeTruthy();
+    expect(clearOutsideContentLock).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Clear" }));
+
+    await waitFor(() => expect(screen.queryByText(BANNER)).toBeNull());
+    expect(clearOutsideContentLock).toHaveBeenCalledWith({ userConfirmed: true });
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("heading", { level: 1 })));
+  });
+
+  it("shows the lock state the clear returns, so a lock that is still on keeps the banner", async () => {
+    render(
+      <App
+        transport={lockTransport(async () => locked("api.example.com:443"), {
+          clearOutsideContentLock: vi.fn(async () => locked("api.example.com:443")),
+        })}
+      />,
+    );
+    await screen.findByText(BANNER);
+    fireEvent.click(screen.getByRole("button", { name: "Clear…" }));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Clear" }));
+
+    await waitFor(() => expect(screen.getByRole("button", { name: "Clear…" })).toBeTruthy());
+    expect(screen.getByText(BANNER)).toBeTruthy();
+  });
+
+  it("a failed clear shows the error in an alert and keeps the banner", async () => {
+    render(
+      <App
+        transport={lockTransport(async () => locked("api.example.com:443"), {
+          clearOutsideContentLock: vi.fn(() => Promise.reject({ code: "internal", message: "audit write failed" })),
+        })}
+      />,
+    );
+    await screen.findByText(BANNER);
+    fireEvent.click(screen.getByRole("button", { name: "Clear…" }));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Clear" }));
+
+    expect((await screen.findByRole("alert")).textContent).toBe("Error: internal: audit write failed");
+    expect(screen.getByText(BANNER)).toBeTruthy();
+  });
+
+  it("a check that started before a clear does not bring the old banner back", async () => {
+    let finishCheck!: (value: OutsideContentLock) => void;
+    const getOutsideContentLock = vi
+      .fn<() => Promise<OutsideContentLock>>()
+      .mockResolvedValueOnce(locked("api.example.com:443"))
+      .mockImplementationOnce(() => new Promise<OutsideContentLock>((resolve) => (finishCheck = resolve)))
+      .mockResolvedValue(unlocked);
+    render(
+      <App
+        transport={transportWith(async () => mockStatus, {
+          listApprovals: vi.fn(async () => []),
+          getOutsideContentLock,
+          clearOutsideContentLock: vi.fn(async () => unlocked),
+        })}
+      />,
+    );
+    await screen.findByText(BANNER);
+    await tick();
+    expect(getOutsideContentLock).toHaveBeenCalledTimes(2);
+
+    fireEvent.click(screen.getByRole("button", { name: "Clear…" }));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Clear" }));
+    await waitFor(() => expect(screen.queryByText(BANNER)).toBeNull());
+
+    await act(async () => finishCheck(locked("api.example.com:443")));
+    expect(screen.queryByText(BANNER)).toBeNull();
+  });
+
+  it("passes an axe check with the banner shown", async () => {
+    const { container } = render(<App transport={lockTransport(async () => locked("api.example.com:443"))} />);
+    await screen.findByText(BANNER);
+    await expectNoAxeViolations(container);
   });
 });

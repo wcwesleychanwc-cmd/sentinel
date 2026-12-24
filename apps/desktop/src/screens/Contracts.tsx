@@ -4,6 +4,7 @@ import { BlastRadiusSection, type BlastRadiusEntry } from "../components/BlastRa
 import { ConfirmControl } from "../components/ConfirmControl";
 import { errorLine } from "../components/errorLine";
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
+import { RuleUsageSection } from "../components/RuleUsageSection";
 import { SOURCE_TEXT } from "../contracts/sourceText";
 import { ContractEditor } from "./ContractEditor";
 import { DraftContract } from "./DraftContract";
@@ -19,6 +20,8 @@ const STATUS_TEXT: Record<ContractStatus, string> = {
 const WHOLE_CONSEQUENCE =
   "All rules stop allowing actions from the next request, and every active session using this contract is stopped. This cannot be undone here.";
 const RULE_CONSEQUENCE = "This rule stops applying from the next request. Sessions keep running.";
+// Contract ids and rule ids never equal this, so the bulk remove cannot mark another control busy.
+const BULK_REVOKE_KEY = "bulk-revoke";
 
 type Load = { state: "loading" } | { state: "ready"; contracts: SecurityContract[] } | { state: "error"; text: string };
 
@@ -54,6 +57,17 @@ export function Contracts({ transport, visible = true }: { transport: Transport;
     }
   }, [view]);
 
+  // The safety drill can add rules while this screen is hidden, so every return to it reads the contracts again.
+  const wasVisible = useRef(visible);
+  useEffect(() => {
+    const returned = visible && !wasVisible.current;
+    wasVisible.current = visible;
+    if (!returned) return;
+    blastCache.clear();
+    setBlastRevision((n) => n + 1);
+    setReloads((n) => n + 1);
+  }, [visible, blastCache]);
+
   useEffect(() => {
     let active = true;
     transport.listContracts(filter === "" ? {} : { status: filter }).then(
@@ -70,13 +84,14 @@ export function Contracts({ transport, visible = true }: { transport: Transport;
   }, [transport, filter, reloads]);
 
   // Success is shown only after the backend resolves, and the list takes the backend's copy of the contract.
-  const revoke = async (contract: SecurityContract, ruleId?: string): Promise<void> => {
-    setPendingKey(ruleId ?? contract.id);
+  // `key` names the one control that is busy: the contract, a rule, or the bulk remove.
+  const revoke = async (contract: SecurityContract, ruleIds?: string[], key: string = contract.id): Promise<void> => {
+    setPendingKey(key);
     setNotice("");
     setAlert("");
     try {
       const response = await transport.revokePermissions(
-        ruleId === undefined ? { contractId: contract.id } : { contractId: contract.id, ruleIds: [ruleId] },
+        ruleIds === undefined ? { contractId: contract.id } : { contractId: contract.id, ruleIds },
       );
       setLoad((prev) =>
         prev.state === "ready"
@@ -202,12 +217,23 @@ export function Contracts({ transport, visible = true }: { transport: Transport;
                       busy={pendingKey === rule.id}
                       disabled={pendingKey !== undefined}
                       danger
-                      onConfirm={() => revoke(contract, rule.id)}
+                      onConfirm={() => revoke(contract, [rule.id], rule.id)}
                     />
                   )}
                 </li>
               ))}
             </ul>
+            {contract.status === "active" && (
+              // Keyed on the revision and updatedAt, so a usage result from before a change is dropped, not shown.
+              <RuleUsageSection
+                key={`${blastRevision}-${contract.updatedAt}`}
+                transport={transport}
+                contract={contract}
+                busy={pendingKey === BULK_REVOKE_KEY}
+                disabled={pendingKey !== undefined}
+                onRemove={(ruleIds) => revoke(contract, ruleIds, BULK_REVOKE_KEY)}
+              />
+            )}
             <BlastRadiusSection
               transport={transport}
               contract={contract}

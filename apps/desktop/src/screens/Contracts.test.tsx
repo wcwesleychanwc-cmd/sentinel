@@ -10,6 +10,7 @@ import type {
   PermissionGraph,
   PolicyRule,
   RevokePermissionsResponse,
+  RuleUsage,
   SecurityContract,
   Transport,
 } from "@sentinel/shared-types";
@@ -456,6 +457,21 @@ describe("Contract blast radius", () => {
   });
 });
 
+describe("Contracts while hidden", () => {
+  it("reads the contracts again on return, so rules added elsewhere show up", async () => {
+    const transport = new MockTransport();
+    const { rerender } = render(<Contracts transport={transport} />);
+    await screen.findByText("Demo workspace contract");
+    rerender(<Contracts transport={transport} visible={false} />);
+    const report = await transport.runSafetyDrill();
+    const gap = report.results.find((r) => r.effect === "allow")!;
+    await transport.tightenContract({ contractId: report.contractId, attackIds: [gap.attackId] });
+    expect(screen.queryByText(gap.fixes[0].resource)).toBeNull();
+    rerender(<Contracts transport={transport} visible />);
+    expect(await screen.findByText(gap.fixes[0].resource)).toBeTruthy();
+  });
+});
+
 describe("Contract draft with AI", () => {
   // Synthetic fixtures for the draft screen's status and agent calls.
   const draftAgent: Agent = {
@@ -547,5 +563,149 @@ describe("Contract draft with AI", () => {
     // The reload is async, and the dialog's aria-hiding can clear a moment after the notice appears.
     const older = (await screen.findByRole("heading", { level: 2, name: "Older contract" })).closest("li") as HTMLElement;
     await waitFor(() => expect(within(older).getByText("Superseded")).toBeTruthy());
+  });
+});
+
+describe("Contract unused rules", () => {
+  const cardOf = (name: string) => screen.getByRole("heading", { level: 2, name }).closest("li") as HTMLElement;
+  // Only enabled allow rules are counted. The disabled allow rule and the deny rule are never sent for removal.
+  const usageContract: SecurityContract = {
+    ...active,
+    rules: [
+      rule("rul_used", "ctr_active", true, "Read the project"),
+      rule("rul_unused", "ctr_active", true, "Read the notes"),
+      rule("rul_off", "ctr_active", false),
+      rule("rul_deny", "ctr_active", true, undefined, "deny"),
+    ],
+  };
+  const usage = (usedRuleIds: string[], allowedActions = 5): RuleUsage => ({
+    contractId: "ctr_active",
+    allowedActions,
+    usedRuleIds,
+    provenance: "mock",
+  });
+  const usageTransport = (result: RuleUsage, extra: Partial<Transport> = {}) =>
+    fakeTransport({
+      listContracts: vi.fn(async () => [proposed, usageContract]),
+      getRuleUsage: vi.fn(async () => result),
+      ...extra,
+    });
+
+  it("offers Find unused rules on the active contract only, and loads nothing until it is pressed", async () => {
+    const transport = usageTransport(usage([]));
+    await renderContracts(transport);
+
+    expect(within(cardOf("Newer proposal")).queryByRole("button", { name: "Find unused rules" })).toBeNull();
+    expect(within(cardOf("Older contract")).getByRole("button", { name: "Find unused rules" })).toBeTruthy();
+    expect(transport.getRuleUsage).not.toHaveBeenCalled();
+  });
+
+  it("says there is nothing to compare when Claude has not used the contract, with no remove control", async () => {
+    const transport = usageTransport(usage([], 0));
+    await renderContracts(transport);
+    const card = cardOf("Older contract");
+
+    fireEvent.click(within(card).getByRole("button", { name: "Find unused rules" }));
+
+    expect(await within(card).findByText("Claude hasn't used this contract yet, so there is nothing to compare.")).toBeTruthy();
+    expect(within(card).queryByRole("button", { name: /Remove/ })).toBeNull();
+    expect(transport.getRuleUsage).toHaveBeenCalledWith({ contractId: "ctr_active" });
+  });
+
+  it("counts only enabled allow rules that Claude used, and lists the unused ones", async () => {
+    // rul_deny is in usedRuleIds, but it is a deny rule, so it is not one of the things the contract allowed.
+    await renderContracts(usageTransport(usage(["rul_used", "rul_deny"])));
+    const card = cardOf("Older contract");
+
+    fireEvent.click(within(card).getByRole("button", { name: "Find unused rules" }));
+
+    expect(await within(card).findByText("You allowed 2 things. Claude used 1 of them in 5 allowed actions.")).toBeTruthy();
+    const usageBox = card.querySelector(".rule-usage") as HTMLElement;
+    expect(within(usageBox).getByText("Mock data", { selector: ".badge" })).toBeTruthy();
+    const items = within(usageBox).getAllByRole("listitem");
+    expect(items).toHaveLength(1);
+    expect(items[0].textContent).toContain("action: file_read, resource: /ws/src/rul_unused/**");
+    expect(items[0].textContent).toContain("Read the notes");
+    expect(usageBox.textContent).not.toContain("rul_off");
+    expect(within(card).getByRole("button", { name: "Remove 1 unused rule(s)…" })).toBeTruthy();
+  });
+
+  it("removes only the unused enabled allow rule in one revoke call, then drops the usage result", async () => {
+    const transport = usageTransport(usage(["rul_used", "rul_deny"]), {
+      revokePermissions: vi.fn(async () => ({ contract: usageContract, revokedRuleIds: ["rul_unused"] })),
+    });
+    await renderContracts(transport);
+    const card = cardOf("Older contract");
+    fireEvent.click(within(card).getByRole("button", { name: "Find unused rules" }));
+    await within(card).findByText("You allowed 2 things. Claude used 1 of them in 5 allowed actions.");
+
+    const dialog = await openDialog("Remove 1 unused rule(s)…");
+    expect(
+      within(dialog).getByText(
+        "These rules stop allowing actions from the next request. Claude may be blocked if it needs one later. This can't be undone here.",
+      ),
+    ).toBeTruthy();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+
+    expect(await screen.findByText("Revoked 1 rule(s) of Older contract. Status: active.")).toBeTruthy();
+    expect(transport.revokePermissions).toHaveBeenCalledTimes(1);
+    expect(transport.revokePermissions).toHaveBeenCalledWith({ contractId: "ctr_active", ruleIds: ["rul_unused"] });
+    // The contract changed, so the old usage result is gone and must be checked again.
+    expect(within(card).queryByText(/You allowed/)).toBeNull();
+    expect(within(card).getByRole("button", { name: "Find unused rules" })).toBeTruthy();
+    expect(transport.getRuleUsage).toHaveBeenCalledTimes(1);
+  });
+
+  it("a bulk remove marks only its own control busy, and the single-rule button is not labelled Revoking", async () => {
+    let finish!: (value: RevokePermissionsResponse) => void;
+    const transport = usageTransport(usage(["rul_used"]), {
+      revokePermissions: vi.fn(() => new Promise<RevokePermissionsResponse>((resolve) => (finish = resolve))),
+    });
+    await renderContracts(transport);
+    const card = cardOf("Older contract");
+    fireEvent.click(within(card).getByRole("button", { name: "Find unused rules" }));
+    await within(card).findByText("You allowed 2 things. Claude used 1 of them in 5 allowed actions.");
+
+    const dialog = await openDialog("Remove 1 unused rule(s)…");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
+
+    // The open dialog hides the rest of the page from role queries, so the other controls are found with hidden: true.
+    const single = await within(card).findByRole("button", { name: "Revoke rule /ws/src/rul_unused/**", hidden: true });
+    expect((single as HTMLButtonElement).disabled).toBe(true);
+    expect(single.textContent).toBe("Revoke rule…");
+    expect(within(card).getAllByText("Removing…").filter((el) => !dialog.contains(el))).toHaveLength(1);
+
+    await act(async () => finish({ contract: usageContract, revokedRuleIds: ["rul_unused"] }));
+  });
+
+  it("says every rule that allows something was used, with no remove control", async () => {
+    await renderContracts(usageTransport(usage(["rul_used", "rul_unused"])));
+    const card = cardOf("Older contract");
+
+    fireEvent.click(within(card).getByRole("button", { name: "Find unused rules" }));
+
+    expect(await within(card).findByText("Claude used every rule that allows something.")).toBeTruthy();
+    expect(within(card).queryByRole("button", { name: /Remove/ })).toBeNull();
+  });
+
+  it("shows a usage error in an alert and keeps the button to try again", async () => {
+    const error: ErrorEnvelope = { code: "not_found", message: "contract not found" };
+    await renderContracts(usageTransport(usage([]), { getRuleUsage: vi.fn(() => Promise.reject(error)) }));
+    const card = cardOf("Older contract");
+
+    fireEvent.click(within(card).getByRole("button", { name: "Find unused rules" }));
+
+    expect((await within(card).findByRole("alert")).textContent).toBe("Error: not_found: contract not found");
+    expect(within(card).getByRole("button", { name: "Find unused rules" })).toBeTruthy();
+  });
+
+  it("passes an axe check with the usage result and the remove dialog open", async () => {
+    await renderContracts(usageTransport(usage(["rul_used"])));
+    fireEvent.click(within(cardOf("Older contract")).getByRole("button", { name: "Find unused rules" }));
+    await screen.findByText("You allowed 2 things. Claude used 1 of them in 5 allowed actions.");
+    await expectNoAxeViolations(document.body);
+
+    await openDialog("Remove 1 unused rule(s)…");
+    await expectNoAxeViolations(document.body);
   });
 });
