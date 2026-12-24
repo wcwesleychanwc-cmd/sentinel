@@ -153,6 +153,8 @@ export function App({ transport: injected }: { transport?: Transport }) {
         ? "1 action is waiting for your approval."
         : `${waitingCount} actions are waiting for your approval.`;
 
+  const lockShown = transport !== undefined && lock?.locked === true;
+
   // Sections that need the backend wait for it, and show why when it is not available.
   const connected = (node: (t: Transport) => ReactNode): ReactNode =>
     transport !== undefined ? node(transport) : load.state === "error" ? <p>Error: {load.code}</p> : <p>Loading…</p>;
@@ -197,27 +199,34 @@ export function App({ transport: injected }: { transport?: Transport }) {
           </ul>
         </nav>
         <main id="main" tabIndex={-1}>
-          {transport !== undefined && lock?.locked === true && (
-            <div className="approval-banner lock-banner">
-              <p>{`Claude read outside content${lock.source ? ` (${lock.source})` : ""}. Running commands and contacting new sites now needs your OK.`}</p>
-              <ProvenanceBadge provenance={lock.provenance} />
-              <ConfirmControl
-                label="Clear…"
-                busyLabel="Clearing…"
-                title="Clear the outside-content lock?"
-                consequence="Web pages can hide instructions meant to trick Claude. Clear this only if you trust what it read, or after you started a new Claude session."
-                confirmLabel="Clear"
-                busy={clearing}
-                danger
-                onConfirm={() => clearLock(transport)}
-              />
-              {lockError !== "" && (
-                <p role="alert" className="notice-error">
-                  {lockError}
-                </p>
-              )}
-            </div>
-          )}
+          <div className={lockShown ? "approval-banner lock-banner" : undefined}>
+            {/* Always mounted, so a screen reader announces the lock when it turns on. */}
+            <output>
+              {lockShown
+                ? `Claude read outside content${lock.source ? ` (${lock.source})` : ""}. Running commands and contacting new sites now needs your OK.`
+                : ""}
+            </output>
+            {lockShown && (
+              <>
+                <ProvenanceBadge provenance={lock.provenance} />
+                <ConfirmControl
+                  label="Clear…"
+                  busyLabel="Clearing…"
+                  title="Clear the outside-content lock?"
+                  consequence="Web pages can hide instructions meant to trick Claude. Clear this only if you trust what it read, or after you started a new Claude session."
+                  confirmLabel="Clear"
+                  busy={clearing}
+                  danger
+                  onConfirm={() => clearLock(transport)}
+                />
+                {lockError !== "" && (
+                  <p role="alert" className="notice-error">
+                    {lockError}
+                  </p>
+                )}
+              </>
+            )}
+          </div>
           <div className={waitingText === "" ? undefined : "approval-banner"}>
             <output>{waitingText}</output>
             {waitingText !== "" && (

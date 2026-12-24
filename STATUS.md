@@ -9,6 +9,7 @@ CI: generated TS drift check; detect gates removed; actions pinned by SHA; devel
 
 ## Completed
 
+- Decision details in the audit history (`P3-D2-03`, `feat/d2-decision-detail`): each `decision` event opens to show the backend's effect, reason code, matched rules and evaluator version. A late "Load more" page no longer replaces a newer Refresh, and the outside-content banner is announced by screen readers through a live region. 324 frontend tests pass on Windows. Display only.
 - Live runs with the desktop app (`P3-D1-02`, 2026-12-23, macOS, Claude Code 2.1.355): helpful blocks, the outside-content lock (page read by a subagent, next command held and expired) and MCP rules behaved as designed. The drill, lock, unused rules and drafting (built-in template) also work in the real app window. They led to one fix: the hook lets `ToolSearch` through, because MCP tools load through it. Manual runs, simulated session, not protection. See [RESULTS-2026-12-23-app.md](integrations/claude-code/live/RESULTS-2026-12-23-app.md).
 - Safety screens (`P5-D2-03`, in progress on `feat/d1-safety-screens`): Safety drill screen, outside-content banner and unused rules. 321 frontend tests pass, and the production build was clicked through in Chrome against the real backend on macOS. Simulated session; nothing is enforced as product protection.
 - Threat model v4 (T28 to T31), README, submission text and demo script updated for the safety features (`docs/d1-final`).

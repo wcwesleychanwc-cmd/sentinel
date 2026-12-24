@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import type { EvidenceReport, ReportFormat, SecurityEvent, Transport } from "@sentinel/shared-types";
+import type { EvidenceReport, PolicyDecision, ReportFormat, SecurityEvent, Transport } from "@sentinel/shared-types";
+import { DecisionDetail } from "../components/DecisionDetail";
 import { errorLine } from "../components/errorLine";
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
 
@@ -14,6 +15,23 @@ export function Evidence({ transport }: { transport: Transport }) {
       <AuditHistory transport={transport} />
       <EvidenceExport transport={transport} />
     </>
+  );
+}
+
+/** The decision a `decision` event carries (INTERFACES.md). `details` is untyped, so a shape DecisionDetail can't render gives nothing. */
+function decisionOf(event: SecurityEvent): PolicyDecision | undefined {
+  const decision = event.category === "decision" ? (event.details?.decision as PolicyDecision | null | undefined) : undefined;
+  return Array.isArray(decision?.matchedRuleIds) ? decision : undefined;
+}
+
+function EventMessage({ event }: { event: SecurityEvent }) {
+  const decision = decisionOf(event);
+  if (decision === undefined) return <>{event.message}</>;
+  return (
+    <details>
+      <summary>{event.message}</summary>
+      <DecisionDetail decision={decision} />
+    </details>
   );
 }
 
@@ -46,7 +64,12 @@ function AuditHistory({ transport }: { transport: Transport }) {
     setMoreError("");
     try {
       const page = await transport.getAuditHistory({ cursor });
-      setHistory({ state: "ready", items: [...items, ...page.items], nextCursor: page.nextCursor });
+      // A Refresh that finished in the meantime wins: its newer list is not overwritten by this older page.
+      setHistory((prev) =>
+        prev.state === "ready" && prev.items === items
+          ? { state: "ready", items: [...items, ...page.items], nextCursor: page.nextCursor }
+          : prev,
+      );
     } catch (err: unknown) {
       setMoreError(errorLine(err));
     } finally {
@@ -88,7 +111,9 @@ function AuditHistory({ transport }: { transport: Transport }) {
                   </td>
                   <td>{event.category}</td>
                   <td>{event.severity}</td>
-                  <td>{event.message}</td>
+                  <td>
+                    <EventMessage event={event} />
+                  </td>
                   <td>{event.sessionId ?? "None"}</td>
                   <td>
                     <ProvenanceBadge provenance={event.provenance} />

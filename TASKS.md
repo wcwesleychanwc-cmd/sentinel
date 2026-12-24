@@ -55,7 +55,7 @@ Work one task ID per branch. Update this file in the same PR. Status values: `to
 | P3-D1-06 | Outside-content lock: after an allowed web fetch or MCP call, commands and new sites need approval until the user clears it | D1 | P3-D1-03 | in-progress | Real-hook test (SEC-11). It only turns allow into ask. Only the app can clear it | #94, `tests/security/tests/sec11_outside_content.rs` |
 | P3-D2-01 | Approval UI: pending card, expiry countdown, approve and deny by keyboard | D2 | P1-D2-01 | in-progress | Countdown is announced accessibly. Expired state shows as denied. Works with keyboard only | - |
 | P3-D2-02 | Live Lens event feed with provenance labels, using `subscribe_events` | D2 | P1-D2-01 | todo | Events render from mock stream with visible `mock` labels. Respects reduced motion | - |
-| P3-D2-03 | Decision detail view showing effect, reason code, matched rule IDs and evaluator version | D2 | P1-D2-01 | in-progress | Every decision shows all four fields. Non-real decisions carry a visible provenance label | - |
+| P3-D2-03 | Decision detail view showing effect, reason code, matched rule IDs and evaluator version | D2 | P1-D2-01 | done | Every decision shows all four fields. Non-real decisions carry a visible provenance label | #64, #97 |
 
 ## P4: Controlled execution and isolation
 
@@ -75,7 +75,7 @@ Work one task ID per branch. Update this file in the same PR. Status values: `to
 | P5-D1-02 | `revoke_permissions` with audit event and session stop | D1 | P5-D1-01, P3-D1-02 | done | Revoked rules deny the next ActionRequest (SEC-08). Audit event written | `apps/desktop/src-tauri/tests/revoke.rs` (`sec08_revoked_rule_denies_the_next_request_with_reason_revoked`, `a_revoke_is_audited_with_ids_only_and_a_whole_revoke_also_logs_the_session_stop`); `crates/sentinel-ipc` authorizer tests |
 | P5-D1-03 | Safety drill: judge a fixed attack list against the current contract, and close gaps with deny or ask-first rules | D1 | P2-D1-03 | in-progress | Uses the decision code itself. Runs nothing, opens no approval, writes no decision. Tightening leaves no attack allowed for any template | #94, `crates/sentinel-ipc/src/drill.rs`, `apps/desktop/src-tauri/tests/safety.rs` |
 | P5-D1-04 | Rule usage from the audit log, to remove rules the agent never used | D1 | P6-D1-01, P5-D1-02 | in-progress | Counts only allowed decisions of the asked contract | #94, `apps/desktop/src-tauri/tests/safety.rs` |
-| P5-D2-01 | Blast Radius as a list of added, removed and unchanged permissions from the backend `PermissionGraph`. A React Flow graph is a stretch goal | D2 | P1-D2-01 | in-progress | The list shows exactly the backend's nodes and change flags. Keyboard-only navigation works | - |
+| P5-D2-01 | Blast Radius as a list of added, removed and unchanged permissions from the backend `PermissionGraph`. A React Flow graph is a stretch goal | D2 | P1-D2-01 | done | The list shows exactly the backend's nodes and change flags. Keyboard-only navigation works | #71 |
 | P5-D2-02 | Live Lens summary table (counts of allowed, denied and approval decisions). Charts are a stretch goal | D2 | P3-D2-02 | todo | Counts match the event feed. Colour is not the only signal | - |
 | P5-D2-03 | Screens for the drill, the lock banner and unused rules | D1 | P5-D1-03, P5-D1-04, P3-D1-06 | in-progress | An unknown result never reads as blocked. A failed check never hides the lock. Keyboard only works | #95 |
 
@@ -87,8 +87,8 @@ Work one task ID per branch. Update this file in the same PR. Status values: `to
 | P6-D1-02 | `export_evidence_report` with redaction and provenance labels | D1 | P6-D1-01 | in-progress | Export refused unless `redacted` is true. Limitations listed. No secret values in output | `crates/sentinel-audit/tests/report.rs` (counts, scope, limitations, provenance); `apps/desktop/src-tauri/tests/audit.rs` (planted secret absent from database files and both formats). Branch `feat/d1-audit-evidence` |
 | P6-D1-03 | Ollama client for contract proposals, advisory only, loopback endpoint by default. **Required** | D1 | P2-D1-04 | in-progress | A real local model produces a valid proposal that passes `validate_contract` and has `proposalSource: local_model`. Output never changes a decision. Protection works with the model off. Malformed output is rejected | #14 |
 | P6-D1-04 | Optional cloud providers (Anthropic, OpenAI, Gemini) for proposals, keys in the OS keychain | D1 | P6-D1-03 | in-progress | Off by default. Enabling needs consent. Key never returned, logged, exported or stored outside the keychain (tests grep events, logs and exports). Never used without `engine: cloud_model`. Licence of any keychain or HTTP crate recorded first | #14 |
-| P6-D2-01 | Evidence export and audit history UI | D2 | P1-D2-01 | in-progress | Export shows generated file path. Mock reports carry a visible label | - |
-| P6-D2-02 | Local model settings UI using `configure_local_model` | D2 | P1-D2-01 | todo | Settings show `advisory` authority and current state. Required | - |
+| P6-D2-01 | Evidence export and audit history UI | D2 | P1-D2-01 | done | Export shows generated file path. Mock reports carry a visible label | #73 |
+| P6-D2-02 | Local model settings UI using `configure_local_model` | D2 | P1-D2-01 | in-progress | Settings show `advisory` authority and current state. Required | #90 |
 | P6-D2-03 | Cloud provider settings UI: key entry, consent and clear key. Dropped for the deadline: AI accounts replace it. The proposal engine picker is in P2-D2-02 | D2 | P1-D2-01 | todo | The key field is write-only and never shown again. Consent text names the provider and says intent text is sent. Proposals show their `proposalSource` label | - |
 
 ## P7: Cross-platform validation and hardening
