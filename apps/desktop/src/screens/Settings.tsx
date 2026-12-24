@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { LocalModelState, LocalModelStatus, Transport } from "@sentinel/shared-types";
 import { errorLine } from "../components/errorLine";
+import { useReturnFocus } from "../components/useReturnFocus";
 
 const DEFAULT_ENDPOINT = "http://127.0.0.1:1234";
 const HINT =
@@ -26,6 +27,7 @@ export function Settings({ transport }: { transport: Transport }) {
   const [loadError, setLoadError] = useState("");
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState("");
+  const saveRef = useReturnFocus<HTMLButtonElement>(saving);
 
   useEffect(() => {
     let active = true;
@@ -50,6 +52,8 @@ export function Settings({ transport }: { transport: Transport }) {
   const save = async (): Promise<void> => {
     setSaving(true);
     setSaveError("");
+    // Cleared first, so an earlier "Ready" is never left beside a failed save.
+    setStatus(undefined);
     typed.current = false;
     try {
       const name = modelName.trim();
@@ -115,7 +119,7 @@ export function Settings({ transport }: { transport: Transport }) {
         />
       </div>
       <div className="editor-actions">
-        <button type="button" className="button" disabled={saving} onClick={() => void save()}>
+        <button type="button" className="button" ref={saveRef} disabled={saving} onClick={() => void save()}>
           {saving ? "Checking…" : "Save and check"}
         </button>
       </div>

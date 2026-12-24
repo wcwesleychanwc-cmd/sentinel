@@ -3,6 +3,7 @@ import type { RuleUsage, SecurityContract, Transport } from "@sentinel/shared-ty
 import { ConfirmControl } from "./ConfirmControl";
 import { errorLine } from "./errorLine";
 import { ProvenanceBadge } from "./ProvenanceBadge";
+import { useReturnFocus } from "./useReturnFocus";
 
 const REMOVE_CONSEQUENCE =
   "These rules stop allowing actions from the next request. Claude may be blocked if it needs one later. This can't be undone here.";
@@ -30,6 +31,8 @@ export function RuleUsageSection({
 }) {
   const [load, setLoad] = useState<Load>({ state: "idle" });
   const mounted = useRef(false);
+  // The result replaces the button, so focus goes to the section that holds either one.
+  const sectionRef = useReturnFocus<HTMLDivElement>(load.state === "loading");
 
   useEffect(() => {
     mounted.current = true;
@@ -56,7 +59,7 @@ export function RuleUsageSection({
     const usedCount = allowing.length - unused.length;
     const unusedIds = unused.map((rule) => rule.id);
     return (
-      <div className="rule-usage">
+      <div className="rule-usage" ref={sectionRef} tabIndex={-1}>
         <ProvenanceBadge provenance={usage.provenance} />
         {usage.allowedActions === 0 ? (
           <p>Claude hasn't used this contract yet, so there is nothing to compare.</p>
@@ -99,7 +102,7 @@ export function RuleUsageSection({
   }
 
   return (
-    <div className="rule-usage">
+    <div className="rule-usage" ref={sectionRef} tabIndex={-1}>
       <button type="button" className="button" disabled={load.state === "loading"} onClick={() => void check()}>
         {load.state === "loading" ? "Checking…" : "Find unused rules"}
       </button>

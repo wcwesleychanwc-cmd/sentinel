@@ -357,6 +357,8 @@ describe("Contract editor: create", () => {
       expect(screen.getByLabelText("Name").getAttribute("aria-invalid")).toBe("true"),
     );
     expect(screen.getByText("Error: Name is required")).toBeTruthy();
+    // Field errors are not announced by themselves, so the status line says that there are some.
+    expect(screen.getByText("The check did not pass. See the errors above.").tagName).toBe("OUTPUT");
     // The errors come from submitDraft's own validation, with no second check.
     expect(transport.validateContract).toHaveBeenCalledTimes(1);
   });

@@ -164,7 +164,7 @@ export function Contracts({ transport, visible = true }: { transport: Transport;
   } else if (load.state === "error") {
     body = <p role="alert">{load.text}</p>;
   } else if (load.contracts.length === 0) {
-    body = <p>No contracts yet.</p>;
+    body = <p>{filter === "" ? "No contracts yet." : "No contracts with this status."}</p>;
   } else {
     body = (
       <ul className="contract-list">
@@ -248,6 +248,7 @@ export function Contracts({ transport, visible = true }: { transport: Transport;
 
   return (
     <>
+      <p>A contract lists what Claude may do. Anything it doesn't allow is denied.</p>
       <div className="toolbar">
         <button type="button" className="button" ref={newRef} onClick={() => setView("editor")}>
           New contract

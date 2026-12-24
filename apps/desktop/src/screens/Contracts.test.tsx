@@ -188,7 +188,7 @@ describe("Contracts list", () => {
     });
     await renderContracts(transport);
     fireEvent.change(screen.getByLabelText("Status"), { target: { value: "revoked" } });
-    expect(await screen.findByText("No contracts yet.")).toBeTruthy();
+    expect(await screen.findByText("No contracts with this status.")).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "New contract" }));
     await screen.findByRole("option", { name: "Demo agent" });
@@ -697,6 +697,20 @@ describe("Contract unused rules", () => {
 
     expect((await within(card).findByRole("alert")).textContent).toBe("Error: not_found: contract not found");
     expect(within(card).getByRole("button", { name: "Find unused rules" })).toBeTruthy();
+  });
+
+  it("gives focus to the usage section when the result replaces the button that had it", async () => {
+    let finish!: (value: RuleUsage) => void;
+    const getRuleUsage = vi.fn(() => new Promise<RuleUsage>((resolve) => (finish = resolve)));
+    await renderContracts(usageTransport(usage([]), { getRuleUsage }));
+    const card = cardOf("Older contract");
+    fireEvent.click(within(card).getByRole("button", { name: "Find unused rules" }));
+    // A browser drops focus from a disabled button; jsdom does not, so body holds focus here as it would there.
+    expect(document.activeElement).toBe(document.body);
+
+    await act(async () => finish(usage(["rul_used"])));
+
+    expect(document.activeElement).toBe(within(card).getByText(/^You allowed/).closest(".rule-usage"));
   });
 
   it("passes an axe check with the usage result and the remove dialog open", async () => {

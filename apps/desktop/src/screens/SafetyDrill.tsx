@@ -3,6 +3,7 @@ import type { DrillReport, DrillResult, Transport } from "@sentinel/shared-types
 import { ConfirmControl } from "../components/ConfirmControl";
 import { errorLine } from "../components/errorLine";
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
+import { useReturnFocus } from "../components/useReturnFocus";
 
 const GOALS = new Map<string, string>([
   ["steal_secrets", "Steal secrets"],
@@ -46,6 +47,10 @@ export function SafetyDrill({ transport }: { transport: Transport }) {
     if (report !== undefined) summaryRef.current?.focus();
   }, [report]);
 
+  // After the summary effect, so a new score keeps the focus and only a failed run gives it back to the button.
+  const busy = running || tightening;
+  const runRef = useReturnFocus<HTMLButtonElement>(busy);
+
   const runDrill = async (): Promise<void> => {
     setRunning(true);
     setAlert("");
@@ -78,7 +83,6 @@ export function SafetyDrill({ transport }: { transport: Transport }) {
     }
   };
 
-  const busy = running || tightening;
   const outcomes = report?.results.map((result) => outcomeOf(result.effect)) ?? [];
   const count = (wanted: Outcome): number => outcomes.filter((outcome) => outcome === wanted).length;
   const groups = GROUP_ORDER.map((key) => ({
@@ -97,7 +101,7 @@ export function SafetyDrill({ transport }: { transport: Transport }) {
       <p>Checks your current contract against a list of known attacks. Nothing is run, and no AI is used.</p>
       <p className="hint">This is a fixed list. A full score doesn't mean nothing can go wrong.</p>
       <div className="toolbar">
-        <button type="button" className="button" disabled={busy} onClick={() => {
+        <button type="button" className="button" ref={runRef} disabled={busy} onClick={() => {
             setNotice("");
             void runDrill();
           }}>
@@ -125,7 +129,8 @@ export function SafetyDrill({ transport }: { transport: Transport }) {
                 {gaps.flatMap((gap) =>
                   gap.fixes.map((fix, index) => (
                     <li key={`${gap.attackId}-${index}`}>
-                      <span>
+                      <span>{gap.title}</span>
+                      <span className="muted">
                         Effect: <code>{fix.effect}</code>, action: <code>{fix.actionKind}</code>, resource:{" "}
                         <code>{fix.resource}</code>
                       </span>

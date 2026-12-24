@@ -169,6 +169,7 @@ describe("Evidence: report export", () => {
       "Error: internal: The report is not redacted, so it is refused.",
     );
     expect(screen.queryByText(/Written to/)).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Export evidence report" }));
   });
 
   it("says no file was written when the backend gives no output path", async () => {

@@ -150,6 +150,20 @@ describe("Settings: local AI model", () => {
     expect((await screen.findByRole("alert")).textContent).toBe("Error: invalid_argument: endpoint must be local");
   });
 
+  it("a failed save does not leave an earlier Ready on screen, and gives focus back to the button", async () => {
+    renderSettings({
+      getLocalModelStatus: vi.fn(async () => model("ready")),
+      configureLocalModel: vi.fn(() => Promise.reject({ code: "internal", message: "down" })),
+    });
+    await screen.findByText("Ready. Runs on this computer.");
+
+    save();
+
+    expect((await screen.findByRole("alert")).textContent).toBe("Error: internal: down");
+    expect(screen.queryByText("Ready. Runs on this computer.")).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Save and check" }));
+  });
+
   it("explains what the local model is and is not", async () => {
     renderSettings();
     expect(

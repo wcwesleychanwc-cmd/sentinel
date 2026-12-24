@@ -336,6 +336,7 @@ describe("App: outside-content lock banner", () => {
     provenance: "mock",
   });
   const unlocked: OutsideContentLock = { locked: false, provenance: "mock" };
+  const CHECK_FAILED = "Could not check for waiting approvals or outside content. Trying again every few seconds.";
   const BANNER = "Claude read outside content (api.example.com:443). Running commands and contacting new sites now needs your OK.";
   // A transport whose lock answers are set per test. Approvals is empty unless a test overrides it.
   const lockTransport = (getOutsideContentLock: () => Promise<OutsideContentLock>, extra: Partial<Transport> = {}) =>
@@ -379,7 +380,7 @@ describe("App: outside-content lock banner", () => {
     ).toBeTruthy();
   });
 
-  it("shows nothing when no check has ever succeeded, and no alert either", async () => {
+  it("shows no banner and no alert when no check has ever succeeded, but says the check failed", async () => {
     const getOutsideContentLock = vi.fn(() => Promise.reject({ code: "internal", message: "down" }));
     render(<App transport={transportWith(async () => mockStatus, { listApprovals: vi.fn(async () => []), getOutsideContentLock })} />);
     await waitFor(() => expect(getOutsideContentLock).toHaveBeenCalledTimes(1));
@@ -387,6 +388,7 @@ describe("App: outside-content lock banner", () => {
     expect(getOutsideContentLock).toHaveBeenCalledTimes(2);
     expect(screen.queryByText(BANNER)).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText(CHECK_FAILED)).toBeTruthy();
   });
 
   it("keeps the banner when a later check fails, because an error never hides a lock", async () => {
@@ -402,6 +404,34 @@ describe("App: outside-content lock banner", () => {
 
     expect(screen.getByText(BANNER)).toBeTruthy();
     expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("a failed approvals check is said on other sections until one works, and not on Approvals, which shows its own error", async () => {
+    const listApprovals = vi.fn(() => Promise.reject({ code: "internal", message: "down" }) as Promise<ApprovalRequest[]>);
+    render(<App transport={lockTransport(async () => unlocked, { listApprovals })} />);
+    expect((await screen.findByText(CHECK_FAILED)).tagName).toBe("OUTPUT");
+
+    fireEvent.click(screen.getByRole("button", { name: "Approvals" }));
+    expect(screen.queryByText(CHECK_FAILED)).toBeNull();
+
+    listApprovals.mockImplementation(async () => []);
+    fireEvent.click(screen.getByRole("button", { name: "Status" }));
+    await screen.findByRole("button", { name: "Approvals (0)" });
+    expect(screen.queryByText(CHECK_FAILED)).toBeNull();
+  });
+
+  it("puts the banner text in a live region that is already there, so a screen reader announces it", async () => {
+    const getOutsideContentLock = vi
+      .fn<() => Promise<OutsideContentLock>>()
+      .mockResolvedValueOnce(unlocked)
+      .mockResolvedValue(locked("api.example.com:443"));
+    render(<App transport={lockTransport(getOutsideContentLock)} />);
+    await screen.findByText("Mock data", { selector: ".badge" });
+    const regions = [...document.querySelectorAll("main output")];
+
+    await tick();
+
+    expect(regions).toContain(await screen.findByText(BANNER));
   });
 
   it("a failing approvals check does not hide the lock banner", async () => {

@@ -30,6 +30,9 @@ export function App({ transport: injected }: { transport?: Transport }) {
   const [contractsOpened, setContractsOpened] = useState(false);
   // Requests still open (not past expiresAt), counted outside the Approvals screen. Undefined when unknown.
   const [waiting, setWaiting] = useState<number | undefined>(undefined);
+  // True while the last check failed, so a missing count or banner is never read as "nothing is waiting".
+  const [waitingFailed, setWaitingFailed] = useState(false);
+  const [lockFailed, setLockFailed] = useState(false);
   const pollBusy = useRef(false);
   // The outside-content lock, checked on every section. Undefined until one check succeeds.
   const [lock, setLock] = useState<OutsideContentLock | undefined>(undefined);
@@ -76,10 +79,14 @@ export function App({ transport: injected }: { transport?: Transport }) {
       try {
         const pending = await transport.listApprovals({ status: "pending" });
         const now = Date.now();
-        if (active) setWaiting(pending.filter((approval) => Date.parse(approval.expiresAt) > now).length);
+        if (!active) return;
+        setWaiting(pending.filter((approval) => Date.parse(approval.expiresAt) > now).length);
+        setWaitingFailed(false);
       } catch {
         // A failed poll shows no count, never the last one.
-        if (active) setWaiting(undefined);
+        if (!active) return;
+        setWaiting(undefined);
+        setWaitingFailed(true);
       } finally {
         pollBusy.current = false;
       }
@@ -102,9 +109,12 @@ export function App({ transport: injected }: { transport?: Transport }) {
       const revision = lockRevision.current;
       try {
         const next = await transport.getOutsideContentLock({});
-        if (active && revision === lockRevision.current) setLock(next);
+        if (!active) return;
+        setLockFailed(false);
+        if (revision === lockRevision.current) setLock(next);
       } catch {
         // A failed check keeps what was shown, so a lock is never hidden because a check failed.
+        if (active) setLockFailed(true);
       } finally {
         lockBusy.current = false;
       }
@@ -153,7 +163,15 @@ export function App({ transport: injected }: { transport?: Transport }) {
         ? "1 action is waiting for your approval."
         : `${waitingCount} actions are waiting for your approval.`;
 
-  const lockShown = transport !== undefined && lock?.locked === true;
+  const lockText =
+    lock?.locked === true
+      ? `Claude read outside content${lock.source ? ` (${lock.source})` : ""}. Running commands and contacting new sites now needs your OK.`
+      : "";
+  // The Approvals screen shows its own error, so there only the lock check is reported here.
+  const checkFailedText =
+    lockFailed || (section !== "Approvals" && waitingFailed)
+      ? "Could not check for waiting approvals or outside content. Trying again every few seconds."
+      : "";
 
   // Sections that need the backend wait for it, and show why when it is not available.
   const connected = (node: (t: Transport) => ReactNode): ReactNode =>
@@ -199,14 +217,11 @@ export function App({ transport: injected }: { transport?: Transport }) {
           </ul>
         </nav>
         <main id="main" tabIndex={-1}>
-          <div className={lockShown ? "approval-banner lock-banner" : undefined}>
-            {/* Always mounted, so a screen reader announces the lock when it turns on. */}
-            <output>
-              {lockShown
-                ? `Claude read outside content${lock.source ? ` (${lock.source})` : ""}. Running commands and contacting new sites now needs your OK.`
-                : ""}
-            </output>
-            {lockShown && (
+          {/* The text elements below stay mounted, so a screen reader announces the text when it appears. */}
+          <output className="check-failed">{checkFailedText}</output>
+          <div className={lockText === "" ? undefined : "approval-banner lock-banner"}>
+            <output>{lockText}</output>
+            {transport !== undefined && lock?.locked === true && (
               <>
                 <ProvenanceBadge provenance={lock.provenance} />
                 <ConfirmControl
@@ -252,7 +267,7 @@ export function App({ transport: injected }: { transport?: Transport }) {
             </div>
           )}
           {section === "Safety drill" && connected((t) => <SafetyDrill transport={t} />)}
-          {section === "Approvals" && connected((t) => <Approvals transport={t} />)}
+          {section === "Approvals" && connected((t) => <Approvals transport={t} above={lockText + lockError + checkFailedText} />)}
           {section === "Evidence" && connected((t) => <Evidence transport={t} />)}
           {section === "Settings" && connected((t) => <Settings transport={t} />)}
         </main>

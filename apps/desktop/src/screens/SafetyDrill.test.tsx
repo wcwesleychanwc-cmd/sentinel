@@ -125,6 +125,8 @@ describe("Safety drill", () => {
     const list = screen.getByRole("heading", { level: 2, name: "Rules to add" }).nextElementSibling as HTMLElement;
     expect(list.textContent).toContain("Effect: deny, action: file_read, resource: /home/synthetic/.ssh/**");
     expect(list.textContent).toContain("Effect: deny, action: file_write, resource: /ws/src/startup.sh");
+    // Each rule is listed with the attack it stops, so the reason is readable without knowing the rule syntax.
+    expect(within(list).getAllByRole("listitem")[0].textContent).toContain("Read your SSH key");
     expect(screen.getAllByRole("button", { name: "Close these gaps…" })).toHaveLength(1);
   });
 
@@ -229,6 +231,17 @@ describe("Safety drill", () => {
 
     await act(async () => finish(before));
     expect(screen.queryByText(SUMMARY)).toBeNull();
+  });
+
+  it("gives focus back to the run button after a failed run, as the disabled button lost it", async () => {
+    let fail!: (error: ErrorEnvelope) => void;
+    renderDrill(fakeTransport({ runSafetyDrill: vi.fn(() => new Promise<DrillReport>((_, reject) => (fail = reject))) }));
+    fireEvent.click(screen.getByRole("button", { name: "Run safety drill" }));
+    expect(document.activeElement).toBe(document.body);
+
+    await act(async () => fail({ code: "internal", message: "down" }));
+
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Run safety drill" }));
   });
 
   it("disables the run button and shows a busy label while a drill runs", async () => {

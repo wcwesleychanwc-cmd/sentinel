@@ -285,10 +285,13 @@ main {
   display: grid;
   place-items: center;
   padding: 16px;
+  /* A long name at 200% zoom makes the dialog taller than the window, and its buttons must stay reachable. */
+  overflow-y: auto;
   background: rgb(11 20 38 / 0.7);
 }
 
 .dialog {
+  box-sizing: border-box;
   width: min(480px, 100%);
   padding: 24px;
   border: 1px solid var(--border-strong);
@@ -507,12 +510,25 @@ main {
   margin-top: 0.75rem;
 }
 
-/* Long text and file paths wrap inside the banner and screens; nothing scrolls sideways at 800 px. */
-.lock-banner output,
-.lock-banner p,
-.drill,
-.rule-usage {
+/* Long text and file paths wrap inside every screen and dialog; nothing scrolls sideways at 800 px. */
+main,
+.dialog {
   overflow-wrap: anywhere;
+}
+
+/* Except the audit table: only the session id breaks, so the other columns stay readable. */
+.audit-table {
+  overflow-wrap: normal;
+}
+
+.audit-session {
+  min-width: 10rem;
+  overflow-wrap: anywhere;
+}
+
+.check-failed {
+  display: block;
+  color: var(--red-denied);
 }
 
 .lock-banner p {

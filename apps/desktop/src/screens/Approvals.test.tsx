@@ -296,6 +296,25 @@ describe("Approvals settle after the list moves", () => {
     expect(resolveApproval).toHaveBeenCalledTimes(1);
   });
 
+  it("a banner that appears above the screen starts the settle window too", async () => {
+    useDemoClock();
+    const resolveApproval = approvesAny();
+    const transport = fakeTransport({ listApprovals: vi.fn(async () => [PENDING, SECOND]), resolveApproval });
+    const view = await renderApprovals(transport);
+
+    view.rerender(
+      <main>
+        <Approvals transport={transport} above="Claude read outside content." />
+      </main>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Approve: Run git push" }));
+    expect(resolveApproval).not.toHaveBeenCalled();
+
+    await advance(700);
+    fireEvent.click(screen.getByRole("button", { name: "Approve: Run git push" }));
+    expect(resolveApproval).toHaveBeenCalledTimes(1);
+  });
+
   it("a request appended at the end does not block clicks", async () => {
     useDemoClock();
     const resolveApproval = approvesAny();
@@ -398,6 +417,7 @@ describe("Approvals resolution", () => {
     await act(async () => {});
 
     expect(screen.getByRole("alert").textContent).toBe("Error: approval_expired: the approval window has closed");
+    expect(document.activeElement).toBe(screen.getByRole("alert"));
     const card = cardFor("Run git status");
     expect(within(card).getByText("Pending", { exact: true })).toBeTruthy();
     expect((within(card).getByRole("button", { name: "Approve: Run git status" }) as HTMLButtonElement).disabled).toBe(false);

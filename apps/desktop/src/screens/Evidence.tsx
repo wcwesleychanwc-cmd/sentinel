@@ -3,6 +3,7 @@ import type { EvidenceReport, PolicyDecision, ReportFormat, SecurityEvent, Trans
 import { DecisionDetail } from "../components/DecisionDetail";
 import { errorLine } from "../components/errorLine";
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
+import { useReturnFocus } from "../components/useReturnFocus";
 
 type History =
   | { state: "loading" }
@@ -42,6 +43,7 @@ function AuditHistory({ transport }: { transport: Transport }) {
   const [moreError, setMoreError] = useState("");
   // Bumped by Refresh to read the first page again.
   const [reloads, setReloads] = useState(0);
+  const moreRef = useReturnFocus<HTMLButtonElement>(loadingMore);
 
   useEffect(() => {
     let active = true;
@@ -96,11 +98,11 @@ function AuditHistory({ transport }: { transport: Transport }) {
             <thead>
               <tr>
                 <th scope="col">Time (UTC)</th>
+                <th scope="col">Data</th>
                 <th scope="col">Category</th>
                 <th scope="col">Severity</th>
                 <th scope="col">Message</th>
                 <th scope="col">Session</th>
-                <th scope="col">Data</th>
               </tr>
             </thead>
             <tbody>
@@ -109,15 +111,15 @@ function AuditHistory({ transport }: { transport: Transport }) {
                   <td>
                     <time dateTime={event.occurredAt}>{event.occurredAt}</time>
                   </td>
+                  <td>
+                    <ProvenanceBadge provenance={event.provenance} />
+                  </td>
                   <td>{event.category}</td>
                   <td>{event.severity}</td>
                   <td>
                     <EventMessage event={event} />
                   </td>
-                  <td>{event.sessionId ?? "None"}</td>
-                  <td>
-                    <ProvenanceBadge provenance={event.provenance} />
-                  </td>
+                  <td className="audit-session">{event.sessionId ?? "None"}</td>
                 </tr>
               ))}
             </tbody>
@@ -128,6 +130,7 @@ function AuditHistory({ transport }: { transport: Transport }) {
         <button
           type="button"
           className="button"
+          ref={moreRef}
           disabled={loadingMore}
           onClick={() => void loadMore(history.items, history.nextCursor ?? "")}
         >
@@ -148,6 +151,8 @@ type Export =
 function EvidenceExport({ transport }: { transport: Transport }) {
   const [format, setFormat] = useState<ReportFormat>("markdown");
   const [result, setResult] = useState<Export>({ state: "idle" });
+  const exporting = result.state === "exporting";
+  const exportRef = useReturnFocus<HTMLButtonElement>(exporting);
 
   const exportReport = async (): Promise<void> => {
     setResult({ state: "exporting" });
@@ -183,8 +188,8 @@ function EvidenceExport({ transport }: { transport: Transport }) {
           </label>
         ))}
       </fieldset>
-      <button type="button" className="button" disabled={result.state === "exporting"} onClick={() => void exportReport()}>
-        {result.state === "exporting" ? "Exporting…" : "Export evidence report"}
+      <button type="button" className="button" ref={exportRef} disabled={exporting} onClick={() => void exportReport()}>
+        {exporting ? "Exporting…" : "Export evidence report"}
       </button>
       {result.state === "error" && <p role="alert">{result.text}</p>}
       {result.state === "done" && <ReportView report={result.report} />}

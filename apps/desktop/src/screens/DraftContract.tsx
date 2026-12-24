@@ -109,6 +109,7 @@ export function DraftContract({
   const [createError, setCreateError] = useState("");
   const [blastCache] = useState(() => new Map<string, BlastRadiusEntry>());
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const draftErrorRef = useRef<HTMLParagraphElement>(null);
 
   useEffect(() => {
     let active = true;
@@ -220,6 +221,11 @@ export function DraftContract({
   useEffect(() => {
     if (proposal !== undefined && visibleRef.current) headingRef.current?.focus();
   }, [proposal]);
+
+  // The Draft button stays disabled after a failure until consent is given again, so the error takes the focus it lost.
+  useEffect(() => {
+    if (draftError !== "" && visibleRef.current) draftErrorRef.current?.focus();
+  }, [draftError]);
 
   const create = async (suggestion: SecurityContract): Promise<void> => {
     setCreating(true);
@@ -372,7 +378,7 @@ export function DraftContract({
         </button>
       </div>
       {draftError !== "" && (
-        <p role="alert" className="notice-error">
+        <p role="alert" className="notice-error" ref={draftErrorRef} tabIndex={-1}>
           {draftError}
         </p>
       )}

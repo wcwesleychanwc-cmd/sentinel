@@ -524,6 +524,7 @@ describe("Draft with AI: request", () => {
     fireEvent.click(draftButton());
 
     expect((await screen.findByRole("alert")).textContent).toBe("Error: local_model_unavailable: Model not running.");
+    expect(document.activeElement).toBe(screen.getByRole("alert"));
     expect(screen.queryByRole("heading", { level: 3 })).toBeNull();
   });
 

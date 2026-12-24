@@ -105,7 +105,16 @@ function ApprovalCard({
 }
 
 /** Lists approval requests. Shows the backend's answer only after it resolves. The UI never decides and never retries. */
-export function Approvals({ transport, now = Date.now }: { transport: Transport; now?: () => number }) {
+export function Approvals({
+  transport,
+  now = Date.now,
+  above = "",
+}: {
+  transport: Transport;
+  now?: () => number;
+  /** The banner text the app shows above this screen. A change moves the cards, so it starts the settle window. */
+  above?: string;
+}) {
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [reloads, setReloads] = useState(0);
   const [checkedAt, setCheckedAt] = useState<number | undefined>(undefined);
@@ -116,6 +125,7 @@ export function Approvals({ transport, now = Date.now }: { transport: Transport;
   const [notice, setNotice] = useState("");
   const [alert, setAlert] = useState("");
   const noticeRef = useRef<HTMLOutputElement>(null);
+  const alertRef = useRef<HTMLParagraphElement>(null);
   // Each pending card as it is drawn, with whether its buttons show. Used to spot cards that move.
   const pendingDrawn =
     load.state === "ready"
@@ -126,21 +136,32 @@ export function Approvals({ transport, now = Date.now }: { transport: Transport;
   const settledUntil = useRef(0);
   const pollError = load.state === "ready" && load.error !== undefined;
   const shownPollError = useRef(false);
+  const shownAbove = useRef(above);
 
   // A resolved card leaves the buttons that had focus, so move focus to the result.
   useEffect(() => {
     if (notice !== "") noticeRef.current?.focus();
   }, [notice]);
 
+  // The pressed button lost focus while it was disabled. The error takes it, never a button that could be pressed again.
+  useEffect(() => {
+    if (alert !== "") alertRef.current?.focus();
+  }, [alert]);
+
   // Runs on every commit, before paint, so the guard starts with the new layout. An appended request
   // keeps every earlier card in place, so it is not a move. An error line that appears or clears also
   // pushes the cards down, so it starts the window too.
   useLayoutEffect(() => {
-    if (shownPending.current.some((key, i) => pendingDrawn[i] !== key) || shownPollError.current !== pollError) {
+    if (
+      shownPending.current.some((key, i) => pendingDrawn[i] !== key) ||
+      shownPollError.current !== pollError ||
+      shownAbove.current !== above
+    ) {
       settledUntil.current = performance.now() + SETTLE_MS;
     }
     shownPending.current = pendingDrawn;
     shownPollError.current = pollError;
+    shownAbove.current = above;
   });
 
   useEffect(() => {
@@ -255,7 +276,7 @@ export function Approvals({ transport, now = Date.now }: { transport: Transport;
         {notice}
       </output>
       {alert !== "" && (
-        <p role="alert" className="notice-error">
+        <p role="alert" className="notice-error" ref={alertRef} tabIndex={-1}>
           {alert}
         </p>
       )}
