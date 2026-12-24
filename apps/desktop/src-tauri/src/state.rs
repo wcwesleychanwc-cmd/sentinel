@@ -4,16 +4,21 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use sentinel_audit::events::{contract_revoked_event, session_stopped_event};
+use sentinel_audit::events::{
+    contract_revoked_event, contract_tightened_event, new_id, outside_content_lock_event,
+    session_stopped_event,
+};
 use sentinel_audit::{AuditError, AuditLog};
 use sentinel_ipc::{Authorizer, utc_now};
 use sentinel_sessions::ApprovalError;
 use sentinel_types::{
-    Agent, AgentKind, AgentStatus, AppStatus, ApprovalRequest, ApprovalStatus, ErrorCode,
-    ErrorEnvelope, EvidenceReport, ExportEvidenceReportRequest, GetAuditHistoryRequest,
-    GetAuditHistoryResponse, ListApprovalsRequest, ListContractsRequest, Provenance, ReportScope,
-    Resolution, ResolveApprovalRequest, RevokePermissionsRequest, RevokePermissionsResponse,
-    SecurityContract, SecurityEvent,
+    Agent, AgentKind, AgentStatus, AppStatus, ApprovalRequest, ApprovalStatus,
+    ClearOutsideContentLockRequest, DrillReport, ErrorCode, ErrorEnvelope, EvidenceReport,
+    ExportEvidenceReportRequest, GetAuditHistoryRequest, GetAuditHistoryResponse,
+    GetRuleUsageRequest, ListApprovalsRequest, ListContractsRequest, OutsideContentLock,
+    Provenance, ReportScope, Resolution, ResolveApprovalRequest, RevokePermissionsRequest,
+    RevokePermissionsResponse, RuleUsage, SecurityContract, SecurityEvent, TightenContractRequest,
+    TightenContractResponse,
 };
 use serde::de::DeserializeOwned;
 use serde_json::Value;
@@ -265,6 +270,91 @@ impl AppState {
             let _ = audit.record(&session_stopped_event(&session, &now));
         }
         Ok(response)
+    }
+
+    /// Judges the fixed drill attacks against the current contract. Nothing is run or recorded.
+    pub fn run_safety_drill(&self) -> Result<DrillReport, ErrorEnvelope> {
+        self.authorizer()?.run_drill(&utc_now())
+    }
+
+    /// Adds the backend's rules for the named attacks. It only narrows, so if recording fails the rules
+    /// still apply, as with a revoke.
+    pub fn tighten_contract(
+        &self,
+        request: Value,
+    ) -> Result<TightenContractResponse, ErrorEnvelope> {
+        let authorizer = self.authorizer()?;
+        let audit = self.audit()?;
+        let req: TightenContractRequest = parse(request)?;
+        let _changes = self.changes.lock().map_err(|_| internal())?;
+        let now = utc_now();
+        let response = authorizer.tighten(&req.contract_id, &req.attack_ids, &mut new_id, &now)?;
+        if !response.added_rule_ids.is_empty() {
+            let session = authorizer.session().ok_or_else(internal)?;
+            let _ = audit.record(&contract_tightened_event(
+                &session.id,
+                &response.contract,
+                &response.added_rule_ids,
+                &now,
+                session.provenance,
+            ));
+        }
+        Ok(response)
+    }
+
+    pub fn get_outside_content_lock(&self) -> Result<OutsideContentLock, ErrorEnvelope> {
+        Ok(self.authorizer()?.outside_content_lock())
+    }
+
+    /// Turns the outside-content lock off. This widens access, so it is recorded first: if that fails,
+    /// the lock stays on.
+    pub fn clear_outside_content_lock(
+        &self,
+        request: Value,
+    ) -> Result<OutsideContentLock, ErrorEnvelope> {
+        let authorizer = self.authorizer()?;
+        let req: ClearOutsideContentLockRequest = parse(request)?;
+        if !req.user_confirmed {
+            return Err(envelope(
+                ErrorCode::ApprovalRequired,
+                "Confirm that you want to clear the lock.",
+            ));
+        }
+        let lock = authorizer.outside_content_lock();
+        if !lock.locked {
+            return Ok(lock);
+        }
+        let session = authorizer.session().ok_or_else(internal)?;
+        self.audit()?
+            .record(&outside_content_lock_event(
+                &session.id,
+                false,
+                &utc_now(),
+                session.provenance,
+            ))
+            .map_err(|()| internal())?;
+        authorizer.clear_outside_content_lock();
+        Ok(authorizer.outside_content_lock())
+    }
+
+    /// Which rules of a current or superseded contract an allowed action has matched.
+    pub fn get_rule_usage(&self, request: Value) -> Result<RuleUsage, ErrorEnvelope> {
+        let authorizer = self.authorizer()?;
+        let req: GetRuleUsageRequest = parse(request)?;
+        let contract = authorizer
+            .contracts()
+            .ok_or_else(internal)?
+            .into_iter()
+            .find(|c| c.id == req.contract_id)
+            .ok_or_else(|| envelope(ErrorCode::NotFound, "Contract not found."))?;
+        let (allowed_actions, used_rule_ids) =
+            self.audit()?.with_log(|log| log.rule_usage(&contract.id))?;
+        Ok(RuleUsage {
+            contract_id: contract.id,
+            allowed_actions,
+            used_rule_ids,
+            provenance: contract.provenance,
+        })
     }
 
     /// One page of recorded events, newest first. Limit, cursor and time bounds are checked by the log.

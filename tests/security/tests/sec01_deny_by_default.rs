@@ -165,3 +165,22 @@ fn sec01_reason_codes() {
         ReasonCode::NoApprovedContract
     );
 }
+
+/// A denial tells the agent what it may do instead, without echoing what it asked for.
+#[test]
+fn sec01_a_denial_says_what_to_do_next() {
+    let fx = Fx::new();
+    let o = fx.call("Bash", json!({"command": "curl https://zq9marker.test"}));
+    assert_denied(&o, "curl");
+    assert_eq!(
+        o.stderr,
+        "SENTINEL denied: No rule allows this action. Retrying won't help. This contract allows these \
+         commands: ls. These need the user's approval: git. For anything else, ask the user to change \
+         the contract.\n"
+    );
+    let uncovered = fx.call("WebSearch", json!({"query": "x"}));
+    assert_eq!(
+        uncovered.stderr,
+        "SENTINEL denied: tool is not covered by SENTINEL, retrying won't help\n"
+    );
+}

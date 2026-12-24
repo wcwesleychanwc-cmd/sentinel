@@ -21,6 +21,11 @@ fn main() {
         "configure_local_model",
         "get_local_model_status",
         "list_ai_accounts",
+        "run_safety_drill",
+        "tighten_contract",
+        "get_outside_content_lock",
+        "clear_outside_content_lock",
+        "get_rule_usage",
     ];
     tauri_build::try_build(Attributes::new().app_manifest(AppManifest::new().commands(commands)))
         .expect("tauri build failed");
