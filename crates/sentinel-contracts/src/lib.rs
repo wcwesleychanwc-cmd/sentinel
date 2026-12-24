@@ -4,9 +4,11 @@
 //! descriptions: raw names, resources and intent text are never echoed.
 
 mod diff;
+mod restrict;
 mod revoke;
 
 pub use diff::calculate_permission_diff;
+pub use restrict::restrict_contract;
 pub use revoke::revoke_permissions;
 
 use sentinel_policy::pattern::{self, PatternError, is_format_char};

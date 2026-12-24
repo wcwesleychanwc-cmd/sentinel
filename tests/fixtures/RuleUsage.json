@@ -1,0 +1,11 @@
+[
+  {
+    "contractId": "ctr_01J9Z3K8V0XQ7T5R2M4NCTR002",
+    "allowedActions": 9,
+    "usedRuleIds": [
+      "rul_01J9Z3K8V0XQ7T5R2M4NRBX001",
+      "rul_01J9Z3K8V0XQ7T5R2M4NRBX004"
+    ],
+    "provenance": "mock"
+  }
+]

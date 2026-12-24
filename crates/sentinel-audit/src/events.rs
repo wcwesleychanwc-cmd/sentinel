@@ -153,6 +153,61 @@ pub fn contract_revoked_event(
     }
 }
 
+/// category `contract`. Deny rules were added to the current contract. `details` is
+/// `{ "contractId", "addedRuleIds", "status" }`.
+pub fn contract_tightened_event(
+    session_id: &str,
+    contract: &sentinel_types::SecurityContract,
+    added_rule_ids: &[String],
+    occurred_at: &str,
+    provenance: Provenance,
+) -> SecurityEvent {
+    SecurityEvent {
+        id: new_id("evt_"),
+        occurred_at: occurred_at.to_owned(),
+        category: EventCategory::Contract,
+        severity: Severity::Info,
+        session_id: Some(session_id.to_owned()),
+        decision_id: None,
+        message: "Contract tightened after a safety drill.".to_owned(),
+        details: object(json!({
+            "contractId": contract.id,
+            "addedRuleIds": added_rule_ids,
+            "status": plain(contract.status),
+        })),
+        provenance,
+    }
+}
+
+/// category `session`. The outside-content lock went on, or the user cleared it. `details` is
+/// `{ "outsideContentLock": "on" | "off" }`; the site or tool is never recorded.
+pub fn outside_content_lock_event(
+    session_id: &str,
+    on: bool,
+    occurred_at: &str,
+    provenance: Provenance,
+) -> SecurityEvent {
+    SecurityEvent {
+        id: new_id("evt_"),
+        occurred_at: occurred_at.to_owned(),
+        category: EventCategory::Session,
+        severity: if on {
+            Severity::Info
+        } else {
+            Severity::Warning
+        },
+        session_id: Some(session_id.to_owned()),
+        decision_id: None,
+        message: if on {
+            "The agent read outside content. Commands and new sites now need approval.".to_owned()
+        } else {
+            "The user cleared the outside-content lock.".to_owned()
+        },
+        details: object(json!({ "outsideContentLock": if on { "on" } else { "off" } })),
+        provenance,
+    }
+}
+
 /// category `session`. `details` is `{ "sessionId", "contractId", "state" }`.
 pub fn session_stopped_event(
     session: &sentinel_types::ProtectedSession,

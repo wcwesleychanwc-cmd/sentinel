@@ -69,7 +69,7 @@ describe("transport selection inside Tauri", () => {
 describe("unavailable transport", () => {
   it("rejects every method with transport_unavailable", async () => {
     const names = Object.keys(unavailableTransport) as (keyof Transport)[];
-    expect(names).toHaveLength(22);
+    expect(names).toHaveLength(27);
     for (const name of names) {
       const method = unavailableTransport[name] as unknown as (...args: unknown[]) => Promise<unknown>;
       await expect(method({}, () => {})).rejects.toMatchObject({ code: "transport_unavailable" });

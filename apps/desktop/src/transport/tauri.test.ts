@@ -77,6 +77,19 @@ describe("TauriTransport", () => {
       ["list_agents", () => t.listAgents({}), undefined],
       ["get_local_model_status", () => t.getLocalModelStatus({}), undefined],
       ["list_ai_accounts", () => t.listAiAccounts({}), undefined],
+      ["run_safety_drill", () => t.runSafetyDrill({}), undefined],
+      [
+        "tighten_contract",
+        () => t.tightenContract({ contractId: "c", attackIds: ["a"] }),
+        { request: { contractId: "c", attackIds: ["a"] } },
+      ],
+      ["get_outside_content_lock", () => t.getOutsideContentLock({}), undefined],
+      [
+        "clear_outside_content_lock",
+        () => t.clearOutsideContentLock({ userConfirmed: true }),
+        { request: { userConfirmed: true } },
+      ],
+      ["get_rule_usage", () => t.getRuleUsage({ contractId: "c" }), { request: { contractId: "c" } }],
     ];
     const withRequest = <R>(command: string, method: (req: R) => Promise<unknown>, req: R): void => {
       cases.push([command, () => method.call(t, req), { request: req }]);
@@ -128,6 +141,11 @@ describe("TauriTransport", () => {
       "configureLocalModel",
       "getLocalModelStatus",
       "listAiAccounts",
+      "runSafetyDrill",
+      "tightenContract",
+      "getOutsideContentLock",
+      "clearOutsideContentLock",
+      "getRuleUsage",
     ];
     const names = (Object.getOwnPropertyNames(transport) as (keyof Transport)[]).filter(
       (n) => !real.includes(n),

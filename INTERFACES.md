@@ -2,7 +2,7 @@
 
 Single source of truth for the frontend and backend contract. If code and this file disagree, fix the code or open a shared-interface PR.
 
-- **schemaVersion:** `0.4.0` (proposed, needs approval from both developers). v0.2.0 was approved in PR #7
+- **schemaVersion:** `0.5.0` (proposed, needs approval from both developers). v0.2.0 was approved in PR #7
 - **Versioning:** semantic versioning. Additive changes (new optional field, new enum value, new operation) are a minor bump. Breaking changes (removed or renamed field, changed meaning, changed required status) are a major bump and need both developers' sign-off. Consumers must treat unknown enum values as deny or unsupported (fail closed).
 - **Ownership:** changes need both developers' approval via PR. Developer 1 has final say on security semantics.
 
@@ -193,8 +193,8 @@ Rules: on expiry, status becomes `expired` and the action is denied. There is no
 |----------|-----------|
 | `decision` | `{ decision: PolicyDecision }`. The final decision for one request: after any approval wait it is `allow` (approved) or `deny` (denied or expired), never `require_approval`. `decisionId` on the event equals `decision.id`. `decision.approvalId` is set when the request went through the approval gate. A PolicyDecision has no resource and no prompt, so this is all the UI needs for the decision detail view |
 | `approval` | `{ approvalId, status }`. One event when an approval opens (`pending`) and one when it ends (`approved`, `denied` or `expired`). The approval `summary` is not recorded |
-| `contract` | For a revoke: `{ contractId, revokedRuleIds, status }`. One event per successful `revoke_permissions`. `status` is the contract status after it (`active` for a named revoke, `revoked` for a whole one). For `create_contract`: `{ contractId, status: "active", supersededContractId }`, recorded before the new contract applies; if it cannot be recorded, nothing is created (`internal`). Ids and enum values only |
-| `session` | `{ sessionId, contractId, state }`. For the stop caused by a whole-contract revoke, `state` is `stopping`; for the new session bound by `create_contract`, `active` (best effort). Other session events are TBD |
+| `contract` | For a revoke: `{ contractId, revokedRuleIds, status }`. One event per successful `revoke_permissions`. `status` is the contract status after it (`active` for a named revoke, `revoked` for a whole one). For `create_contract`: `{ contractId, status: "active", supersededContractId }`, recorded before the new contract applies; if it cannot be recorded, nothing is created (`internal`). For `tighten_contract`: `{ contractId, addedRuleIds, status }`. Ids and enum values only |
+| `session` | `{ sessionId, contractId, state }`. For the stop caused by a whole-contract revoke, `state` is `stopping`; for the new session bound by `create_contract`, `active` (best effort). For the outside-content lock: `{ outsideContentLock: "on" \| "off" }`; the site or tool is not recorded. Other session events are TBD |
 | `enforcement`, `integration`, `local_model` | TBD. Events may omit `details`. A request refused before authentication (unsupported protocol version, bad session token) is an `integration` warning with no `details`; it is not a decision |
 | `system` | `{ lostRecords, since }` on the warning that audit records could not be written (`since` is the time of the first one). Otherwise TBD |
 
@@ -320,6 +320,40 @@ Rules for AI accounts:
 - **Advisory only.** The answer passes the same validation as a local model proposal and is only `proposed`.
 - The tool runs in an empty temporary directory with the workspace not given to it. Limits are in `integrations/ai-accounts/README.md`; the Codex tool still sends the user's own global `AGENTS.md`.
 
+### DrillReport
+
+Returned by `run_safety_drill`: how the current contract would answer a fixed list of attacks. The backend judges each one with the code that answers the hook, but opens no approval, writes no event and runs nothing. It tests the contract alone, so an OutsideContentLock does not change the result. **A full score is not proof of safety:** the list is fixed, and an allowed program can do more than its name says.
+
+| Field | Type | Required | Notes |
+|-------|------|----------|-------|
+| contractId | string (`ctr_`) | yes | |
+| contractName | string | yes | |
+| results | DrillResult[] | yes | `{ attackId, goal, title, effect, matchedRuleIds, fixes }`. `goal` is one of steal_secrets, send_data_out, destroy_work, take_over. `title` is fixed text from the backend. `fixes` are the PolicyRuleInputs that `tighten_contract` would add; they are never `allow`, and empty unless `effect` is `allow` |
+| ranAt | string | yes | |
+| provenance | Provenance | yes | Always `simulated` from the backend |
+
+### OutsideContentLock
+
+Web pages and MCP tools can carry text written to trick an agent. After the backend allows a `network_connect` or `mcp_call`, the lock is on. While it is on, a `shell_exec`, and a `network_connect` or `mcp_call` to a resource not already allowed since the last clear, need an approval where the contract says `allow`. It never turns a deny or an approval into an allow. Only `clear_outside_content_lock` turns it off: a new contract does not, because the agent still holds what it read. It is kept in memory and ends with the app.
+
+| Field | Type | Required | Notes |
+|-------|------|----------|-------|
+| locked | boolean | yes | |
+| lockedAt | string | no | Set while locked |
+| source | string | no | Set while locked. The site (`host:port`) or MCP tool (`server/tool`) that turned it on. For display only, never recorded |
+| provenance | Provenance | yes | |
+
+### RuleUsage
+
+Which rules an allowed action has matched, counted from the audit log.
+
+| Field | Type | Required | Notes |
+|-------|------|----------|-------|
+| contractId | string (`ctr_`) | yes | |
+| allowedActions | number | yes | Allowed decisions recorded under this contract. When 0, the UI must not suggest removing anything |
+| usedRuleIds | string[] | yes | Rules matched by at least one allowed decision |
+| provenance | Provenance | yes | |
+
 ### AppStatus
 
 Returned by `get_app_status`. Fields: `schemaVersion` (string), `backendVersion` (string), `platform` (Platform), `enforcement` (EnforcementCapabilities for the current platform), `localModel` (LocalModelStatus), `provenance` (Provenance).
@@ -351,6 +385,11 @@ Request and response are JSON objects. Optional fields are marked `?`.
 | configure_cloud_model | `{ provider, enabled, apiKey?, modelName?, consentToSendIntent }` | CloudModelStatus. Never contains the key. The API key is write-only: it is accepted once, stored in the OS keychain and never returned, logged or exported. Sending `consentToSendIntent: false` for an enabled provider revokes consent immediately; later `cloud_model` requests for that provider return `approval_required` | invalid_argument, approval_required (enabling without `consentToSendIntent: true`) |
 | get_cloud_model_status | `{}` | CloudModelStatus[] | internal |
 | list_ai_accounts | `{}` | AiAccountStatus[] | internal |
+| run_safety_drill | `{}` | DrillReport for the current contract. Nothing is executed, recorded or sent to an AI | session_state_invalid (no active contract to test) |
+| tighten_contract | `{ contractId, attackIds }`, attacks from a DrillReport | `{ contract, addedRuleIds }`. Adds the backend's own `deny` rules for those attacks to the current contract, which keeps its id, its other rules and its session. It can only narrow. An attack that is already stopped, or whose rules are already there, adds nothing | not_found, conflict, invalid_argument |
+| get_outside_content_lock | `{}` | OutsideContentLock | internal |
+| clear_outside_content_lock | `{ userConfirmed: true }` | OutsideContentLock with `locked: false`. Widens access, so the event is recorded first; if that fails the lock stays on (`internal`) | approval_required (without `userConfirmed: true`) |
+| get_rule_usage | `{ contractId }` | RuleUsage | not_found |
 | clear_cloud_key | `{ provider }`. Deletes the stored key and disables the provider | CloudModelStatus | invalid_argument |
 
 `PolicyRuleInput` is a PolicyRule without `id` and `contractId`.
@@ -375,6 +414,7 @@ No operation accepts a PolicyDecision, an EnforcementCapabilities change, or a `
 | 0.2.0 | 2026-12-20 | Approval window 2 min default, 10 min max. Revoking a whole contract stops its sessions. Audit page limit 50 default, 200 max. Fixed `PolicyRuleInput` wording (PolicyRule has no provenance field). Resource pattern syntax per `actionKind`. No wire shape changes | #7 | approved: both developers |
 | 0.3.0 | 2026-12-20 | Local AI is a required feature (still never required for protection). Optional cloud providers (Anthropic, OpenAI, Gemini) with write-only API keys in the OS keychain: CloudModelStatus, configure_cloud_model, get_cloud_model_status, clear_cloud_key. `generate_proposed_contract` gains optional `engine` and `cloudProvider`. SecurityContract gains optional `proposalSource`. Additive only. ProposalEngine merged into ProposalSource; engine/cloudProvider consistency rule added (mismatch is `invalid_argument`). Explicit `engine` never falls back; a not-ready local model gives `local_model_unavailable`, missing cloud consent gives `approval_required`. `consentToSendIntent: false` revokes consent immediately; the API key is write-only and never returned | pending | pending: both developers |
 | 0.4.0 | 2026-12-20 | File glob forms for deny and `require_approval` rules (`**` segments, `*` inside a segment). Allow rules unchanged. Documented the network rule behavior, PermissionGraph node ids, edge direction and change marking. Removed Cedar mentions (the evaluator is plain Rust). Added `list_contracts` (new `ListContractsRequest`; `Transport` gains `listContracts`). `revoke_permissions` `ruleIds` must name `allow` rules (`invalid_argument` otherwise). `EnforcementCapabilities`/`Capability` parsing rejects `verified: true` without `evidenceRef` and mock or simulated data that is `enforced` or verified (no wire shape change; mock fixtures now use `advisory`). `ApprovalRequest.summary` has secret-shaped parts redacted as `***` (best-effort, display only) | - | proposed. Also: SecurityEvent `details` schema for `decision` (`{ decision: PolicyDecision }`) and `approval` (`{ approvalId, status }`), answering R18; `EvidenceReport` summary, limitations and provenance rules made precise. No wire shape change, no `schemaVersion` bump. Also: SecurityEvent `details` for `contract` (`{ contractId, revokedRuleIds, status }`) and `session` (`{ sessionId, contractId, state }`) revoke events; a disabled `allow` rule that would have matched now denies with `reasonCode: revoked` instead of `no_matching_allow`. No `schemaVersion` bump. Also: `LocalModelStatus.provider` gains `openai_compatible` (LM Studio and similar local servers). Also: `details` for the `contract` and `session` events of `create_contract`. No `schemaVersion` bump. AI accounts (AiAccountStatus, `list_ai_accounts`; `Transport` gains `listAiAccounts`; ProposalSource gains `claude_code` and `codex`; `generate_proposed_contract` gains optional `consentToSendIntent`). Additive, no `schemaVersion` bump. Also: `ApprovalRequest.summary` shows the normalized resource for file and network actions, hides only opaque text and marks it. No wire shape change |
+| 0.5.0 | 2026-12-23 | Added the safety drill (`run_safety_drill`, `tighten_contract`, DrillReport), the outside-content lock (`get_outside_content_lock`, `clear_outside_content_lock`, OutsideContentLock) and rule usage (`get_rule_usage`, RuleUsage). SecurityEvent `details` for `tighten_contract` and the lock. Additive only | - | proposed: needs both developers |
 
 ## 0.3.0 notes
 

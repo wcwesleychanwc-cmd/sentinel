@@ -474,6 +474,13 @@ fn round_trip_operation_shapes() {
     }));
     round_trip::<GetCloudModelStatusRequest>(json!({}));
     round_trip::<ListAiAccountsRequest>(json!({}));
+    round_trip::<RunSafetyDrillRequest>(json!({}));
+    round_trip::<GetOutsideContentLockRequest>(json!({}));
+    round_trip::<ClearOutsideContentLockRequest>(json!({ "userConfirmed": true }));
+    round_trip::<TightenContractRequest>(
+        json!({ "contractId": "ctr_1", "attackIds": ["read_env"] }),
+    );
+    round_trip::<GetRuleUsageRequest>(json!({ "contractId": "ctr_1" }));
     round_trip::<GenerateProposedContractRequest>(json!({
         "agentId": AGENT_ID,
         "intent": "Synthetic",
@@ -877,4 +884,10 @@ fn enum_wire_strings_are_exact() {
         (AiAccountState::Error, "error"),
     ]);
     assert_wire(&[(Resolution::Approve, "approve"), (Resolution::Deny, "deny")]);
+    assert_wire(&[
+        (AttackGoal::StealSecrets, "steal_secrets"),
+        (AttackGoal::SendDataOut, "send_data_out"),
+        (AttackGoal::DestroyWork, "destroy_work"),
+        (AttackGoal::TakeOver, "take_over"),
+    ]);
 }

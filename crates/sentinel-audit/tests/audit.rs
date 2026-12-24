@@ -338,3 +338,36 @@ fn database_files_are_owner_only() {
         assert_eq!(mode(suffix), 0o600, "existing file {suffix:?}");
     }
 }
+
+/// Only allowed decisions of the asked contract count, and each rule is listed once.
+#[test]
+fn rule_usage_counts_allowed_decisions_of_one_contract() {
+    let log = AuditLog::open_in_memory().expect("log");
+    let decisions = [
+        ("ctr_a", "allow", json!(["rul_2", "rul_1"])),
+        ("ctr_a", "allow", json!(["rul_1"])),
+        ("ctr_a", "deny", json!(["rul_3"])),
+        ("ctr_b", "allow", json!(["rul_4"])),
+    ];
+    for (n, (contract, effect, rules)) in (0..).zip(decisions) {
+        let decision = json!({ "contractId": contract, "effect": effect, "matchedRuleIds": rules });
+        log.append(&SecurityEvent {
+            category: EventCategory::Decision,
+            details: json!({ "decision": decision }).as_object().cloned(),
+            ..event(n, Some(SESSION_A))
+        })
+        .expect("append");
+    }
+    // Not a decision, and a decision without details: neither may count or fail the query.
+    log.append(&event(8, Some(SESSION_A))).expect("append");
+    log.append(&SecurityEvent {
+        category: EventCategory::Decision,
+        ..event(9, Some(SESSION_A))
+    })
+    .expect("append");
+
+    let used = |id: &str| log.rule_usage(id).expect("usage");
+    assert_eq!(used("ctr_a"), (2, vec!["rul_1".into(), "rul_2".into()]));
+    assert_eq!(used("ctr_b"), (1, vec!["rul_4".into()]));
+    assert_eq!(used("ctr_none"), (0, Vec::new()));
+}

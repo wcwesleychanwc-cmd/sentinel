@@ -25,6 +25,11 @@ const METHODS: Record<keyof Transport, true> = {
   getCloudModelStatus: true,
   clearCloudKey: true,
   listAiAccounts: true,
+  runSafetyDrill: true,
+  tightenContract: true,
+  getOutsideContentLock: true,
+  clearOutsideContentLock: true,
+  getRuleUsage: true,
   subscribeEvents: true,
 };
 
@@ -63,6 +68,31 @@ describe("MockTransport", () => {
       ["claude_code", "signed_out", "mock"],
       ["codex", "signed_out", "mock"],
     ]);
+  });
+
+  it("replays the drill, and tightening only adds deny rules and closes the named gap", async () => {
+    const mock = new MockTransport();
+    const before = await mock.runSafetyDrill();
+    expectLabelled(before);
+    const gap = before.results.find((r) => r.effect === "allow");
+    const { contract, addedRuleIds } = await mock.tightenContract({
+      contractId: before.contractId,
+      attackIds: [gap!.attackId],
+    });
+    const added = contract.rules.filter((rule) => addedRuleIds.includes(rule.id));
+    expect(added.map((rule) => rule.effect)).toEqual(["deny"]);
+    const after = await mock.runSafetyDrill();
+    expect(after.results.some((r) => r.effect === "allow")).toBe(false);
+    await expectCode(mock.tightenContract({ contractId: before.contractId, attackIds: ["nope"] }), "not_found");
+    await expectCode(mock.tightenContract({ contractId: before.contractId, attackIds: [] }), "invalid_argument");
+  });
+
+  it("clears the outside-content lock only when the user confirms", async () => {
+    const mock = new MockTransport();
+    expect((await mock.getOutsideContentLock()).locked).toBe(true);
+    await expectCode(mock.clearOutsideContentLock({ userConfirmed: false }), "approval_required");
+    expect((await mock.clearOutsideContentLock({ userConfirmed: true })).locked).toBe(false);
+    expect((await mock.getOutsideContentLock()).locked).toBe(false);
   });
 
   it("implements every Transport method and exposes the release-check marker", () => {

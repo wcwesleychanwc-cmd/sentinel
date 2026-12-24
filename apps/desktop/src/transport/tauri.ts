@@ -26,6 +26,15 @@ import type {
   RevokePermissionsRequest,
   RevokePermissionsResponse,
   SecurityContract,
+  ClearOutsideContentLockRequest,
+  DrillReport,
+  GetOutsideContentLockRequest,
+  GetRuleUsageRequest,
+  OutsideContentLock,
+  RuleUsage,
+  RunSafetyDrillRequest,
+  TightenContractRequest,
+  TightenContractResponse,
   Transport,
   ValidateContractRequest,
   ValidateContractResponse,
@@ -86,7 +95,7 @@ const notYet = (): Promise<never> =>
     message: "Not available in this build yet.",
   } satisfies ErrorEnvelope);
 
-/** The Tauri shell backs status, approvals, audit history, evidence export, contracts, proposals and the local model; every other operation is unavailable. */
+/** The Tauri shell backs status, approvals, audit history, evidence export, contracts, proposals, the local model, the safety drill, the outside-content lock and rule usage; every other operation is unavailable. */
 export class TauriTransport implements Transport {
   getAppStatus(_req: GetAppStatusRequest): Promise<AppStatus> {
     return call("get_app_status");
@@ -135,6 +144,22 @@ export class TauriTransport implements Transport {
 
   listAiAccounts(_req: ListAiAccountsRequest): Promise<AiAccountStatus[]> {
     return call("list_ai_accounts");
+  }
+
+  runSafetyDrill(_req: RunSafetyDrillRequest): Promise<DrillReport> {
+    return call("run_safety_drill");
+  }
+  tightenContract(req: TightenContractRequest): Promise<TightenContractResponse> {
+    return call("tighten_contract", { request: req });
+  }
+  getOutsideContentLock(_req: GetOutsideContentLockRequest): Promise<OutsideContentLock> {
+    return call("get_outside_content_lock");
+  }
+  clearOutsideContentLock(req: ClearOutsideContentLockRequest): Promise<OutsideContentLock> {
+    return call("clear_outside_content_lock", { request: req });
+  }
+  getRuleUsage(req: GetRuleUsageRequest): Promise<RuleUsage> {
+    return call("get_rule_usage", { request: req });
   }
 
   registerAgent = notYet;

@@ -38,6 +38,13 @@ import type {
   StartSessionRequest,
   StopSessionRequest,
   SubscribeEventsRequest,
+  ClearOutsideContentLockRequest,
+  DrillReport,
+  GetRuleUsageRequest,
+  OutsideContentLock,
+  RuleUsage,
+  TightenContractRequest,
+  TightenContractResponse,
   Transport,
   ValidateContractRequest,
   ValidateContractResponse,
@@ -50,6 +57,9 @@ import contractFixtures from "../../../../tests/fixtures/SecurityContract.json";
 import eventFixtures from "../../../../tests/fixtures/SecurityEvent.json";
 import decisionFixtures from "../../../../tests/fixtures/PolicyDecision.json";
 import reportFixtures from "../../../../tests/fixtures/EvidenceReport.json";
+import drillFixtures from "../../../../tests/fixtures/DrillReport.json";
+import lockFixtures from "../../../../tests/fixtures/OutsideContentLock.json";
+import usageFixtures from "../../../../tests/fixtures/RuleUsage.json";
 import sessionFixtures from "../../../../tests/fixtures/ProtectedSession.json";
 
 import { MOCK_TRANSPORT_MARKER } from "./marker.mjs";
@@ -118,6 +128,8 @@ export class MockTransport implements Transport {
   private approvals: ApprovalRequest[] = clone(approvalFixtures as ApprovalRequest[]);
   private events: SecurityEvent[] = clone(eventFixtures as SecurityEvent[]);
   private readonly report: EvidenceReport = (reportFixtures as EvidenceReport[])[0];
+  private drill: DrillReport = clone((drillFixtures as DrillReport[])[0]);
+  private lock: OutsideContentLock = clone((lockFixtures as OutsideContentLock[])[0]);
   // Generated proposals are findable for the diff, but never listed: the real backend does not list them either.
   private readonly proposalIds = new Set<string>();
 
@@ -452,6 +464,45 @@ export class MockTransport implements Transport {
       lastCheckedAt: nowIso(),
       provenance: "mock",
     }));
+  }
+
+  // Canned results. The mock judges nothing, so only a tightened attack changes its answer.
+  async runSafetyDrill(): Promise<DrillReport> {
+    return clone({ ...this.drill, ranAt: nowIso() });
+  }
+
+  async tightenContract(req: TightenContractRequest): Promise<TightenContractResponse> {
+    const contract = this.need(this.contracts, req.contractId, "contract");
+    if (contract.status !== "active") fail("conflict", "contract is not active");
+    if (req.attackIds.length === 0) fail("invalid_argument", "attackIds must name at least one attack");
+    const results = req.attackIds.map(
+      (id) => this.drill.results.find((r) => r.attackId === id) ?? fail("not_found", "attack not found"),
+    );
+    const added = results.flatMap((r) => r.fixes).map((rule) => toRule(rule, contract.id));
+    for (const result of results.filter((r) => r.fixes.length > 0)) {
+      result.effect = "deny";
+      result.matchedRuleIds = [];
+      result.fixes = [];
+    }
+    contract.rules.push(...added);
+    contract.updatedAt = nowIso();
+    return clone({ contract, addedRuleIds: added.map((rule) => rule.id) });
+  }
+
+  async getOutsideContentLock(): Promise<OutsideContentLock> {
+    return clone(this.lock);
+  }
+
+  async clearOutsideContentLock(req: ClearOutsideContentLockRequest): Promise<OutsideContentLock> {
+    if (req.userConfirmed !== true) fail("approval_required", "clearing the lock needs explicit user confirmation");
+    this.lock = { locked: false, provenance: "mock" };
+    return clone(this.lock);
+  }
+
+  async getRuleUsage(req: GetRuleUsageRequest): Promise<RuleUsage> {
+    this.need(this.contracts, req.contractId, "contract");
+    const usage = (usageFixtures as RuleUsage[]).find((u) => u.contractId === req.contractId);
+    return clone(usage ?? { contractId: req.contractId, allowedActions: 0, usedRuleIds: [], provenance: "mock" });
   }
 
   /** Delivers matching fixture events one per macrotask, in order. Resolves to an unsubscribe function. */

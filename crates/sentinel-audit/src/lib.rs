@@ -305,6 +305,27 @@ impl AuditLog {
         Ok(GetAuditHistoryResponse { items, next_cursor })
     }
 
+    /// How many recorded decisions under `contract_id` were allowed, and the ids of the rules they matched.
+    pub fn rule_usage(&self, contract_id: &str) -> Result<(u32, Vec<String>), AuditError> {
+        const ALLOWED: &str = "category = 'decision'
+             AND json_extract(events.json, '$.details.decision.contractId') = ?1
+             AND json_extract(events.json, '$.details.decision.effect') = 'allow'";
+        let allowed = self.conn.query_row(
+            &format!("SELECT COUNT(*) FROM events WHERE {ALLOWED}"),
+            params![contract_id],
+            |r| r.get(0),
+        )?;
+        let mut stmt = self.conn.prepare(&format!(
+            "SELECT DISTINCT rule.value
+             FROM events, json_each(events.json, '$.details.decision.matchedRuleIds') AS rule
+             WHERE {ALLOWED} ORDER BY rule.value"
+        ))?;
+        let used = stmt
+            .query_map(params![contract_id], |r| r.get(0))?
+            .collect::<Result<_, _>>()?;
+        Ok((allowed, used))
+    }
+
     /// Every event in `scope`, newest first. An empty `sessionIds` means all sessions and sessionless events.
     /// A listed session with no events at all gives `NotFound`, whatever the time bounds.
     /// shortcut: loads the whole scope into memory; page it when logs outgrow a report.
