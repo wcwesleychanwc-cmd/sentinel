@@ -35,6 +35,7 @@ import type {
   RevokePermissionsResponse,
   SecurityContract,
   SecurityEvent,
+  SessionState,
   StartSessionRequest,
   StopSessionRequest,
   SubscribeEventsRequest,
@@ -120,6 +121,40 @@ const cloudDisabled = (provider: CloudProvider): CloudModelStatus => ({
 });
 
 const RUNNING: ReadonlySet<string> = new Set(["starting", "active", "stopping"]);
+// Demo timings: a started session becomes active, and a stopping one stops, after these delays.
+const START_MS = 1500;
+const STOP_MS = 1000;
+
+/** The demo list has at most one running session, the active one, and it is listed first. Other fixtures that look running show as stopped. */
+function demoSessions(): ProtectedSession[] {
+  const all = clone(sessionFixtures as ProtectedSession[]);
+  const running = all.filter((session) => RUNNING.has(session.state));
+  const current = running.find((session) => session.state === "active") ?? running[0];
+  // listSessions reverses this array, so the last entry is listed first.
+  return [
+    ...all
+      .filter((session) => session !== current)
+      .map((session) => (RUNNING.has(session.state) ? { ...session, state: "stopped" as const } : session)),
+    ...(current === undefined ? [] : [current]),
+  ];
+}
+
+/** Whether a subscriber asked for this envelope. Session changes belong to the `session` category. */
+const matches = (req: SubscribeEventsRequest, envelope: EventEnvelope): boolean => {
+  if (envelope.type === "security_event") {
+    return (
+      (req.sessionId === undefined || envelope.payload.sessionId === req.sessionId) &&
+      (req.categories === undefined || req.categories.includes(envelope.payload.category))
+    );
+  }
+  if (envelope.type === "session_changed") {
+    return (
+      (req.sessionId === undefined || envelope.payload.id === req.sessionId) &&
+      (req.categories === undefined || req.categories.includes("session"))
+    );
+  }
+  return false;
+};
 
 export class MockTransport implements Transport {
   /** Read at runtime so the bundler keeps it. The release check greps built output for it. */
@@ -128,7 +163,9 @@ export class MockTransport implements Transport {
   private status: AppStatus = clone((appStatusFixtures as AppStatus[])[0]);
   private agents: Agent[] = clone(agentFixtures as Agent[]);
   private contracts: SecurityContract[] = clone(contractFixtures as SecurityContract[]);
-  private sessions: ProtectedSession[] = clone(sessionFixtures as ProtectedSession[]);
+  private sessions: ProtectedSession[] = demoSessions();
+  // Live subscribers. Each one filters what it receives.
+  private readonly listeners = new Set<(envelope: EventEnvelope) => void>();
   private workspaceRoot = "/ws/demo-project";
   private approvals: ApprovalRequest[] = clone(approvalFixtures as ApprovalRequest[]);
   private events: SecurityEvent[] = clone(eventFixtures as SecurityEvent[]);
@@ -333,10 +370,41 @@ export class MockTransport implements Transport {
     return clone([...this.sessions].reverse());
   }
 
+  /** Moves a session to a new state and tells every live subscriber. */
+  private moveSession(session: ProtectedSession, state: SessionState): void {
+    session.state = state;
+    if (state === "stopped") session.stoppedAt = nowIso();
+    this.publish({ type: "session_changed", payload: session });
+  }
+
+  /** Records a session event, so history has it, and tells every live subscriber. */
+  private sessionEvent(session: ProtectedSession, message: string): void {
+    const event: SecurityEvent = {
+      id: newId("evt_"),
+      occurredAt: nowIso(),
+      category: "session",
+      severity: "info",
+      sessionId: session.id,
+      message,
+      details: { sessionId: session.id, contractId: session.contractId, state: session.state },
+      provenance: "mock",
+    };
+    this.events.push(event);
+    this.publish({ type: "security_event", payload: event });
+  }
+
+  private publish(envelope: EventEnvelope): void {
+    for (const listener of [...this.listeners]) listener(clone(envelope));
+  }
+
   async startSession(req: StartSessionRequest): Promise<ProtectedSession> {
     this.need(this.agents, req.agentId, "agent");
     const contract = this.need(this.contracts, req.contractId, "contract");
     if (contract.status !== "active") fail("contract_invalid", "contract is not active");
+    if (req.workspaceRoot !== this.workspaceRoot) {
+      fail("invalid_argument", "start the session from the folder set on the Sessions screen");
+    }
+    if (this.sessions.some((s) => RUNNING.has(s.state))) fail("conflict", "a session is already running");
     // shortcut: the mock never verifies enforcement, so sessions are advisory, as in the fixtures.
     const session: ProtectedSession = {
       id: newId("ses_"),
@@ -346,9 +414,16 @@ export class MockTransport implements Transport {
       enforcementLevel: "advisory",
       platform: this.status.platform,
       workspaceRoot: req.workspaceRoot,
+      startedAt: nowIso(),
       provenance: "mock",
     };
     this.sessions.push(session);
+    this.publish({ type: "session_changed", payload: session });
+    this.sessionEvent(session, "Session starting (demo). Enforcement is advisory.");
+    // A session stopped before this timer fires stays stopped.
+    setTimeout(() => {
+      if (session.state === "starting") this.moveSession(session, "active");
+    }, START_MS);
     return clone(session);
   }
 
@@ -357,7 +432,11 @@ export class MockTransport implements Transport {
     if (session.state !== "starting" && session.state !== "active") {
       fail("session_state_invalid", `cannot stop a session in state ${session.state}`);
     }
-    session.state = "stopping";
+    this.moveSession(session, "stopping");
+    this.sessionEvent(session, "Session stop requested (demo).");
+    setTimeout(() => {
+      if (session.state === "stopping") this.moveSession(session, "stopped");
+    }, STOP_MS);
     return clone(session);
   }
 
@@ -527,18 +606,13 @@ export class MockTransport implements Transport {
     return clone(usage ?? { contractId: req.contractId, allowedActions: 0, usedRuleIds: [], provenance: "mock" });
   }
 
-  /** Delivers matching fixture events one per macrotask, in order. Resolves to an unsubscribe function. */
+  /** Replays matching stored events one per macrotask, then delivers live ones until unsubscribed. Resolves to an unsubscribe function. */
   async subscribeEvents(
     req: SubscribeEventsRequest,
     onEvent: (event: EventEnvelope) => void,
   ): Promise<() => void> {
-    const categories = req.categories;
     const queue = clone(
-      this.events.filter(
-        (event) =>
-          (req.sessionId === undefined || event.sessionId === req.sessionId) &&
-          (categories === undefined || categories.includes(event.category)),
-      ),
+      this.events.filter((event) => matches(req, { type: "security_event", payload: event })),
     );
     let closed = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -548,9 +622,14 @@ export class MockTransport implements Transport {
       onEvent({ type: "security_event", payload });
       if (queue.length > 0) timer = setTimeout(deliver, 0);
     };
+    const live = (envelope: EventEnvelope): void => {
+      if (!closed && matches(req, envelope)) onEvent(envelope);
+    };
+    this.listeners.add(live);
     timer = setTimeout(deliver, 0);
     return () => {
       closed = true;
+      this.listeners.delete(live);
       clearTimeout(timer);
     };
   }

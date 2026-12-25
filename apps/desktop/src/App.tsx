@@ -6,12 +6,23 @@ import { ProvenanceBadge } from "./components/ProvenanceBadge";
 import { Approvals, POLL_MS } from "./screens/Approvals";
 import { Contracts } from "./screens/Contracts";
 import { Evidence } from "./screens/Evidence";
+import { LiveLens } from "./screens/LiveLens";
 import { SafetyDrill } from "./screens/SafetyDrill";
+import { Sessions } from "./screens/Sessions";
 import { Settings } from "./screens/Settings";
 import { Status } from "./screens/Status";
 import { createTransport, isMockMode } from "./transport";
 
-export const SECTIONS = ["Status", "Contracts", "Safety drill", "Approvals", "Evidence", "Settings"] as const;
+export const SECTIONS = [
+  "Status",
+  "Contracts",
+  "Sessions",
+  "Live Lens",
+  "Safety drill",
+  "Approvals",
+  "Evidence",
+  "Settings",
+] as const;
 type Section = (typeof SECTIONS)[number];
 
 type Load = { state: "loading" } | { state: "ready"; status: AppStatus } | { state: "error"; code: string };
@@ -266,6 +277,9 @@ export function App({ transport: injected }: { transport?: Transport }) {
               ))}
             </div>
           )}
+          {section === "Sessions" &&
+            connected((t) => <Sessions transport={t} onOpenContracts={() => select("Contracts")} />)}
+          {section === "Live Lens" && connected((t) => <LiveLens transport={t} />)}
           {section === "Safety drill" && connected((t) => <SafetyDrill transport={t} />)}
           {section === "Approvals" && connected((t) => <Approvals transport={t} above={lockText + lockError + checkFailedText} />)}
           {section === "Evidence" && connected((t) => <Evidence transport={t} />)}
