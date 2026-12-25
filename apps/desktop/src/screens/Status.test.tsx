@@ -35,7 +35,6 @@ describe("Status", () => {
           { name: "approval_gate", status: "enforced", verified: false },
           { name: "file_access_control", status: "advisory", verified: true, evidenceRef: "synthetic-ref" },
         ])}
-
       />,
     );
     const cards = within(screen.getByRole("region", { name: "Capabilities" })).getAllByRole("listitem");
