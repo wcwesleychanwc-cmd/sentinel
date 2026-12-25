@@ -1,7 +1,9 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { AppStatus, OutsideContentLock, Transport } from "@sentinel/shared-types";
+import { CommandPalette } from "./components/CommandPalette";
 import { ConfirmControl } from "./components/ConfirmControl";
 import { errorLine } from "./components/errorLine";
+import { Icon } from "./components/Icon";
 import { ProvenanceBadge } from "./components/ProvenanceBadge";
 import { Approvals, POLL_MS } from "./screens/Approvals";
 import { Contracts } from "./screens/Contracts";
@@ -9,6 +11,7 @@ import { Evidence } from "./screens/Evidence";
 import { SafetyDrill } from "./screens/SafetyDrill";
 import { Settings } from "./screens/Settings";
 import { Status } from "./screens/Status";
+import { setTheme, THEME_TEXT, THEMES, useTheme } from "./theme";
 import { createTransport, isMockMode } from "./transport";
 
 export const SECTIONS = ["Status", "Contracts", "Safety drill", "Approvals", "Evidence", "Settings"] as const;
@@ -17,6 +20,8 @@ type Section = (typeof SECTIONS)[number];
 type Load = { state: "loading" } | { state: "ready"; status: AppStatus } | { state: "error"; code: string };
 
 const DEMO_TITLE = "SENTINEL (DEMO: mock data)";
+// ⌘ on a Mac, Ctrl elsewhere. Both keys work on every system; this is only the label.
+const PALETTE_KEY = /Mac/.test(navigator.platform) ? "⌘ K" : "Ctrl K";
 const MOCK_BANNER = "Demo mode: mock data. This is not real protection.";
 
 const errorCode = (err: unknown): string =>
@@ -42,6 +47,9 @@ export function App({ transport: injected }: { transport?: Transport }) {
   // Bumped by a successful clear, so a check that started before it cannot bring the banner back.
   const lockRevision = useRef(0);
   const headingRef = useRef<HTMLHeadingElement>(null);
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const theme = useTheme();
+  const nextTheme = THEMES[(THEMES.indexOf(theme) + 1) % THEMES.length];
 
   useEffect(() => {
     let active = true;
@@ -148,11 +156,41 @@ export function App({ transport: injected }: { transport?: Transport }) {
     wasClearing.current = clearing;
   }, [clearing, lock]);
 
-  const select = (name: Section) => {
+  // A new screen starts at its top. The banners above the heading must not be left scrolled out of view.
+  const select = useCallback((name: Section): void => {
     if (name === "Contracts") setContractsOpened(true);
     setSection(name);
-    headingRef.current?.focus();
-  };
+    headingRef.current?.focus({ preventScroll: true });
+    document.documentElement.scrollTop = 0;
+  }, []);
+
+  // The palette holds focus while it is open, so the heading takes it only after the palette has closed.
+  const focusAfterPalette = useRef(false);
+  useEffect(() => {
+    if (paletteOpen || !focusAfterPalette.current) return;
+    focusAfterPalette.current = false;
+    headingRef.current?.focus({ preventScroll: true });
+  }, [paletteOpen]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent): void => {
+      // A dialog keeps every key, so a shortcut never changes the screen behind a question.
+      if (event.defaultPrevented || document.querySelector('[role="alertdialog"], [role="dialog"]') !== null) return;
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "k") {
+        event.preventDefault();
+        setPaletteOpen(true);
+        return;
+      }
+      // Alt+digit types a character on some keyboards, so a text field keeps it. `code` is the key itself.
+      const typing = event.target instanceof Element && event.target.closest("input, textarea, select") !== null;
+      const name = SECTIONS[Number(/^Digit([1-9])$/.exec(event.code)?.[1]) - 1];
+      if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || typing || name === undefined) return;
+      event.preventDefault();
+      select(name);
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [select]);
 
   // The Approvals screen lists requests itself, so the count is hidden there rather than shown stale.
   const waitingCount = section === "Approvals" ? undefined : waiting;
@@ -188,18 +226,38 @@ export function App({ transport: injected }: { transport?: Transport }) {
         </output>
       )}
       <header className="app-header">
-        <span className="app-name">SENTINEL</span>
+        <span className="app-name">
+          <Icon name="shield" />
+          SENTINEL
+        </span>
         {load.state === "loading" && <span className="muted">Loading…</span>}
         {load.state === "error" && <p role="alert">Error: {load.code}</p>}
-        {status !== undefined && (
-          <>
-            <ProvenanceBadge provenance={status.provenance} />
-            <span className="muted">
-              Backend {status.backendVersion}, platform {status.platform}
-            </span>
-          </>
-        )}
+        {status !== undefined && <ProvenanceBadge provenance={status.provenance} />}
+        <div className="header-actions">
+          <button type="button" className="button palette-trigger" onClick={() => setPaletteOpen(true)}>
+            <Icon name="search" />
+            Go to… <kbd>{PALETTE_KEY}</kbd>
+          </button>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label={`Theme: ${THEME_TEXT[theme]}. Change to ${THEME_TEXT[nextTheme]}`}
+            title={`Theme: ${THEME_TEXT[theme]}`}
+            onClick={() => setTheme(nextTheme)}
+          >
+            <Icon name={theme} />
+          </button>
+        </div>
       </header>
+      <CommandPalette
+        sections={SECTIONS}
+        isOpen={paletteOpen}
+        onOpenChange={setPaletteOpen}
+        onSection={(name) => {
+          focusAfterPalette.current = true;
+          select(name);
+        }}
+      />
       <div className="body">
         <nav aria-label="Sections">
           <ul className="nav-list">
@@ -210,7 +268,14 @@ export function App({ transport: injected }: { transport?: Transport }) {
                   aria-current={name === section ? "page" : undefined}
                   onClick={() => select(name)}
                 >
-                  {name === "Approvals" && waitingCount !== undefined ? `Approvals (${waitingCount})` : name}
+                  <Icon name={name} />
+                  {name}
+                  {name === "Approvals" && waitingCount !== undefined && (
+                    <>
+                      {" "}
+                      <span className={waitingCount > 0 ? "nav-count nav-count-waiting" : "nav-count"}>({waitingCount})</span>
+                    </>
+                  )}
                 </button>
               </li>
             ))}
@@ -255,7 +320,11 @@ export function App({ transport: injected }: { transport?: Transport }) {
           </h1>
           {section === "Status" &&
             (status !== undefined ? (
-              <Status status={status} waiting={waiting} />
+              <Status
+                status={status}
+                transport={transport}
+                onOpenDrill={() => select("Safety drill")}
+              />
             ) : (
               <p>{load.state === "error" ? `Error: ${load.code}` : "Loading…"}</p>
             ))}

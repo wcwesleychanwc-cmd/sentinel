@@ -1,5 +1,6 @@
 import type { PolicyDecision, PolicyRule } from "@sentinel/shared-types";
 import { ProvenanceBadge } from "./ProvenanceBadge";
+import { Time } from "./Time";
 
 type Tone = "allow" | "approval" | "deny";
 
@@ -80,7 +81,7 @@ export function DecisionDetail({ decision, rules }: { decision: PolicyDecision; 
 
       <dt>Decided</dt>
       <dd>
-        <time dateTime={decision.decidedAt}>{decision.decidedAt}</time>
+        <Time value={decision.decidedAt} utc />
       </dd>
 
       <dt>Data</dt>

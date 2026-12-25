@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import type { DrillReport, DrillResult, Transport } from "@sentinel/shared-types";
 import { ConfirmControl } from "../components/ConfirmControl";
 import { errorLine } from "../components/errorLine";
+import { plural } from "../components/plural";
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
+import { RuleLine } from "../components/RuleLine";
 import { useReturnFocus } from "../components/useReturnFocus";
 
 const GOALS = new Map<string, string>([
@@ -73,7 +75,7 @@ export function SafetyDrill({ transport }: { transport: Transport }) {
     try {
       const { addedRuleIds } = await transport.tightenContract({ contractId, attackIds });
       if (mounted.current) {
-        setNotice(`Added ${addedRuleIds.length} rule(s).`);
+        setNotice(`Added ${plural(addedRuleIds.length, "rule")}.`);
         void runDrill();
       }
     } catch (err: unknown) {
@@ -101,7 +103,7 @@ export function SafetyDrill({ transport }: { transport: Transport }) {
       <p>Checks your current contract against a list of known attacks. Nothing is run, and no AI is used.</p>
       <p className="hint">This is a fixed list. A full score doesn't mean nothing can go wrong.</p>
       <div className="toolbar">
-        <button type="button" className="button" ref={runRef} disabled={busy} onClick={() => {
+        <button type="button" className="button button-primary" ref={runRef} disabled={busy} onClick={() => {
             setNotice("");
             void runDrill();
           }}>
@@ -118,6 +120,12 @@ export function SafetyDrill({ transport }: { transport: Transport }) {
         <>
           <output className="drill-summary" ref={summaryRef} tabIndex={-1}>
             <span className="drill-score">{`${count("blocked")} blocked, ${count("asks")} ${count("asks") === 1 ? "asks" : "ask"} you first, ${count("through")} ${count("through") === 1 ? "gets" : "get"} through`}</span>
+            {/* One mark per attack, in the order of the results. The sentence above says the same. */}
+            <span className="drill-marks" aria-hidden="true">
+              {outcomes.map((outcome, index) => (
+                <span key={index} className={`mark-${outcome}`} />
+              ))}
+            </span>
             <span className="muted">
               Contract {report.contractName} <ProvenanceBadge provenance={report.provenance} />
             </span>
@@ -130,10 +138,7 @@ export function SafetyDrill({ transport }: { transport: Transport }) {
                   gap.fixes.map((fix, index) => (
                     <li key={`${gap.attackId}-${index}`}>
                       <span>{gap.title}</span>
-                      <span className="muted">
-                        Effect: <code>{fix.effect}</code>, action: <code>{fix.actionKind}</code>, resource:{" "}
-                        <code>{fix.resource}</code>
-                      </span>
+                      <RuleLine effect={fix.effect} actionKind={fix.actionKind} resource={fix.resource} />
                     </li>
                   )),
                 )}

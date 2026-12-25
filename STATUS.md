@@ -1,10 +1,10 @@
 # Status
 
-Last updated: 2026-12-23. Update this file in every PR that changes project state.
+Last updated: 2026-12-24. Update this file in every PR that changes project state.
 
 SENTINEL is a working prototype. It checks Claude Code actions on macOS against a contract the user approved, and it is tested. **It is not verified protection:** the session is simulated, there is no operating-system isolation, and every enforcement cell in [TESTING.md](TESTING.md) is Unverified.
 
-Everything below is on the branch `docs/d1-final` (#96), which holds every open PR except Dependabot's. `develop` is behind it until the merge.
+Everything below is on `develop`. #96 was merged on December 24 with every open PR except Dependabot's.
 
 ## What works
 
@@ -12,7 +12,7 @@ Everything below is on the branch `docs/d1-final` (#96), which holds every open 
 - **Approvals, revoking, the audit log and evidence reports**, in the desktop app against the real backend.
 - **Safety drill** (20 fixed attacks), **outside-content lock**, **hints on blocked actions** and **unused rules**. None of them uses AI.
 - **Contract drafts** from the user's own Claude Code or Codex sign-in, run for real on macOS, or from a built-in template.
-- **Tests:** 614 Rust results (89 of them generated type checks) and 330 frontend tests pass with all open work merged together. The Rust tests ran on macOS. CI runs them on Linux.
+- **Tests:** 614 Rust results (89 of them generated type checks) and 347 frontend tests pass. The Rust tests ran on macOS. CI runs them on Linux.
 
 ## What doesn't
 
@@ -26,8 +26,8 @@ Everything below is on the branch `docs/d1-final` (#96), which holds every open 
 
 ## What's left before December 27, 9:00 AM Pacific
 
-1. **Reviews.** Developer 2 has approved every open PR except #93, #94 and #96. Their requested changes are made and wait for another look.
-2. **One merge.** #96 goes into `develop`, then `develop` into `main` with a tag. The steps are in the [release checklist](docs/submission.md#release-checklist-december-26-internal).
+1. **Reviews and the merge into `develop`.** Done on December 24 (#96).
+2. **Release.** `develop` goes into `main` with a tag. The steps are in the [release checklist](docs/submission.md#release-checklist-december-26-internal).
 3. **Demo video**, 3 minutes or less, from the [script](demo/demo-script.md).
 4. **Devpost form**, from the [submission text](docs/submission.md).
 
@@ -61,6 +61,7 @@ Platform enforcement status is tracked in the matrix in [TESTING.md](TESTING.md)
 
 A log, not the current state. Each entry describes its branch at the time it was written, so test counts and "in progress" labels can be out of date. Statuses are in [TASKS.md](TASKS.md).
 
+- Interface refresh (`P7-D2-02`, `feat/d2-ui-refresh`, 2026-12-24): light and dark themes with contrast checked by a test, a Status overview read from the audit log (decision counts, active contract, newest events), Ctrl+K and Alt+number navigation, filters on Evidence and Contracts, copy buttons, and a spoken warning before an approval runs out. A second pass fixed screens opening part-way down, confirm dialogs starting without a focused button, an opened decision squeezing the Evidence table, and raw timestamps. 347 frontend tests pass on Windows 11 with Node 26.13.1, and every screen was looked at in headless Edge in both themes with mock data. Display only: no decision, command or interface changed.
 - Decision details in the audit history (`P3-D2-03`, `feat/d2-decision-detail`): each `decision` event opens to show the backend's effect, reason code, matched rules and evaluator version. A late "Load more" page no longer replaces a newer Refresh, and the outside-content banner is announced by screen readers through a live region. 324 frontend tests pass on Windows. Display only.
 - Final document pass (`docs/d1-final`, 2026-12-23): 18 tasks closed with a link to their evidence, dropped tasks marked, screenshots and an architecture diagram added in `docs/images/`.
 - Keyboard-only run (`P5-D2-01`, `P5-D2-03`, 2026-12-23): the mock build of commit `ce06fe8` in Chrome on macOS, driven by a script with key presses and no mouse. It ran the drill, closed the gaps, cleared the outside-content lock, opened and closed the blast radius, removed unused rules and denied an approval. Every control it reached showed a focus outline. The complete walk passed 12 times in a row. In the very first try, focus was not back on the button after Escape closed a dialog; that did not happen again in 15 more tries and is unexplained. This is not a screen reader test.

@@ -15,7 +15,11 @@ Open the printed URL. A banner says "Demo mode: mock data. This is not real prot
 
 The menu on the left has six screens: **Status**, **Contracts**, **Safety drill**, **Approvals**, **Evidence** and **Settings**.
 
-The app works fully from the keyboard: start with the "Skip to main content" link, and use Tab and Enter.
+**Status** is the overview: how many actions were blocked, allowed or approved by you, the active contract, and the newest events. It updates by itself, and **Pause updates** stops that.
+
+The app has a light and a dark theme. It follows your computer until you pick one with the button at the top right or in **Settings**.
+
+The app works fully from the keyboard: start with the "Skip to main content" link, and use Tab and Enter. **Ctrl+K** (or ⌘K) opens a search box that takes you to any screen, and **Alt** with a number opens a screen in menu order. No shortcut approves, creates, revokes or clears anything.
 
 In the demo, both AI accounts show as signed out, so use "Built-in template (no AI)" to try drafting.
 
@@ -35,7 +39,7 @@ On **Contracts**:
 - **New contract** opens an empty editor. New rules start as deny. **Check with backend** shows problems next to each field.
 - **Revoke contract…** and **Revoke rule…** take permissions away. The next request sees the change.
 
-Created contracts and revokes last until you close the app.
+The search box finds a contract by its name or by any of its rules. Created contracts and revokes last until you close the app.
 
 ### Test it: Safety drill
 
@@ -61,7 +65,7 @@ On an active contract, press **Find unused rules**. The app compares your allow 
 
 ### See what happened: Evidence
 
-**Audit history** lists each decision the backend made, without commands or prompts. Open one to see the rules behind it. Calls the hook refuses itself, such as a web search, are blocked but not listed. **Export evidence report** writes a Markdown or JSON file and shows where it is. The report lists what is not verified.
+**Audit history** lists each decision the backend made, without commands or prompts. Open one to see the rules behind it. Search the messages, or filter by category and severity; this covers the events already loaded. Calls the hook refuses itself, such as a web search, are blocked but not listed. **Export evidence report** writes a Markdown or JSON file and shows where it is. The report lists what is not verified.
 
 ### Settings
 
