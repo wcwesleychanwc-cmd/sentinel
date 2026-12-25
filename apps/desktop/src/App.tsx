@@ -42,6 +42,9 @@ export function App({ transport: injected }: { transport?: Transport }) {
   const [transport, setTransport] = useState<Transport | undefined>(injected);
   // Contracts stays mounted once opened, so an unsaved draft or editor survives a visit to another section.
   const [contractsOpened, setContractsOpened] = useState(false);
+  const [folderRevision, setFolderRevision] = useState(0);
+  const [simulated, setSimulated] = useState(false);
+  const [hasFolder, setHasFolder] = useState<boolean>();
   // Requests still open (not past expiresAt), counted outside the Approvals screen. Undefined when unknown.
   const [waiting, setWaiting] = useState<number | undefined>(undefined);
   // True while the last check failed, so a missing count or banner is never read as "nothing is waiting".
@@ -55,6 +58,15 @@ export function App({ transport: injected }: { transport?: Transport }) {
   const lockBusy = useRef(false);
   // Bumped by a successful clear, so a check that started before it cannot bring the banner back.
   const lockRevision = useRef(0);
+  const folderChanged = () => {
+    setSimulated(false);
+    setHasFolder(true);
+    setFolderRevision(n => n + 1);
+    setLock(undefined);
+    setLockError("");
+    setWaiting(undefined);
+    lockRevision.current += 1;
+  };
   const headingRef = useRef<HTMLHeadingElement>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const theme = useTheme();
@@ -67,6 +79,14 @@ export function App({ transport: injected }: { transport?: Transport }) {
         const resolved = injected ?? (await createTransport());
         if (!active) return;
         setTransport(resolved);
+        void resolved.getWorkspace?.({}).then(
+          (workspace) => {
+            if (!active) return;
+            setHasFolder(workspace.workspaceRoot !== undefined);
+            setSimulated(workspace.provenance === "simulated");
+          },
+          () => { if (active) setHasFolder(undefined); },
+        );
         const status = await resolved.getAppStatus({});
         if (active) setLoad({ state: "ready", status });
       } catch (err: unknown) {
@@ -89,7 +109,7 @@ export function App({ transport: injected }: { transport?: Transport }) {
 
   // The Approvals screen polls for itself, so the count is only needed for the other sections.
   useEffect(() => {
-    if (transport === undefined || section === "Approvals") return;
+    if (transport === undefined || hasFolder === false || section === "Approvals") return;
     let active = true;
     const check = async (): Promise<void> => {
       // One request at a time, including one left over from the previous section.
@@ -116,11 +136,11 @@ export function App({ transport: injected }: { transport?: Transport }) {
       active = false;
       clearInterval(id);
     };
-  }, [transport, section]);
+  }, [transport, section, hasFolder, folderRevision]);
 
   // Its own effect and busy flag, so a failed check here never affects the approvals count, and it runs on every section.
   useEffect(() => {
-    if (transport === undefined) return;
+    if (transport === undefined || hasFolder === false) return;
     let active = true;
     const check = async (): Promise<void> => {
       if (lockBusy.current) return;
@@ -144,7 +164,7 @@ export function App({ transport: injected }: { transport?: Transport }) {
       active = false;
       clearInterval(id);
     };
-  }, [transport]);
+  }, [transport, hasFolder, folderRevision]);
 
   const clearLock = async (current: Transport): Promise<void> => {
     setClearing(true);
@@ -218,7 +238,7 @@ export function App({ transport: injected }: { transport?: Transport }) {
       : "";
   // The Approvals screen shows its own error, so there only the lock check is reported here.
   const checkFailedText =
-    lockFailed || (section !== "Approvals" && waitingFailed)
+    hasFolder !== false && (lockFailed || (section !== "Approvals" && waitingFailed))
       ? "Could not check for waiting approvals or outside content. Trying again every few seconds."
       : "";
 
@@ -245,7 +265,7 @@ export function App({ transport: injected }: { transport?: Transport }) {
         {load.state === "error" && <p role="alert">Error: {load.code}</p>}
         {status !== undefined && (
           <>
-            <ProvenanceBadge provenance={status.provenance} />
+            <ProvenanceBadge provenance={simulated && status.provenance === "real" ? "simulated" : status.provenance} />
             <span className="muted header-meta">
               Backend {status.backendVersion}, platform {status.platform}
             </span>
@@ -336,7 +356,9 @@ export function App({ transport: injected }: { transport?: Transport }) {
                 status={status}
                 waiting={waiting}
                 transport={transport}
-                onOpenDrill={() => select("Safety drill")}
+                onNavigate={select}
+                hasFolder={hasFolder}
+                simulated={simulated}
               />
             ) : (
               <p>{load.state === "error" ? `Error: ${load.code}` : "Loading…"}</p>
@@ -344,12 +366,12 @@ export function App({ transport: injected }: { transport?: Transport }) {
           {contractsOpened && (
             <div hidden={section !== "Contracts"}>
               {connected((t) => (
-                <Contracts transport={t} visible={section === "Contracts"} />
+                <Contracts key={folderRevision} transport={t} visible={section === "Contracts"} />
               ))}
             </div>
           )}
           {section === "Sessions" &&
-            connected((t) => <Sessions transport={t} onOpenContracts={() => select("Contracts")} />)}
+            connected((t) => <Sessions transport={t} onFolderChanged={folderChanged} onOpenContracts={() => select("Contracts")} />)}
           {section === "Live Lens" && connected((t) => <LiveLens transport={t} />)}
           {section === "Safety drill" && connected((t) => <SafetyDrill transport={t} />)}
           {section === "Approvals" && connected((t) => <Approvals transport={t} above={lockText + lockError + checkFailedText} />)}

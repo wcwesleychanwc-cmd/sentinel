@@ -275,6 +275,7 @@ function ReportView({ report }: { report: EvidenceReport }) {
       </p>
       <p>{report.outputPath !== undefined ? `Written to ${report.outputPath}` : "No file was written."}</p>
       {report.outputPath !== undefined && <CopyButton value={report.outputPath} what="report path" />}
+      <p className="hint">These counts describe policy decisions. An allowed command can still fail or be blocked by the operating system.</p>
       <dl className="report-counts">
         <dt>Decisions</dt>
         <dd>{summary.decisionsTotal}</dd>

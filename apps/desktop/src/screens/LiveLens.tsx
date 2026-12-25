@@ -149,7 +149,7 @@ export function LiveLens({ transport }: { transport: Transport }) {
 
   return (
     <>
-      <p>What Claude is doing in the current session, as SENTINEL recorded it. Nothing here decides anything.</p>
+      <p>These are policy decisions. Allowed means the request passed the check. macOS can still block the action. Check Terminal for the result.</p>
       {checkError !== "" && (
         <p role="alert" className="notice-error">
           {checkError}
@@ -296,7 +296,7 @@ function LiveFeed({ transport, sessionId }: { transport: Transport; sessionId: s
       )}
       <output className="notice">{spokenText}</output>
       <table className="audit-table">
-        <caption>{`Counts for this session${shown.length >= LIMIT ? ", of the newest 500 events" : ""}.`}</caption>
+        <caption>{`Counts for this session${shown.length >= LIMIT ? ", of the newest 500 events" : ` across ${shown.length} displayed events`}.`}</caption>
         <thead>
           <tr>
             <th scope="col">Allowed</th>

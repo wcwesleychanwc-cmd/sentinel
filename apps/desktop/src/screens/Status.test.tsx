@@ -19,7 +19,7 @@ describe("Status", () => {
   it("says what SENTINEL does and that nothing is verified protection yet", () => {
     render(<Status status={base} waiting={undefined} />);
     expect(screen.getByText("SENTINEL asks you before risky actions. Nothing here is verified protection yet.")).toBeTruthy();
-    expect(screen.getByText(/^Start with the Safety drill\./)).toBeTruthy();
+    expect(screen.getByText(/^The Safety drill checks an existing contract/)).toBeTruthy();
     expect(screen.queryByText(/protected/i)).toBeNull();
   });
 
