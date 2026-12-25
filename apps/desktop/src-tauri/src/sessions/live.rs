@@ -1,12 +1,13 @@
 //! Unix only: choosing a folder, launching the agent and watching its launcher.
 
-use std::ffi::OsString;
+use std::ffi::{OsStr, OsString};
 use std::fs::{self, DirBuilder, OpenOptions};
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::net::Shutdown;
+use std::net::{Shutdown, TcpListener};
 use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -16,13 +17,13 @@ use sentinel_ipc::server::{bind, random_token};
 use sentinel_ipc::{Authorizer, DEFAULT_APPROVAL_WINDOW_SECS, utc_now};
 use sentinel_sandbox::{Isolation, IsolationError, Workspace};
 use sentinel_types::{
-    ContractStatus, DefaultEffect, ErrorCode, ErrorEnvelope, EventCategory, ProtectedSession,
-    Provenance, SecurityContract, SessionState, SetWorkspaceRequest, Severity, StartSessionRequest,
-    WorkspaceStatus,
+    ContractStatus, DefaultEffect, EnforcementStatus, ErrorCode, ErrorEnvelope, EventCategory,
+    ProtectedSession, Provenance, SecurityContract, SessionState, SetWorkspaceRequest, Severity,
+    StartSessionRequest, WorkspaceStatus,
 };
 use serde_json::{Value, json};
 
-use super::{Allow, Inner, Running, SESSION_LIMIT, Sessions, placeholder};
+use super::{Allow, Inner, Isolate, Running, SESSION_LIMIT, Sessions, placeholder};
 use crate::launcher::{LAUNCH_FILE, Launch};
 use crate::state::{attributed, internal, loaded_agent, parse};
 use crate::{AppState, AuditStore, build_authorizer, envelope};
@@ -324,6 +325,58 @@ fn holds(folder: &Path, inner: &Path) -> bool {
         .any(|a| file(a) == Some(target))
 }
 
+/// Tries what the limits must stop, with a control for each: reading and writing outside, and a direct
+/// connection. A macOS change that weakens the limits is caught here, before the agent starts.
+pub(super) fn limits_hold(isolate: &Isolate, limits: &Isolation) -> bool {
+    let run = |program: &str, args: &[&OsStr]| {
+        let args: Vec<OsString> = args.iter().map(|a| (*a).to_owned()).collect();
+        let argv = isolate(limits, Path::new(program), &args).ok()?;
+        let (first, rest) = argv.split_first()?;
+        let status = Command::new(first)
+            .args(rest)
+            .env_clear()
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()
+            .ok()?;
+        Some(status.success())
+    };
+    let (inside, Some(outside)) = (
+        limits.temp_dir.join("check"),
+        limits.temp_dir.parent().map(|p| p.join("check")),
+    ) else {
+        return false;
+    };
+    let Ok(other) = TcpListener::bind(("127.0.0.1", 0)) else {
+        return false;
+    };
+    let Ok(other_port) = other.local_addr().map(|a| a.port()) else {
+        return false;
+    };
+    if fs::write(&inside, "x").is_err() || fs::write(&outside, "x").is_err() {
+        return false;
+    }
+    let read = |p: &Path| run("/bin/cat", &[p.as_os_str()]);
+    let write = |p: &Path| run("/bin/cp", &["/dev/null".as_ref(), p.as_os_str()]);
+    let connect = |port: u16| {
+        let port = port.to_string();
+        run(
+            "/usr/bin/nc",
+            &["-z", "-w", "2", "127.0.0.1", &port].map(OsStr::new),
+        )
+    };
+    let held = read(&inside) == Some(true)
+        && write(&inside) == Some(true)
+        && connect(limits.proxy_port) == Some(true)
+        && read(&outside) == Some(false)
+        && write(&outside) == Some(false)
+        && connect(other_port) == Some(false);
+    let _ = fs::remove_file(&inside);
+    let _ = fs::remove_file(&outside);
+    held
+}
+
 /// One shell word, whatever it holds.
 fn quoted(s: &str) -> String {
     format!("'{}'", s.replace('\'', r"'\''"))
@@ -550,7 +603,8 @@ impl AppState {
                     let inner = self.sessions.lock();
                     return inner.registry.get(&id).cloned().ok_or_else(internal);
                 }
-                Ok(session)
+                let inner = self.sessions.lock();
+                inner.registry.get(&id).cloned().ok_or_else(internal)
             }
             Err(error) => {
                 let now = utc_now();
@@ -731,6 +785,18 @@ impl AppState {
             };
             envelope(code, &format!("Claude was not started: {e}."))
         })?;
+        if !(self.host.check)(&self.host.isolate, &limits) {
+            return Err(unavailable(
+                "Claude was not started: the limits did not hold when SENTINEL tried them on this computer.",
+            ));
+        }
+        let session = self
+            .sessions
+            .lock()
+            .registry
+            .set_enforcement(&session.id, EnforcementStatus::Enforced)
+            .map_err(|_| internal())?
+            .clone();
 
         let listener = UnixListener::bind(socket)
             .and_then(|l| l.set_nonblocking(true).map(|()| l))

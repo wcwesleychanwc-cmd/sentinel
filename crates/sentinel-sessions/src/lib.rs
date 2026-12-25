@@ -4,7 +4,8 @@
 use std::collections::BTreeMap;
 
 use sentinel_types::{
-    ContractStatus, ErrorCode, ErrorEnvelope, ProtectedSession, SecurityContract, SessionState,
+    ContractStatus, EnforcementStatus, ErrorCode, ErrorEnvelope, ProtectedSession,
+    SecurityContract, SessionState,
 };
 
 mod approvals;
@@ -123,6 +124,23 @@ impl SessionRegistry {
         }
         check_contract(session, contract)?;
         apply(session, SessionState::Starting, now)?;
+        Ok(session)
+    }
+
+    /// Sets how strongly a `starting` session is held. Refused in any other state.
+    pub fn set_enforcement(
+        &mut self,
+        id: &str,
+        level: EnforcementStatus,
+    ) -> Result<&ProtectedSession, SessionError> {
+        let session = self.sessions.get_mut(id).ok_or(SessionError::NotFound)?;
+        if session.state != SessionState::Starting {
+            return Err(SessionError::InvalidTransition {
+                from: session.state,
+                to: session.state,
+            });
+        }
+        session.enforcement_level = level;
         Ok(session)
     }
 

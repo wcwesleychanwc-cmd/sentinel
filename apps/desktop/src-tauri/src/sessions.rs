@@ -35,11 +35,12 @@ pub const SESSION_LIMIT: usize = 50;
 const START_WAIT: Duration = Duration::from_secs(30);
 
 type Allow = Box<dyn Fn(&str, u16) -> bool + Send + Sync>;
-type Isolate = Box<
+pub type Isolate = Box<
     dyn Fn(&Isolation<'_>, &Path, &[OsString]) -> Result<Vec<OsString>, IsolationError>
         + Send
         + Sync,
 >;
+pub type Check = Box<dyn Fn(&Isolate, &Isolation<'_>) -> bool + Send + Sync>;
 type Proxy = Box<dyn Fn(Allow) -> io::Result<(u16, Box<dyn Send>)> + Send + Sync>;
 type Open = Box<dyn Fn(&Path) -> io::Result<()> + Send + Sync>;
 
@@ -55,6 +56,8 @@ pub struct Host {
     /// `None`: the installed `claude`.
     pub claude: Option<PathBuf>,
     pub isolate: Isolate,
+    /// Tries the limits on this computer before the agent runs inside them.
+    pub check: Check,
     pub proxy: Proxy,
     /// Opens the start script where the user sees it.
     pub open: Open,
@@ -71,6 +74,10 @@ impl Default for Host {
             hook: None,
             claude: None,
             isolate: Box::new(isolated_argv),
+            #[cfg(unix)]
+            check: Box::new(live::limits_hold),
+            #[cfg(not(unix))]
+            check: Box::new(|_, _| false),
             proxy: Box::new(|allow| {
                 let proxy = EgressProxy::start(allow)?;
                 Ok((proxy.port(), Box::new(proxy) as Box<dyn Send>))
@@ -121,7 +128,8 @@ pub(crate) fn placeholder(contract: &SecurityContract, workspace_root: &str) -> 
         agent_id: contract.agent_id.clone(),
         contract_id: contract.id.clone(),
         state: SessionState::Created,
-        enforcement_level: enforcement_level(),
+        // Raised for one session once its own limits were tried and held.
+        enforcement_level: EnforcementStatus::Advisory,
         platform: if cfg!(target_os = "macos") {
             Platform::Macos
         } else if cfg!(windows) {
@@ -135,11 +143,6 @@ pub(crate) fn placeholder(contract: &SecurityContract, workspace_root: &str) -> 
         error: None,
         provenance: Provenance::Real,
     }
-}
-
-/// Advisory until the isolation test SEC-12 passes: the lead sets this then.
-fn enforcement_level() -> EnforcementStatus {
-    EnforcementStatus::Advisory
 }
 
 /// The one session with a launcher.

@@ -18,8 +18,8 @@ use common::{Scratch, code, hook_request, wait_pending};
 use sentinel_desktop::{AppState, AuditStore, Host, Sink};
 use sentinel_sandbox::IsolationError;
 use sentinel_types::{
-    Effect, ErrorCode, EventCategory, EventEnvelope, ProtectedSession, Provenance, SecurityEvent,
-    SessionState,
+    Effect, EnforcementStatus, ErrorCode, EventCategory, EventEnvelope, ProtectedSession,
+    Provenance, SecurityEvent, SessionState,
 };
 use serde_json::{Value, json};
 
@@ -53,6 +53,8 @@ struct Options {
     wait: Duration,
     supported: bool,
     isolation_fails: Option<IsolationError>,
+    /// Use the real proxy and the real check of the limits.
+    real_limits: bool,
 }
 
 impl Default for Options {
@@ -63,6 +65,7 @@ impl Default for Options {
             wait: Duration::from_secs(10),
             supported: true,
             isolation_fails: None,
+            real_limits: false,
         }
     }
 }
@@ -107,6 +110,12 @@ fn bare(options: Options) -> Rig {
         app: Some(APP.into()),
         hook: Some(bin.join("sentinel-hook")),
         claude: Some(bin.join("claude")),
+        // The stand-in has no limits, so the real check of it must fail.
+        check: if options.real_limits {
+            Host::default().check
+        } else {
+            Box::new(|_, _| true)
+        },
         isolate: Box::new(move |_, program, args| match fails {
             Some(error) => Err(error),
             None => Ok(std::iter::once(program.as_os_str().to_owned())
@@ -114,6 +123,9 @@ fn bare(options: Options) -> Rig {
                 .collect()),
         }),
         proxy: Box::new(move |allow| {
+            if options.real_limits {
+                return (Host::default().proxy)(allow);
+            }
             *for_proxy.allow.lock().unwrap() = Some(allow);
             Ok((
                 45678,
@@ -322,10 +334,7 @@ fn a_session_starts_runs_and_stops_without_leaking_its_token() {
         (SessionState::Starting, Provenance::Real)
     );
     let active = rig.reaches(&session.id, SessionState::Active);
-    assert_eq!(
-        active.enforcement_level,
-        sentinel_types::EnforcementStatus::Advisory
-    );
+    assert_eq!(active.enforcement_level, EnforcementStatus::Enforced);
     assert_eq!(rig.state.list_sessions().unwrap()[0].id, session.id);
 
     // The agent's environment: ours is there, the planted secrets are not.
@@ -1051,4 +1060,59 @@ fn a_slow_listener_does_not_delay_a_decision() {
     // A second subscriber would wait behind it; the audit log does not.
     rig.audit.close_for_test();
     assert_eq!(rig.ask(&token, "ls"), Effect::Deny);
+}
+
+#[test]
+fn a_session_never_starts_when_its_limits_do_not_hold() {
+    let rig = rig_with(Options {
+        real_limits: true,
+        ..Options::default()
+    });
+    let session = rig.start();
+    assert_eq!(session.state, SessionState::Failed);
+    assert_eq!(session.enforcement_level, EnforcementStatus::Advisory);
+    let error = session.error.unwrap();
+    assert_eq!(error.code, ErrorCode::EnforcementUnavailable);
+    assert!(error.message.contains("did not hold"), "{}", error.message);
+    assert!(rig.seen.scripts.lock().unwrap().is_empty());
+}
+
+/// The default host: real limits, real proxy, real check. Only the agent is a stand-in.
+#[cfg(target_os = "macos")]
+#[test]
+fn with_the_real_limits_a_session_is_enforced() {
+    let rig = bare(Options::default());
+    let real = Host::default();
+    let bin = rig.scratch.0.join("it's bin");
+    let (tx, scripts) = std::sync::mpsc::channel();
+    let state = AppState::new(None)
+        .with_audit(Arc::clone(&rig.audit))
+        .with_host(Host {
+            runtime_dir: Some(rig.scratch.0.join("run")),
+            app: Some(APP.into()),
+            hook: Some(bin.join("sentinel-hook")),
+            claude: Some(bin.join("claude")),
+            open: Box::new(move |script| tx.send(script.to_owned()).map_err(std::io::Error::other)),
+            ..real
+        });
+    let ws = rig.scratch.workspace();
+    state.set_workspace(json!({ "workspaceRoot": ws })).unwrap();
+    let agent = state.list_agents().unwrap()[0].id.clone();
+    let contract = state.list_contracts(json!({})).unwrap()[0].id.clone();
+    let session = state
+        .start_session(json!({ "agentId": agent, "contractId": contract, "workspaceRoot": ws }))
+        .unwrap();
+    assert_eq!(session.error, None);
+    assert_eq!(session.state, SessionState::Starting);
+    assert_eq!(session.enforcement_level, EnforcementStatus::Enforced);
+    // The stand-in writes to the folder first thing, which this contract does not allow.
+    let out = Command::new(scripts.recv().unwrap()).output().unwrap();
+    assert!(!ws.join("env.txt").exists() && !ws.join("env.part").exists());
+    assert!(String::from_utf8_lossy(&out.stderr).contains("not permitted"));
+    let ended = eventually("it ended", || {
+        let s = state.list_sessions().unwrap()[0].clone();
+        (s.state == SessionState::Stopped).then_some(s)
+    });
+    assert_eq!(ended.enforcement_level, EnforcementStatus::Enforced);
+    state.shutdown();
 }

@@ -14,21 +14,30 @@ use common::*;
 use sentinel_core::app_status;
 use sentinel_policy::evaluate;
 use sentinel_types::{
-    ActionKind, ActionRequest, ActionSource, EnforcementCapabilities, EnforcementStatus,
-    ProtectedSession, Provenance, ReasonCode, SecurityContract,
+    ActionKind, ActionRequest, ActionSource, CapabilityName, EnforcementCapabilities,
+    EnforcementStatus, ProtectedSession, Provenance, ReasonCode, SecurityContract,
 };
 use serde_json::json;
 
-/// SEC-09 / T11: the backend's app status never reports an enforced or verified capability, and
-/// never carries evidence it has not got. Nothing is enforced in this build.
+/// SEC-09 / T11: the backend's app status claims enforcement only on macOS, only for the operating system
+/// limits, and only with the test that proves it. The hook's own checks are never claimed as enforced.
 #[test]
-fn sec09_app_status_reports_nothing_enforced_or_verified() {
+fn sec09_app_status_claims_only_what_a_test_proves() {
     let s = app_status(0);
     assert!(!s.enforcement.capabilities.is_empty());
     for c in &s.enforcement.capabilities {
-        assert_ne!(c.status, EnforcementStatus::Enforced, "{:?}", c.name);
-        assert!(!c.verified, "{:?}", c.name);
-        assert!(c.evidence_ref.is_none(), "{:?}", c.name);
+        let by_hook = matches!(
+            c.name,
+            CapabilityName::ActionAuthorization | CapabilityName::ApprovalGate
+        );
+        let claimed = c.status == EnforcementStatus::Enforced || c.verified;
+        assert_eq!(
+            claimed,
+            cfg!(target_os = "macos") && !by_hook,
+            "{:?}",
+            c.name
+        );
+        assert_eq!(c.evidence_ref.is_some(), claimed, "{:?}", c.name);
     }
 }
 

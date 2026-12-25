@@ -5,7 +5,7 @@ use sentinel_types::{
 };
 
 #[test]
-fn every_capability_is_listed_once_and_unsupported() {
+fn every_capability_is_listed_once_and_only_tested_ones_are_verified() {
     let status = app_status(0);
     let expected = [
         CapabilityName::ActionAuthorization,
@@ -25,10 +25,25 @@ fn every_capability_is_listed_once_and_unsupported() {
     assert_eq!(names, expected);
 
     for cap in &status.enforcement.capabilities {
-        assert_eq!(cap.status, EnforcementStatus::Unsupported, "{:?}", cap.name);
-        assert!(!cap.verified, "{:?}", cap.name);
-        assert_eq!(cap.evidence_ref, None, "{:?}", cap.name);
-        assert_eq!(cap.notes.as_deref(), Some("Not implemented yet"));
+        let by_hook = matches!(
+            cap.name,
+            CapabilityName::ActionAuthorization | CapabilityName::ApprovalGate
+        );
+        // Only macOS has operating system limits.
+        let limited = cfg!(target_os = "macos") && !by_hook;
+        assert_eq!(cap.verified, limited, "{:?}", cap.name);
+        assert_eq!(
+            cap.status == EnforcementStatus::Enforced,
+            limited,
+            "{:?}",
+            cap.name
+        );
+        // Evidence is a test file in this repository.
+        match &cap.evidence_ref {
+            Some(path) => assert!(std::path::Path::new("../..").join(path).is_file(), "{path}"),
+            None => assert!(!limited, "{:?}", cap.name),
+        }
+        assert!(cap.notes.is_some());
     }
 }
 

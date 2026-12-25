@@ -14,7 +14,7 @@
     "windows": [
       {
         "label": "main",
-        "title": "SENTINEL (simulated, not protection)",
+        "title": "SENTINEL",
         "width": 1100,
         "height": 760
       }

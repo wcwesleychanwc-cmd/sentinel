@@ -176,15 +176,10 @@ fn without_a_hook_server_approval_commands_are_transport_unavailable() {
     );
     let r = state.resolve_approval(json!({ "approvalId": "apr_1", "resolution": "approve" }));
     assert_eq!(code(r), ErrorCode::TransportUnavailable);
-    // Status still works, and claims no enforcement.
-    let status = state.get_app_status();
-    assert!(status.enforcement.capabilities.iter().all(|c| !c.verified));
-    assert!(
-        status
-            .enforcement
-            .capabilities
-            .iter()
-            .all(|c| c.status == sentinel_types::EnforcementStatus::Unsupported)
+    // Status still works. What it claims is checked in sentinel-core.
+    assert_eq!(
+        state.get_app_status().enforcement.provenance,
+        Provenance::Real
     );
 }
 
