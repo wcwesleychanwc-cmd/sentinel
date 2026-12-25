@@ -761,7 +761,8 @@ impl AppState {
         .map(OsString::from)
         .into();
         let mut readable = vec![claude.clone()];
-        readable.extend(claude.parent().map(Path::to_owned));
+        // The executable is readable above. Its parent could be the user's
+        // home or another directory containing unrelated private data.
         readable.extend([hook, settings]);
         let home = std::env::var_os("HOME")
             .map(PathBuf::from)

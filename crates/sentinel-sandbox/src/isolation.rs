@@ -485,16 +485,17 @@ mod macos {
 
     // xcode-select can also point at an arbitrary directory. Only trust a
     // canonical Xcode bundle directly under /Applications, including CI versions.
-    fn xcode_developer(path: &Path) -> bool {
-        let Some(bundle) = path.parent().and_then(Path::parent) else {
-            return false;
-        };
-        bundle.parent() == Some(Path::new("/Applications"))
+    fn xcode_bundle(path: &Path) -> Option<&Path> {
+        // xcrun also loads SharedFrameworks beside Developer. Scope both
+        // read access and the write denial to the selected bundle only.
+        let bundle = path.parent()?.parent()?;
+        (bundle.parent() == Some(Path::new("/Applications"))
             && bundle
                 .file_name()
                 .and_then(|v| v.to_str())
                 .is_some_and(|v| v.starts_with("Xcode") && v.ends_with(".app"))
-            && path.ends_with("Contents/Developer")
+            && path.ends_with("Contents/Developer"))
+        .then_some(bundle)
     }
 
     fn active_xcode() -> Option<PathBuf> {
@@ -509,15 +510,18 @@ mod macos {
         let path = Path::new(std::str::from_utf8(&output.stdout).ok()?.trim_end())
             .canonicalize()
             .ok()?;
-        xcode_developer(&path).then_some(path)
+        xcode_bundle(&path).map(Path::to_path_buf)
     }
 
     #[test]
     fn only_selected_xcode_layout_is_eligible() {
         for name in ["Xcode", "Xcode_26.6"] {
-            assert!(xcode_developer(Path::new(&format!(
-                "/Applications/{name}.app/Contents/Developer"
-            ))));
+            let app = PathBuf::from(format!("/Applications/{name}.app"));
+            let selected = app.join("Contents/Developer");
+            let allowed = xcode_bundle(&selected).unwrap();
+            assert_eq!(allowed, app);
+            assert!(app.join("Contents/SharedFrameworks").starts_with(allowed));
+            assert!(!Path::new("/Applications/Other.app").starts_with(allowed));
         }
         for path in [
             "/Applications",
@@ -525,7 +529,7 @@ mod macos {
             "/Applications/Xcode.app/Contents",
             "/Applications/Other.app/Contents/Developer",
         ] {
-            assert!(!xcode_developer(Path::new(path)));
+            assert!(xcode_bundle(Path::new(path)).is_none());
         }
     }
 
@@ -547,8 +551,8 @@ mod macos {
             pinned: HashSet::new(),
         };
 
-        let developer = active_xcode();
-        if let Some(dir) = &developer {
+        let xcode = active_xcode();
+        if let Some(dir) = &xcode {
             p.allow("file-read*", &subpath(dir)?);
         }
         for item in limits.readable {
@@ -722,7 +726,7 @@ mod macos {
             "file-read*",
             &literal(&home.join(".config/git/credentials"))?,
         );
-        if let Some(dir) = developer {
+        if let Some(dir) = xcode {
             p.deny(NO_WRITE, &subpath(&dir)?);
         }
         Ok(p.text)

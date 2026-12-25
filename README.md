@@ -169,6 +169,8 @@ If the app isn't connected, its screens say why and what to do. Every start make
 
 Limits on sessions SENTINEL starts (macOS):
 
+- **Claude state.** Claude and its subprocesses can read local Claude settings and history, including other projects’ transcripts and credentials stored in those settings. Use an isolated account without private data for a demo.
+- **Background processes.** Stop ends Claude itself. A detached child may continue with the original file limits after Stop, revocation or a rule change. Do not allow tools that launch background services in an untrusted session.
 - **Keychain.** `/usr/bin/security` may read some keychain items without asking, and sign-in needs the keychain service. Those items are reachable.
 - **Other programs' details.** The arguments and environment of your other programs can be read. Keep secrets out of them.
 - **Hard links.** A file that already has a second name stays readable under that name.

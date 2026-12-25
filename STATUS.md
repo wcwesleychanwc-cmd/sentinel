@@ -8,9 +8,9 @@ Everything below is on `develop` (#96, merged on December 24) except the macOS i
 
 ## Demo review (P8-D1-03)
 
-The review branch incorporates #103. The app now renews the agent binding on folder changes and stops managed sessions on file permission changes. The macOS profile reads the selected Xcode developer directory under Applications. CI uses the runner’s selection.
+The review branch incorporates #103. The app now renews the agent binding on folder changes and stops managed sessions on file permission changes. The macOS profile reads only the selected Xcode app bundle under Applications, including its shared frameworks. CI uses the runner’s selection.
 
-The production frontend ran against Rust command handlers in a headless browser with synthetic requests and a simulated session. The drill went from six allowed scenarios to zero. An outside-content event held ls for approval and the report exported. This did not exercise the native picker, Terminal or a live account. See [rehearsal](demo/README.md).
+The production frontend ran against Rust command handlers in a headless browser with synthetic requests and a simulated session. The drill went from six allowed scenarios to zero. An outside-content event held ls for approval and the report exported. A separate native check opened the macOS folder picker and selected the synthetic workspace. Live account rehearsal is pending. See [rehearsal](demo/README.md).
 
 Developer 2 reviewed it on Windows (R26). The folder picker had no Tauri permission, so the app refused it. It now has one, and a test checks that every registered command does. The picker itself still needs a run on macOS. Open questions about the session limits are in R27 of [partn.md](partn.md).
 
