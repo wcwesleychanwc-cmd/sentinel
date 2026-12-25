@@ -332,10 +332,10 @@ impl AppState {
         &self,
         request: Value,
     ) -> Result<RevokePermissionsResponse, ErrorEnvelope> {
+        let _changes = self.changes.lock().map_err(|_| internal())?;
         let authorizer = self.authorizer()?;
         let audit = self.audit()?;
         let req: RevokePermissionsRequest = parse(request)?;
-        let _changes = self.changes.lock().map_err(|_| internal())?;
         let contracts = authorizer.contracts().ok_or_else(internal)?;
         match contracts.iter().position(|c| c.id == req.contract_id) {
             Some(0) => {}
@@ -374,10 +374,10 @@ impl AppState {
         &self,
         request: Value,
     ) -> Result<TightenContractResponse, ErrorEnvelope> {
+        let _changes = self.changes.lock().map_err(|_| internal())?;
         let authorizer = self.authorizer()?;
         let audit = self.audit()?;
         let req: TightenContractRequest = parse(request)?;
-        let _changes = self.changes.lock().map_err(|_| internal())?;
         let now = utc_now();
         let response = authorizer.tighten(&req.contract_id, &req.attack_ids, &mut new_id, &now)?;
         if !response.added_rule_ids.is_empty() {

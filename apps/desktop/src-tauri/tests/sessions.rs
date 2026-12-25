@@ -848,12 +848,31 @@ fn replacing_workspace_invalidates_previously_confirmed_input() {
     );
 }
 
-#[test]
-fn revoking_file_access_stops_the_old_profile() {
+fn file_profile_rig() -> (Rig, sentinel_types::SecurityContract) {
     let rig = rig();
     let mut request = rig.accept();
-    request["rules"][0] = json!({"effect":"allow","actionKind":"file_read","resource":format!("{}/**",rig.scratch.workspace().display()),"enabled":true});
+    request["rules"][0] = json!({
+        "effect":"allow", "actionKind":"file_read", "enabled":true,
+        "resource":format!("{}/**", rig.scratch.workspace().display())
+    });
     let contract = rig.state.create_contract(request).unwrap();
+    (rig, contract)
+}
+
+#[test]
+fn tightening_file_access_stops_the_old_profile() {
+    let (rig, contract) = file_profile_rig();
+    let (session, pid) = rig.running();
+    rig.state
+        .tighten_contract(json!({"contractId":contract.id, "attackIds":["read_env"]}))
+        .unwrap();
+    rig.reaches(&session.id, SessionState::Stopped);
+    eventually("the agent is gone", || (!alive(&pid)).then_some(()));
+}
+
+#[test]
+fn revoking_file_access_stops_the_old_profile() {
+    let (rig, contract) = file_profile_rig();
     let (session, pid) = rig.running();
     rig.state
         .revoke_permissions(json!({"contractId":contract.id,"ruleIds":[contract.rules[0].id]}))
