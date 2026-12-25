@@ -49,6 +49,8 @@ import type {
   ValidateContractRequest,
   ValidateContractResponse,
   ValidationError,
+  SetWorkspaceRequest,
+  WorkspaceStatus,
 } from "@sentinel/shared-types";
 import agentFixtures from "../../../../tests/fixtures/Agent.json";
 import appStatusFixtures from "../../../../tests/fixtures/AppStatus.json";
@@ -117,6 +119,8 @@ const cloudDisabled = (provider: CloudProvider): CloudModelStatus => ({
   provenance: "mock",
 });
 
+const RUNNING: ReadonlySet<string> = new Set(["starting", "active", "stopping"]);
+
 export class MockTransport implements Transport {
   /** Read at runtime so the bundler keeps it. The release check greps built output for it. */
   readonly marker = MOCK_TRANSPORT_MARKER;
@@ -125,6 +129,7 @@ export class MockTransport implements Transport {
   private agents: Agent[] = clone(agentFixtures as Agent[]);
   private contracts: SecurityContract[] = clone(contractFixtures as SecurityContract[]);
   private sessions: ProtectedSession[] = clone(sessionFixtures as ProtectedSession[]);
+  private workspaceRoot = "/ws/demo-project";
   private approvals: ApprovalRequest[] = clone(approvalFixtures as ApprovalRequest[]);
   private events: SecurityEvent[] = clone(eventFixtures as SecurityEvent[]);
   private readonly report: EvidenceReport = (reportFixtures as EvidenceReport[])[0];
@@ -309,6 +314,23 @@ export class MockTransport implements Transport {
       generatedAt: nowIso(),
       provenance: "mock",
     };
+  }
+
+  async getWorkspace(): Promise<WorkspaceStatus> {
+    return { workspaceRoot: this.workspaceRoot, provenance: "mock" };
+  }
+
+  async setWorkspace(req: SetWorkspaceRequest): Promise<WorkspaceStatus> {
+    if (!req.workspaceRoot.startsWith("/")) fail("invalid_argument", "the folder must be a full path");
+    if (this.sessions.some((s) => s.workspaceRoot === this.workspaceRoot && RUNNING.has(s.state))) {
+      fail("conflict", "stop the session first");
+    }
+    this.workspaceRoot = req.workspaceRoot;
+    return this.getWorkspace();
+  }
+
+  async listSessions(): Promise<ProtectedSession[]> {
+    return clone([...this.sessions].reverse());
   }
 
   async startSession(req: StartSessionRequest): Promise<ProtectedSession> {

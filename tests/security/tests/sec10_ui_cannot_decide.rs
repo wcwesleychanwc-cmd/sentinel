@@ -95,6 +95,9 @@ fn sec10_operation_requests_reject_forged_fields() {
         json!({"agentId": A, "contractId": C, "workspaceRoot": "/w"}),
     );
     rejects_forged::<StopSessionRequest>("StopSessionRequest", json!({"sessionId": S}));
+    rejects_forged::<ListSessionsRequest>("ListSessionsRequest", json!({}));
+    rejects_forged::<GetWorkspaceRequest>("GetWorkspaceRequest", json!({}));
+    rejects_forged::<SetWorkspaceRequest>("SetWorkspaceRequest", json!({"workspaceRoot": "/ws"}));
     rejects_forged::<ListContractsRequest>("ListContractsRequest", json!({}));
     rejects_forged::<ListApprovalsRequest>("ListApprovalsRequest", json!({}));
     rejects_forged::<ResolveApprovalRequest>(

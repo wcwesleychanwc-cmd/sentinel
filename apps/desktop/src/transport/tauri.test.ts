@@ -150,7 +150,7 @@ describe("TauriTransport", () => {
     const names = (Object.getOwnPropertyNames(transport) as (keyof Transport)[]).filter(
       (n) => !real.includes(n),
     );
-    expect(names).toHaveLength(7);
+    expect(names).toHaveLength(10);
     for (const name of names) {
       const method = transport[name] as unknown as (...args: unknown[]) => Promise<unknown>;
       const error = await method({}, () => {}).catch((e: unknown) => e);

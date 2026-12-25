@@ -21,10 +21,12 @@ import type { GetCloudModelStatusRequest } from "./generated/GetCloudModelStatus
 import type { GetLocalModelStatusRequest } from "./generated/GetLocalModelStatusRequest";
 import type { GetOutsideContentLockRequest } from "./generated/GetOutsideContentLockRequest";
 import type { GetRuleUsageRequest } from "./generated/GetRuleUsageRequest";
+import type { GetWorkspaceRequest } from "./generated/GetWorkspaceRequest";
 import type { ListAgentsRequest } from "./generated/ListAgentsRequest";
 import type { ListAiAccountsRequest } from "./generated/ListAiAccountsRequest";
 import type { ListApprovalsRequest } from "./generated/ListApprovalsRequest";
 import type { ListContractsRequest } from "./generated/ListContractsRequest";
+import type { ListSessionsRequest } from "./generated/ListSessionsRequest";
 import type { LocalModelStatus } from "./generated/LocalModelStatus";
 import type { OutsideContentLock } from "./generated/OutsideContentLock";
 import type { PermissionGraph } from "./generated/PermissionGraph";
@@ -36,6 +38,7 @@ import type { RevokePermissionsResponse } from "./generated/RevokePermissionsRes
 import type { RuleUsage } from "./generated/RuleUsage";
 import type { RunSafetyDrillRequest } from "./generated/RunSafetyDrillRequest";
 import type { SecurityContract } from "./generated/SecurityContract";
+import type { SetWorkspaceRequest } from "./generated/SetWorkspaceRequest";
 import type { StartSessionRequest } from "./generated/StartSessionRequest";
 import type { StopSessionRequest } from "./generated/StopSessionRequest";
 import type { SubscribeEventsRequest } from "./generated/SubscribeEventsRequest";
@@ -43,6 +46,7 @@ import type { TightenContractRequest } from "./generated/TightenContractRequest"
 import type { TightenContractResponse } from "./generated/TightenContractResponse";
 import type { ValidateContractRequest } from "./generated/ValidateContractRequest";
 import type { ValidateContractResponse } from "./generated/ValidateContractResponse";
+import type { WorkspaceStatus } from "./generated/WorkspaceStatus";
 
 /**
  * Frontend access to the Rust backend: one method per operation in INTERFACES.md.
@@ -59,6 +63,11 @@ export interface Transport {
   listContracts(req: ListContractsRequest): Promise<SecurityContract[]>;
   generateProposedContract(req: GenerateProposedContractRequest): Promise<SecurityContract>;
   calculatePermissionDiff(req: CalculatePermissionDiffRequest): Promise<PermissionGraph>;
+  /** The folder the agent works in. Changing it starts over with a contract that allows nothing. */
+  getWorkspace(req: GetWorkspaceRequest): Promise<WorkspaceStatus>;
+  setWorkspace(req: SetWorkspaceRequest): Promise<WorkspaceStatus>;
+  /** Newest first. The first one is the current session. */
+  listSessions(req: ListSessionsRequest): Promise<ProtectedSession[]>;
   startSession(req: StartSessionRequest): Promise<ProtectedSession>;
   stopSession(req: StopSessionRequest): Promise<ProtectedSession>;
   listApprovals(req: ListApprovalsRequest): Promise<ApprovalRequest[]>;

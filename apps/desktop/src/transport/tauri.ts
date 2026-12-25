@@ -163,6 +163,9 @@ export class TauriTransport implements Transport {
   }
 
   registerAgent = notYet;
+  getWorkspace = notYet;
+  setWorkspace = notYet;
+  listSessions = notYet;
   startSession = notYet;
   stopSession = notYet;
   configureCloudModel = notYet;

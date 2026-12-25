@@ -1,4 +1,4 @@
-// Re-exports every ts-rs generated wire type (INTERFACES.md v0.5.0).
+// Re-exports every ts-rs generated wire type (INTERFACES.md v0.6.0).
 // Generated files are written by `cargo test --workspace` from crates/sentinel-types.
 export * from "./generated/ActionKind";
 export * from "./generated/ActionRequest";
@@ -46,12 +46,14 @@ export * from "./generated/GetCloudModelStatusRequest";
 export * from "./generated/GetLocalModelStatusRequest";
 export * from "./generated/GetOutsideContentLockRequest";
 export * from "./generated/GetRuleUsageRequest";
+export * from "./generated/GetWorkspaceRequest";
 export * from "./generated/GraphEdge";
 export * from "./generated/GraphNode";
 export * from "./generated/ListAgentsRequest";
 export * from "./generated/ListAiAccountsRequest";
 export * from "./generated/ListApprovalsRequest";
 export * from "./generated/ListContractsRequest";
+export * from "./generated/ListSessionsRequest";
 export * from "./generated/LocalModelProvider";
 export * from "./generated/LocalModelState";
 export * from "./generated/LocalModelStatus";
@@ -80,6 +82,7 @@ export * from "./generated/RunSafetyDrillRequest";
 export * from "./generated/SecurityContract";
 export * from "./generated/SecurityEvent";
 export * from "./generated/SessionState";
+export * from "./generated/SetWorkspaceRequest";
 export * from "./generated/Severity";
 export * from "./generated/StartSessionRequest";
 export * from "./generated/StopSessionRequest";
@@ -89,4 +92,5 @@ export * from "./generated/TightenContractResponse";
 export * from "./generated/ValidateContractRequest";
 export * from "./generated/ValidateContractResponse";
 export * from "./generated/ValidationError";
+export * from "./generated/WorkspaceStatus";
 export * from "./transport";
