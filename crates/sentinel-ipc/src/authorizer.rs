@@ -56,14 +56,18 @@ pub(crate) struct Live {
     pub(crate) contract: SecurityContract,
     /// Earlier contracts, newest first. Never judged against.
     pub(crate) superseded: Vec<SecurityContract>,
+    /// What a hook request of this session must present. Here so session and token change together.
+    pub(crate) token: String,
 }
 
 /// Why an approval of `session_id` can no longer be used under `live`, or `None` if it still can.
 fn voided(live: &Live, session_id: &str) -> Option<(&'static str, ReasonCode)> {
     if live.session.id != session_id {
         Some(("The contract was replaced.", ReasonCode::NoApprovedContract))
-    } else if live.session.state != SessionState::Active {
+    } else if live.contract.status == ContractStatus::Revoked {
         Some(("The contract was revoked.", ReasonCode::Revoked))
+    } else if live.session.state != SessionState::Active {
+        Some(("The session is not active.", ReasonCode::SessionNotActive))
     } else {
         None
     }
@@ -139,7 +143,6 @@ pub(crate) fn internal() -> ErrorEnvelope {
 /// already has its verdict is not changed by a later revoke, and the next request sees the revoke.
 pub struct Authorizer {
     pub(crate) live: RwLock<Arc<Live>>,
-    token: String,
     workspace: Workspace,
     /// The user's home folder, which the safety drill aims some attacks at.
     pub(crate) home: String,
@@ -193,8 +196,8 @@ impl Authorizer {
                 session,
                 contract,
                 superseded: Vec::new(),
+                token,
             })),
-            token,
             workspace,
             home: resolved(std::env::var("HOME").unwrap_or_else(|_| "/root".to_owned())),
             outside: Mutex::new(OutsideContent::default()),
@@ -427,10 +430,12 @@ impl Authorizer {
                 .take(SUPERSEDED_LIMIT)
                 .collect();
             self.cancel_approvals(&live.session.id);
+            let token = live.token.clone();
             *live = Arc::new(Live {
                 session,
                 contract,
                 superseded,
+                token,
             });
         }
         self.wake.notify_all();
@@ -468,11 +473,12 @@ impl Authorizer {
                 }
                 self.cancel_approvals(&session.id);
             }
-            let superseded = live.superseded.clone();
+            let (superseded, token) = (live.superseded.clone(), live.token.clone());
             *live = Arc::new(Live {
                 session,
                 contract: response.contract.clone(),
                 superseded,
+                token,
             });
             response
         };
@@ -660,14 +666,14 @@ impl Authorizer {
                 "unsupported protocol version",
             );
         }
-        // An empty configured token never authenticates anyone.
-        if self.token.is_empty() || !ct_eq(self.token.as_bytes(), req.session_token.as_bytes()) {
-            return self.reject(Rejection::InvalidToken, "invalid session token");
-        }
-        let n = self.counter.fetch_add(1, Ordering::Relaxed);
         let Some(live) = self.snapshot() else {
             return HookResponse::deny("state unavailable");
         };
+        // An empty configured token never authenticates anyone.
+        if live.token.is_empty() || !ct_eq(live.token.as_bytes(), req.session_token.as_bytes()) {
+            return self.reject(Rejection::InvalidToken, "invalid session token");
+        }
+        let n = self.counter.fetch_add(1, Ordering::Relaxed);
         let (mut resp, decision, block, resource) = self.decide(n, req, &live);
         if let Some(observer) = &self.decision_observer
             && observer(&live.session.id, &decision).is_err()
@@ -825,6 +831,53 @@ impl Authorizer {
             None,
         );
         (resp, d, judged.block, Some(names.0))
+    }
+
+    /// Replaces the session and the token that speaks for it; the contract stays. The old token stops
+    /// working at once and the old session's approvals are cancelled. An empty token admits nobody.
+    pub fn bind_session(
+        &self,
+        session: ProtectedSession,
+        token: String,
+    ) -> Result<(), ErrorEnvelope> {
+        {
+            let mut live = self.live.write().map_err(|_| internal())?;
+            self.cancel_approvals(&live.session.id);
+            *live = Arc::new(Live {
+                session,
+                contract: live.contract.clone(),
+                superseded: live.superseded.clone(),
+                token,
+            });
+        }
+        self.wake.notify_all();
+        Ok(())
+    }
+
+    /// A new state of the current session; any other id is refused. Leaving `active` cancels its approvals.
+    pub fn update_session(&self, session: ProtectedSession) -> Result<(), ErrorEnvelope> {
+        {
+            let mut live = self.live.write().map_err(|_| internal())?;
+            if live.session.id != session.id {
+                return Err(internal());
+            }
+            if session.state != SessionState::Active {
+                self.cancel_approvals(&session.id);
+            }
+            *live = Arc::new(Live {
+                session,
+                contract: live.contract.clone(),
+                superseded: live.superseded.clone(),
+                token: live.token.clone(),
+            });
+        }
+        self.wake.notify_all();
+        Ok(())
+    }
+
+    // replaced on merge
+    pub fn allows_egress(&self, _host: &str, _port: u16) -> bool {
+        false
     }
 }
 

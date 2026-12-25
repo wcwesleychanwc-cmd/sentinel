@@ -135,23 +135,35 @@ fn bad_contract_does_not_start_a_server() {
 #[test]
 fn why_it_did_not_start_reaches_every_command() {
     // Only meaningful without the variables, which is how tests run.
-    if std::env::var_os("SENTINEL_CONTRACT").is_some() {
+    if std::env::var_os("SENTINEL_CONTRACT").is_some()
+        || std::env::var_os("SENTINEL_WORKSPACE").is_some()
+    {
         return;
     }
     let scratch = Scratch::new();
-    let (state, server) = sentinel_desktop::start_from_env(&scratch.0.join("data"));
+    let (chosen_later, server) = sentinel_desktop::start_from_env(&scratch.0.join("data"));
     assert!(server.is_none());
-    let expected = "SENTINEL is not connected to an agent: SENTINEL_CONTRACT is not set. \
-                    Set it to the path of an active contract file, then restart SENTINEL.";
-    for error in [
-        state.list_approvals(json!({})).unwrap_err(),
-        state.list_ai_accounts().unwrap_err(),
-        state.list_agents().unwrap_err(),
+    let failed = AppState::new(None).with_startup_error("synthetic reason".to_owned());
+    for (state, expected) in [
+        (
+            &chosen_later,
+            "Choose the folder Claude works in on the Sessions screen first.",
+        ),
+        (
+            &failed,
+            "SENTINEL is not connected to an agent: synthetic reason",
+        ),
     ] {
-        assert_eq!(error.message, expected);
+        for error in [
+            state.list_approvals(json!({})).unwrap_err(),
+            state.list_ai_accounts().unwrap_err(),
+            state.list_agents().unwrap_err(),
+        ] {
+            assert_eq!(error.message, expected);
+        }
     }
     // The log is open, so history still works.
-    assert!(state.get_audit_history(json!({})).is_ok());
+    assert!(chosen_later.get_audit_history(json!({})).is_ok());
 }
 
 #[test]

@@ -61,7 +61,7 @@ impl SessionError {
     }
 }
 
-/// In-memory sessions keyed by id. Sessions are never removed.
+/// In-memory sessions keyed by id.
 #[derive(Debug, Default)]
 pub struct SessionRegistry {
     sessions: BTreeMap<String, ProtectedSession>,
@@ -193,6 +193,17 @@ impl SessionRegistry {
             }
         }
         changed
+    }
+
+    /// Forgets a finished session, to bound the history. Any other session stays.
+    pub fn remove(&mut self, id: &str) {
+        if self
+            .sessions
+            .get(id)
+            .is_some_and(|s| matches!(s.state, SessionState::Stopped | SessionState::Failed))
+        {
+            self.sessions.remove(id);
+        }
     }
 
     pub fn get(&self, id: &str) -> Option<&ProtectedSession> {
