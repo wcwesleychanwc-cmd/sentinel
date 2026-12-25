@@ -30,34 +30,30 @@ use sentinel_types::{
 use serde_json::Value;
 use tauri::{Manager, RunEvent};
 
-/// Native picker only suggests a path. set_workspace still validates it and
-/// requires a separate action. No webview input is interpolated in the script.
+/// Synchronous Tauri commands run on the main thread required by AppKit.
+/// This only suggests a path. set_workspace separately validates and applies it.
 #[tauri::command]
-async fn choose_folder() -> Result<Option<String>, ErrorEnvelope> {
+fn choose_folder() -> Result<Option<String>, ErrorEnvelope> {
     #[cfg(target_os = "macos")]
     {
-        tauri::async_runtime::spawn_blocking(|| {
-            let output = std::process::Command::new("/usr/bin/osascript")
-                .env_clear()
-                .args([
-                    "-e",
-                    r#"try
-return POSIX path of (choose folder with prompt "Choose a project for Claude")
-on error number -128
-return ""
-end try"#,
-                ])
-                .output()
-                .map_err(|_| state::internal())?;
-            if !output.status.success() {
-                return Err(state::internal());
-            }
-            let path = String::from_utf8(output.stdout).map_err(|_| state::internal())?;
-            let path = path.strip_suffix('\n').unwrap_or(&path);
-            Ok((!path.is_empty()).then(|| path.strip_suffix('/').unwrap_or(path).to_owned()))
-        })
-        .await
-        .map_err(|_| state::internal())?
+        use objc2::MainThreadMarker;
+        use objc2_app_kit::{NSModalResponseCancel, NSModalResponseOK, NSOpenPanel};
+        let panel = NSOpenPanel::openPanel(MainThreadMarker::new().ok_or_else(state::internal)?);
+        panel.setCanChooseDirectories(true);
+        panel.setCanChooseFiles(false);
+        panel.setAllowsMultipleSelection(false);
+        let response = panel.runModal();
+        if response == NSModalResponseCancel {
+            return Ok(None);
+        }
+        if response != NSModalResponseOK {
+            return Err(state::internal());
+        }
+        let path = panel
+            .URL()
+            .and_then(|url| url.path())
+            .ok_or_else(state::internal)?;
+        Ok(Some(path.to_string()))
     }
     #[cfg(not(target_os = "macos"))]
     Err(envelope(
