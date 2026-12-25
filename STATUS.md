@@ -12,6 +12,8 @@ The review branch incorporates #103. The app now renews the agent binding on fol
 
 The production frontend ran against Rust command handlers in a headless browser with synthetic requests and a simulated session. The drill went from six allowed scenarios to zero. An outside-content event held ls for approval and the report exported. This did not exercise the native picker, Terminal or a live account. See [rehearsal](demo/README.md).
 
+Developer 2 reviewed it on Windows (R26). The folder picker had no Tauri permission, so the app refused it. It now has one, and a test checks that every registered command does. The picker itself still needs a run on macOS. Open questions about the session limits are in R27 of [partn.md](partn.md).
+
 ## What works
 
 - **Sessions on macOS.** SENTINEL starts Claude Code in a Terminal window, inside limits built from the contract: files, network, processes and environment. Before each start it tries the limits on that computer, and does not start Claude if any of them fails. Verified locally on macOS 27.2.1 (2026-12-24), tests in [TESTING.md](TESTING.md). Known limits are in the [threat model](docs/threat-model/THREAT_MODEL.md).
