@@ -1,5 +1,5 @@
 //! One real draft with a synthetic workspace. It uses your subscription.
-//! `cargo run -p sentinel-ai-accounts --example account_probe -- <claude|codex> <1|2|3>`
+//! `cargo run -p sentinel-ai-accounts --example account_probe -- <claude|codex|agy> <1|2|3>`
 //! Prints the verdict, rule count and seconds only, never account details or model text.
 
 use std::time::Instant;
@@ -18,7 +18,8 @@ fn main() {
     let provider = match args.first().map(String::as_str) {
         Some("claude") => AiAccountProvider::ClaudeCode,
         Some("codex") => AiAccountProvider::Codex,
-        _ => return println!("usage: account_probe <claude|codex> <1|2|3>"),
+        Some("agy") => AiAccountProvider::Antigravity,
+        _ => return println!("usage: account_probe <claude|codex|agy> <1|2|3>"),
     };
     let number: usize = args.get(1).and_then(|n| n.parse().ok()).unwrap_or(1);
     let account = Account::new(provider);

@@ -557,9 +557,9 @@ export class MockTransport implements Transport {
     return clone(this.cloud[req.provider]);
   }
 
-  // The mock cannot run a provider tool, so both read as signed out, never ready.
+  // The mock cannot run a provider tool, so all read as signed out, never ready.
   async listAiAccounts(): Promise<AiAccountStatus[]> {
-    return (["claude_code", "codex"] as const).map((provider) => ({
+    return (["claude_code", "codex", "antigravity"] as const).map((provider) => ({
       provider,
       state: "signed_out",
       lastCheckedAt: nowIso(),

@@ -3,4 +3,4 @@
 /**
  * A provider command-line tool that uses the user's own subscription sign-in.
  */
-export type AiAccountProvider = "claude_code" | "codex";
+export type AiAccountProvider = "claude_code" | "codex" | "antigravity";

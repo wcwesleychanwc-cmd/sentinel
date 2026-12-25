@@ -879,10 +879,12 @@ fn enum_wire_strings_are_exact() {
         (ProposalSource::CloudModel, "cloud_model"),
         (ProposalSource::ClaudeCode, "claude_code"),
         (ProposalSource::Codex, "codex"),
+        (ProposalSource::Antigravity, "antigravity"),
     ]);
     assert_wire(&[
         (AiAccountProvider::ClaudeCode, "claude_code"),
         (AiAccountProvider::Codex, "codex"),
+        (AiAccountProvider::Antigravity, "antigravity"),
     ]);
     assert_wire(&[
         (AiAccountState::NotInstalled, "not_installed"),

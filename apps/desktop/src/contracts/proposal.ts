@@ -1,4 +1,11 @@
-import type { Change, PermissionGraph, ProposalSource, SecurityContract, Transport } from "@sentinel/shared-types";
+import type {
+  Change,
+  CloudProvider,
+  PermissionGraph,
+  ProposalSource,
+  SecurityContract,
+  Transport,
+} from "@sentinel/shared-types";
 import { draftFromContract, envelopeMessage, submitDraft } from "./editor";
 import type { SubmitResult } from "./editor";
 
@@ -6,11 +13,18 @@ import type { SubmitResult } from "./editor";
  * Proposal review logic. The backend generates proposals and computes permission diffs. The UI shows them and
  * applies one only after an explicit confirm. Framework-free: the UI wraps these functions.
  */
-export type ProposalRequest = { agentId: string; intent: string; engine?: ProposalSource; consentToSendIntent?: boolean };
+export type ProposalRequest = {
+  agentId: string;
+  intent: string;
+  engine?: ProposalSource;
+  /** Only with the `cloud_model` engine. */
+  cloudProvider?: CloudProvider;
+  consentToSendIntent?: boolean;
+};
 export type ProposalResult = { ok: true; proposal: SecurityContract } | { ok: false; code: string; message: string };
 export type DiffResult = { ok: true; graph: PermissionGraph } | { ok: false; code: string; message: string };
 
-/** Asks the backend for a proposal. Never sends cloudProvider: cloud proposals are out of scope here. */
+/** Asks the backend for a proposal. */
 export async function generateProposal(t: Transport, req: ProposalRequest): Promise<ProposalResult> {
   const intent = req.intent.trim();
   if (intent === "") {
@@ -21,6 +35,7 @@ export async function generateProposal(t: Transport, req: ProposalRequest): Prom
       agentId: req.agentId,
       intent,
       ...(req.engine === undefined ? {} : { engine: req.engine }),
+      ...(req.cloudProvider === undefined ? {} : { cloudProvider: req.cloudProvider }),
       ...(req.consentToSendIntent === true ? { consentToSendIntent: true } : {}),
     });
     // A proposal is never active. Any other status from the backend is a failure, not a proposal.

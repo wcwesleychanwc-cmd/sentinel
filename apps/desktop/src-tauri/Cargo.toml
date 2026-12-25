@@ -16,6 +16,7 @@ tauri-build = "=2.8.1"
 [dependencies]
 sentinel-ai-accounts = { path = "../../../integrations/ai-accounts" }
 sentinel-audit = { path = "../../../crates/sentinel-audit" }
+sentinel-cloud-models = { path = "../../../integrations/cloud-models" }
 sentinel-contracts = { path = "../../../crates/sentinel-contracts" }
 sentinel-core = { path = "../../../crates/sentinel-core" }
 sentinel-ipc = { path = "../../../crates/sentinel-ipc" }

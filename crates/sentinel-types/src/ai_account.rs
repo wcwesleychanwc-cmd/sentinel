@@ -10,6 +10,7 @@ use crate::common::Provenance;
 pub enum AiAccountProvider {
     ClaudeCode,
     Codex,
+    Antigravity,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]

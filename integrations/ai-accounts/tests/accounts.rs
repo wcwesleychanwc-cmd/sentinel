@@ -15,17 +15,25 @@ use sentinel_types::{
     GenerateProposedContractRequest, ProposalSource, Provenance, SecurityContract,
 };
 
-use AiAccountProvider::{ClaudeCode, Codex};
+use AiAccountProvider::{Antigravity, ClaudeCode, Codex};
 
 const NOW: &str = "2026-12-20T14:03:22Z";
 const INTENT: &str = "SYNTHETIC-INTENT-MARKER read the docs";
 const ROOT: &str = "/ws/demo";
-const PROVIDERS: [AiAccountProvider; 2] = [ClaudeCode, Codex];
+const PROVIDERS: [AiAccountProvider; 3] = [ClaudeCode, Codex, Antigravity];
 
 const PROPOSAL: &str = r#"{"name":"Synthetic","rules":[{"effect":"allow","actionKind":"file_read","resource":"/ws/demo/docs/**","description":null}]}"#;
 
 const CLAUDE_STATUS: &str = r#"echo '{"loggedIn":true,"email":"person@example.test","orgName":"Synthetic Org","subscriptionType":"max"}'"#;
 const CODEX_STATUS: &str = "echo 'Logged in using ChatGPT' >&2";
+const AGY_STATUS: &str = "echo 'Signed in as person@example.test'";
+
+/// The `result` line `agy` ends its stream with.
+fn agy_result(status: &str, output: &str) -> String {
+    format!(
+        "cat <<'END'\n{{\"event\":\"init\",\"init\":{{}}}}\n{{\"event\":\"result\",\"result\":{{\"status\":\"{status}\",\"structured_output\":{output}}}}}\nEND"
+    )
+}
 
 /// A fake tool in its own folder, removed on drop.
 struct Fake(PathBuf);
@@ -46,7 +54,7 @@ impl Fake {
 T='{}'
 echo run >> "$T/runs"
 case "$*" in
-*"auth status"|"login status")
+*"auth status"|"login status"|"login --status")
 {status}
 exit $? ;;
 esac
@@ -90,6 +98,7 @@ END"#
                 CODEX_STATUS,
                 &format!("cat > \"$out\" <<'END'\n{proposal}\nEND"),
             ),
+            Antigravity => Self::new(AGY_STATUS, &agy_result("SUCCESS", proposal)),
         }
     }
 
@@ -97,6 +106,7 @@ END"#
         let status = match provider {
             ClaudeCode => CLAUDE_STATUS,
             Codex => CODEX_STATUS,
+            Antigravity => AGY_STATUS,
         };
         Self::new(status, draft)
     }
@@ -146,6 +156,7 @@ fn valid_draft_is_a_proposed_contract() {
     for (provider, source) in [
         (ClaudeCode, ProposalSource::ClaudeCode),
         (Codex, ProposalSource::Codex),
+        (Antigravity, ProposalSource::Antigravity),
     ] {
         let fake = Fake::answering(provider, PROPOSAL);
         let contract = propose(&fake.account(provider)).unwrap();
@@ -169,7 +180,14 @@ fn intent_goes_over_stdin_in_a_temporary_folder_with_a_clean_environment() {
         assert!(!argv.contains(ROOT));
         // Cargo sets many variables here, so their absence shows the environment was cleared.
         for line in fake.read("env").lines() {
-            for banned in ["CARGO", "SENTINEL_", "ANTHROPIC_", "OPENAI_"] {
+            for banned in [
+                "CARGO",
+                "SENTINEL_",
+                "ANTHROPIC_",
+                "OPENAI_",
+                "GEMINI_",
+                "GOOGLE_",
+            ] {
                 assert!(!line.starts_with(banned), "{line}");
             }
         }
@@ -211,6 +229,40 @@ fn tools_and_user_config_are_switched_off() {
         "web_search=\"disabled\"",
     ] {
         assert!(argv.contains(part), "{part:?}");
+    }
+}
+
+#[test]
+fn antigravity_is_denied_every_tool_and_gets_stream_input() {
+    let fake = Fake::answering(Antigravity, PROPOSAL);
+    propose(&fake.account(Antigravity)).unwrap();
+    let argv = fake.read("argv");
+    for part in [
+        "--input-format\nstream-json\n",
+        "--sandbox\n",
+        "--mode\nplan\n",
+        "--disable-slash-commands\n",
+        "\"toolPermission\":\"strict\"",
+        "\"allowNonWorkspaceAccess\":false",
+        "read_file(*)",
+        "write_file(*)",
+        "read_url(*)",
+        "execute_url(*)",
+        "download_url(*)",
+        "command(*)",
+        "unsandboxed(*)",
+        "mcp(*)",
+    ] {
+        assert!(argv.contains(part), "{part:?}");
+    }
+    assert!(!argv.contains("--dangerously-skip-permissions"));
+}
+
+#[test]
+fn antigravity_answers_only_count_on_success() {
+    for status in ["ERROR", "CANCELED", "WAITING"] {
+        let fake = Fake::signed_in(Antigravity, &agy_result(status, PROPOSAL));
+        assert_eq!(code(&fake.account(Antigravity)), ErrorCode::Internal);
     }
 }
 
@@ -262,6 +314,8 @@ fn signed_out_and_broken_status_never_draft() {
             AiAccountState::SignedOut,
         ),
         (Codex, "exit 3", AiAccountState::Error),
+        (Antigravity, "exit 1", AiAccountState::SignedOut),
+        (Antigravity, "exit 2", AiAccountState::Error),
     ];
     for (provider, status, expected) in cases {
         let fake = Fake::new(status, "exit 0");
@@ -330,6 +384,8 @@ fn oversized_output_is_stopped() {
     assert!(started.elapsed() < Duration::from_secs(20));
     let codex = Fake::signed_in(Codex, "head -c 300000 /dev/zero > \"$out\"");
     assert_eq!(code(&codex.account(Codex)), ErrorCode::ContractInvalid);
+    let agy = Fake::signed_in(Antigravity, "exec yes synthetic");
+    assert_eq!(code(&agy.account(Antigravity)), ErrorCode::ContractInvalid);
 }
 
 /// True once no process has this id.
@@ -384,6 +440,7 @@ while [ ! -s "$T/child" ]; do sleep 0.05; done"#;
                 r#"echo '{{"type":"result","is_error":false,"structured_output":{PROPOSAL}}}'"#
             ),
             Codex => format!("cat > \"$out\" <<'END'\n{PROPOSAL}\nEND"),
+            Antigravity => agy_result("SUCCESS", PROPOSAL),
         };
         let fake = Fake::signed_in(provider, &format!("{detach}\n{answer}"));
         let started = Instant::now();

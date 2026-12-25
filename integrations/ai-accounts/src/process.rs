@@ -49,7 +49,7 @@ mod unix {
     use std::thread;
     use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-    use sentinel_ollama::{SYSTEM_PROMPT, proposal_schema, user_message};
+    use sentinel_ollama::{SYSTEM_PROMPT, proposal_schema, strict_schema, user_message};
     use sentinel_types::{
         AiAccountProvider, AiAccountState, ErrorCode, ErrorEnvelope,
         GenerateProposedContractRequest,
@@ -119,6 +119,65 @@ mod unix {
         "include_environment_context=false",
     ];
 
+    /// Antigravity has no flag that turns tools off, so every permission action is denied. These
+    /// replace the user's keys for this run only.
+    fn antigravity_settings() -> Value {
+        json!({
+            "toolPermission": "strict",
+            "permissions": {
+                "allow": [],
+                "ask": [],
+                "deny": [
+                    "read_file(*)", "write_file(*)", "read_url(*)", "execute_url(*)",
+                    "download_url(*)", "command(*)", "unsandboxed(*)", "mcp(*)",
+                ],
+            },
+            "allowNonWorkspaceAccess": false,
+            "enableTerminalSandbox": true,
+            "agentMode": "plan",
+        })
+    }
+
+    /// macOS limits around `agy`, because its own headless mode may read files outside the working
+    /// folder: no file contents from the home folder, other users, other disks or the workspace,
+    /// except where the tool itself is installed and signs in. The last matching rule wins.
+    // shortcut: macOS only and untested against the real `agy`. On Linux only its settings apply.
+    #[cfg(target_os = "macos")]
+    const CONFINE: &str = r#"(version 1)
+(allow default)
+(deny file-read-data (subpath (param "HOME")) (subpath "/Users") (subpath "/Volumes") (subpath (param "WORKSPACE")))
+(allow file-read-data (subpath (param "GEMINI")) (subpath (param "LOCAL")) (subpath (param "KEYCHAINS")) (literal (param "PROGRAM")))"#;
+
+    /// `binary` started inside `CONFINE`. Without `HOME` nothing can be confined, so nothing runs.
+    #[cfg(target_os = "macos")]
+    fn confined(binary: &Path, home: Option<&Path>, workspace: Option<&str>) -> Option<Command> {
+        let resolve = |p: &Path| p.canonicalize().unwrap_or_else(|_| p.to_owned());
+        let home = resolve(home?);
+        // A path that holds nothing, for the status check made before a folder is chosen.
+        let workspace = workspace.map_or_else(|| "/var/empty".into(), |w| resolve(Path::new(w)));
+        let mut command = Command::new("/usr/bin/sandbox-exec");
+        command.args(["-p", CONFINE]);
+        for (name, path) in [
+            ("HOME", home.clone()),
+            ("WORKSPACE", workspace),
+            ("GEMINI", home.join(".gemini")),
+            ("LOCAL", home.join(".local")),
+            ("KEYCHAINS", home.join("Library/Keychains")),
+            ("PROGRAM", resolve(binary)),
+        ] {
+            let mut define = OsString::from(format!("{name}="));
+            define.push(path);
+            command.arg("-D").arg(define);
+        }
+        command.arg(binary);
+        Some(command)
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn confined(binary: &Path, _: Option<&Path>, _: Option<&str>) -> Option<Command> {
+        Some(Command::new(binary))
+    }
+
     unsafe extern "C" {
         fn kill(pid: i32, signal: i32) -> i32;
     }
@@ -137,7 +196,18 @@ mod unix {
         let Ok(dir) = TempDir::new() else {
             return AiAccountState::Error;
         };
-        let mut command = command(&binary, &dir.0, workspace);
+        let Some(mut command) = command(account.provider, &binary, &dir.0, workspace) else {
+            return AiAccountState::Error;
+        };
+        if account.provider == AiAccountProvider::Antigravity {
+            command.args(["login", "--status"]);
+            // Only the exit code is read. The output may name the account.
+            return match run(command, Vec::new(), account.status_timeout, false) {
+                Ok((exit, _)) if exit.code() == Some(0) => AiAccountState::Ready,
+                Ok((exit, _)) if exit.code() == Some(1) => AiAccountState::SignedOut,
+                _ => AiAccountState::Error,
+            };
+        }
         let claude = account.provider == AiAccountProvider::ClaudeCode;
         if claude {
             command.args(["--setting-sources", "", "auth", "status"]);
@@ -182,7 +252,8 @@ mod unix {
     ) -> Result<String, ErrorEnvelope> {
         let binary = binary(account, Some(workspace_root)).ok_or_else(failed)?;
         let dir = TempDir::new().map_err(|_| failed())?;
-        let mut command = command(&binary, &dir.0, Some(workspace_root));
+        let mut command =
+            command(account.provider, &binary, &dir.0, Some(workspace_root)).ok_or_else(failed)?;
         let prompt = user_message(workspace_root, &req.intent).into_bytes();
         match account.provider {
             AiAccountProvider::ClaudeCode => {
@@ -248,6 +319,37 @@ mod unix {
                 }
                 String::from_utf8(text).map_err(|_| failed())
             }
+            AiAccountProvider::Antigravity => {
+                // Stream input keeps the prompt off the command line, where other users could read
+                // it in the process list. There is no system prompt flag, so both go in the message.
+                let message = format!(
+                    "{SYSTEM_PROMPT}\n\n{}",
+                    user_message(workspace_root, &req.intent)
+                );
+                let mut input =
+                    json!({"event": "user", "message": {"content": message}}).to_string();
+                input.push('\n');
+                command.args([
+                    "--input-format",
+                    "stream-json",
+                    "--output-format",
+                    "stream-json",
+                    "--json-schema",
+                    &proposal_schema().to_string(),
+                    "--settings",
+                    &antigravity_settings().to_string(),
+                    "--sandbox",
+                    "--mode",
+                    "plan",
+                    "--disable-slash-commands",
+                ]);
+                let (exit, out) =
+                    run(command, input.into_bytes(), timeout, false).map_err(run_error)?;
+                if !exit.success() {
+                    return Err(failed());
+                }
+                antigravity_answer(&out).ok_or_else(failed)
+            }
         }
     }
 
@@ -264,13 +366,19 @@ mod unix {
         answer.is_object().then(|| answer.to_string())
     }
 
-    /// The shared schema in OpenAI's strict form, where every property is required.
-    fn strict_schema() -> Value {
-        let mut schema = proposal_schema();
-        let rule = &mut schema["properties"]["rules"]["items"];
-        rule["properties"]["description"] = json!({"type": ["string", "null"]});
-        rule["required"] = json!(["effect", "actionKind", "resource", "description"]);
-        schema
+    /// The last `result` event of a stream, only when it says `SUCCESS`.
+    fn antigravity_answer(out: &[u8]) -> Option<String> {
+        let event = out
+            .split(|byte| *byte == b'\n')
+            .rev()
+            .filter_map(|line| serde_json::from_slice::<Value>(line).ok())
+            .find(|event| event["event"] == "result")?;
+        let result = &event["result"];
+        if result["status"] != "SUCCESS" {
+            return None;
+        }
+        let answer = result.get("structured_output")?;
+        answer.is_object().then(|| answer.to_string())
     }
 
     fn binary(account: &Account, workspace: Option<&str>) -> Option<PathBuf> {
@@ -280,6 +388,7 @@ mod unix {
         let name = match account.provider {
             AiAccountProvider::ClaudeCode => "claude",
             AiAccountProvider::Codex => "codex",
+            AiAccountProvider::Antigravity => "agy",
         };
         find(name, &search_dirs(workspace), workspace.map(Path::new))
     }
@@ -350,19 +459,29 @@ mod unix {
         vars.filter(|(name, _)| ENV.iter().any(|allowed| name == allowed))
     }
 
-    fn command(binary: &Path, cwd: &Path, workspace: Option<&str>) -> Command {
+    fn command(
+        provider: AiAccountProvider,
+        binary: &Path,
+        cwd: &Path,
+        workspace: Option<&str>,
+    ) -> Option<Command> {
         let mut dirs = search_dirs(workspace);
         // An npm install is a script that needs `node`, usually next to it.
         dirs.extend(binary.parent().map(Path::to_owned));
         dirs.extend(["/usr/bin", "/bin"].map(PathBuf::from));
-        let mut command = Command::new(binary);
+        let mut command = if provider == AiAccountProvider::Antigravity {
+            let home = std::env::var_os("HOME").map(PathBuf::from);
+            confined(binary, home.as_deref(), workspace)?
+        } else {
+            Command::new(binary)
+        };
         command
             .env_clear()
             .envs(child_env(std::env::vars_os()))
             .env("PATH", std::env::join_paths(dirs).unwrap_or_default())
             .current_dir(cwd)
             .process_group(0);
-        command
+        Some(command)
     }
 
     /// Runs a tool with `input` on stdin and returns its exit status and one output stream. Its
@@ -546,6 +665,37 @@ mod unix {
             .map(|name| (OsString::from(name), OsString::from("synthetic")));
             let kept: Vec<_> = child_env(vars.into_iter()).map(|(name, _)| name).collect();
             assert_eq!(kept, ["HOME", "HTTPS_PROXY"]);
+        }
+
+        #[cfg(target_os = "macos")]
+        #[test]
+        fn confined_tools_cannot_read_the_home_folder_or_the_workspace() {
+            let temp = TempDir::new().unwrap();
+            let base = temp.0.canonicalize().unwrap();
+            let (home, workspace) = (base.join("home"), base.join("ws"));
+            for dir in [&home.join(".gemini"), &workspace] {
+                fs::create_dir_all(dir).unwrap();
+            }
+            for file in [
+                home.join("secret"),
+                workspace.join("code"),
+                home.join(".gemini/own"),
+            ] {
+                fs::write(file, "synthetic").unwrap();
+            }
+            let cat = |path: PathBuf| {
+                confined(Path::new("/bin/cat"), Some(&home), workspace.to_str())
+                    .unwrap()
+                    .arg(path)
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .status()
+                    .unwrap()
+                    .success()
+            };
+            assert!(cat(home.join(".gemini/own")));
+            assert!(!cat(home.join("secret")));
+            assert!(!cat(workspace.join("code")));
         }
 
         #[test]

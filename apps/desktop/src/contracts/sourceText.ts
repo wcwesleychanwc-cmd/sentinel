@@ -6,4 +6,5 @@ export const SOURCE_TEXT: Record<ProposalSource, string> = {
   cloud_model: "Cloud model",
   claude_code: "Claude Code account",
   codex: "Codex account",
+  antigravity: "Google Antigravity account",
 };

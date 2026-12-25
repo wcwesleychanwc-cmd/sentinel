@@ -5,6 +5,7 @@ import type {
   AiAccountProvider,
   AiAccountState,
   AiAccountStatus,
+  CloudModelStatus,
   CreateContractRequest,
   ErrorEnvelope,
   LocalModelState,
@@ -104,6 +105,7 @@ const fakeTransport = (overrides: Partial<Transport> = {}): Transport =>
   ({
     listAgents: vi.fn(async () => [agent]),
     listAiAccounts: vi.fn(async () => [account("claude_code", "ready"), account("codex", "ready")]),
+    getCloudModelStatus: vi.fn(async () => []),
     getLocalModelStatus: vi.fn(async () => localModel("ready", "synthetic-model")),
     listContracts: vi.fn(async () => [active]),
     generateProposedContract: vi.fn(async () => draftContract()),
@@ -777,5 +779,92 @@ describe("Draft with AI: accessibility", () => {
     fireEvent.click(within(card).getByRole("button", { name: "Show blast radius" }));
     await within(card).findByText("Compared with Older contract (active).");
     await expectNoAxeViolations(document.body);
+  });
+});
+
+describe("Draft with AI: Google Antigravity and API keys", () => {
+  const ANTIGRAVITY = "Google Antigravity (not tested yet)";
+  const ANTIGRAVITY_CONSENT = "Send this task description and the workspace path to Google (Google Antigravity)";
+  const API_KEY = "API key: OpenAI (not tested with the live service yet)";
+  const cloud = (overrides: Partial<CloudModelStatus> = {}): CloudModelStatus => ({
+    provider: "openai",
+    state: "ready",
+    keyConfigured: true,
+    consentedAt: "2026-12-20T09:00:00Z",
+    authority: "advisory",
+    lastCheckedAt: "2026-12-20T09:00:00Z",
+    provenance: "simulated",
+    ...overrides,
+  });
+
+  it("says plainly when agy is not installed", async () => {
+    await renderDraft(fakeTransport({ listAiAccounts: vi.fn(async () => [account("antigravity", "not_installed")]) }));
+
+    expect(radio(ANTIGRAVITY).disabled).toBe(true);
+    expect(described(radio(ANTIGRAVITY))).toBe(
+      "Not installed. Install the agy command line tool and sign in, then check again.",
+    );
+  });
+
+  it("drafts with Antigravity only after consent that names Google", async () => {
+    const transport = fakeTransport({
+      listAiAccounts: vi.fn(async () => [account("antigravity", "ready")]),
+    });
+    const { container } = await renderDraft(transport);
+    pick(ANTIGRAVITY);
+    typeTask();
+    expect(draftButton().hasAttribute("disabled")).toBe(true);
+    fireEvent.click(screen.getByRole("checkbox", { name: ANTIGRAVITY_CONSENT }));
+    await expectNoAxeViolations(container);
+    fireEvent.click(draftButton());
+
+    await waitFor(() =>
+      expect(transport.generateProposedContract).toHaveBeenCalledWith({
+        agentId: "agt_one",
+        intent: "Synthetic task",
+        engine: "antigravity",
+        consentToSendIntent: true,
+      }),
+    );
+  });
+
+  it("lists an API key only when it is saved and turned on, after the signed-in tools", async () => {
+    await renderDraft(
+      fakeTransport({
+        getCloudModelStatus: vi.fn(async () => [
+          cloud(),
+          cloud({ provider: "anthropic", state: "disabled", consentedAt: undefined }),
+          cloud({ provider: "gemini", state: "key_missing", keyConfigured: false }),
+        ]),
+      }),
+    );
+
+    const names = screen.getAllByRole("radio").map((r) => (r as HTMLInputElement).value);
+    expect(names).toEqual(["claude_code", "codex", "antigravity", "cloud:openai", "local_model", "template"]);
+    expect(described(radio(API_KEY))).toContain("Sends the task description to OpenAI");
+  });
+
+  it("drafts with an API key as a cloud_model request", async () => {
+    const transport = fakeTransport({ getCloudModelStatus: vi.fn(async () => [cloud()]) });
+    const { container } = await renderDraft(transport);
+    pick(API_KEY);
+    typeTask();
+    await expectNoAxeViolations(container);
+    fireEvent.click(draftButton());
+
+    await waitFor(() =>
+      expect(transport.generateProposedContract).toHaveBeenCalledWith({
+        agentId: "agt_one",
+        intent: "Synthetic task",
+        engine: "cloud_model",
+        cloudProvider: "openai",
+      }),
+    );
+  });
+
+  it("does not let an unreachable provider be chosen", async () => {
+    await renderDraft(fakeTransport({ getCloudModelStatus: vi.fn(async () => [cloud({ state: "unreachable" })]) }));
+
+    expect(radio(API_KEY).disabled).toBe(true);
   });
 });
