@@ -1,28 +1,30 @@
 # Status
 
-Last updated: 2026-12-23. Update this file in every PR that changes project state.
+Last updated: 2026-12-24. Update this file in every PR that changes project state.
 
-SENTINEL is a working prototype. It checks Claude Code actions on macOS against a contract the user approved, and it is tested. **It is not verified protection:** the session is simulated, there is no operating-system isolation, and every enforcement cell in [TESTING.md](TESTING.md) is Unverified.
+SENTINEL is a working prototype. On macOS it starts Claude Code itself, inside operating system limits built from the contract the user approved, and it checks Claude's tool calls. Those limits were run by hand on macOS 27.2.1 on 2026-12-24. Only the macOS cell in [TESTING.md](TESTING.md) is verified, and that run is not in CI. Linux has the hook only. Windows denies everything. The hook alone is not verified on any platform.
 
-Everything below is on the branch `docs/d1-final` (#96), which holds every open PR except Dependabot's. `develop` is behind it until the merge.
+Everything below is on the branch `docs/d1-final` (#96), which holds every open PR except Dependabot's, except where it says otherwise. `develop` is behind it until the merge. The session and Live Lens work is on `feat/d1-live-session` (`aa79e1c`). It is not on `develop` or in #96 yet.
 
 ## What works
 
+- **Sessions on macOS.** SENTINEL starts Claude Code in a Terminal window, inside limits built from the contract: files, network, processes and environment. Before each start it tries the limits on that computer, and does not start Claude if any of them fails. Verified locally on macOS 27.2.1 (2026-12-24), tests in [TESTING.md](TESTING.md). Known limits are in the [threat model](docs/threat-model/THREAT_MODEL.md).
+- **Live Lens.** The Live Lens screen shows the current session's events as they are recorded: outcome counts, a list with each outcome written out, and a pause button. It decides nothing.
 - **Checking actions.** The hook asks the Rust backend before each supported Claude Code action, and blocks on any error. Recorded with real Claude Code on [December 20](integrations/claude-code/live/RESULTS-2026-12-20.md), [21](integrations/claude-code/live/RESULTS-2026-12-21-approvals.md) and [23](integrations/claude-code/live/RESULTS-2026-12-23-app.md).
 - **Approvals, revoking, the audit log and evidence reports**, in the desktop app against the real backend.
 - **Safety drill** (20 fixed attacks), **outside-content lock**, **hints on blocked actions** and **unused rules**. None of them uses AI.
 - **Contract drafts** from the user's own Claude Code or Codex sign-in, run for real on macOS, or from a built-in template.
-- **Tests:** 614 Rust results (89 of them generated type checks) and 330 frontend tests pass with all open work merged together. The Rust tests ran on macOS. CI runs them on Linux.
+- **Tests:** see CI for counts. The Rust tests ran on macOS by hand. CI runs them on Linux.
 
 ## What doesn't
 
-- No operating-system isolation. An allowed program runs with the user's full rights.
-- A link swapped in between the check and the action can still escape the workspace. The test for it is kept and ignored.
-- The session is simulated. SENTINEL doesn't launch or stop Claude Code itself.
+- Outside macOS, no operating system limits. An allowed program runs with the user's full rights. On macOS the limits apply only to sessions SENTINEL starts, and they have known limits (see the [threat model](docs/threat-model/THREAT_MODEL.md)).
+- On Linux and Windows, a link swapped in after the check can still escape the workspace. The test for it is kept and ignored there.
+- Outside macOS sessions, the session is simulated. Claude started by hand, with the hook registered by hand, is simulated, and only the hook checks it.
 - Small local models often write an invalid draft, which SENTINEL rejects. Two were tried through LM Studio.
 - Drafting with Claude Code or Codex has not been tried in the app window, only in a browser against the real backend.
 - Windows: the app builds, but the hook denies everything.
-- Not in this release: Live Lens, the Sessions screen, cloud API keys and an MCP gateway. See [TASKS.md](TASKS.md).
+- Not in this release: cloud API keys and an MCP gateway. See [TASKS.md](TASKS.md).
 
 ## What's left before December 27, 9:00 AM Pacific
 
@@ -36,10 +38,10 @@ Everything below is on the branch `docs/d1-final` (#96), which holds every open 
 | Capability | Implemented | Verified |
 |------------|-------------|----------|
 | Intent to proposed contract | Yes: templates, Claude Code, Codex, local model | No |
-| Deny-by-default authorization | Yes, with a simulated session | No |
+| Deny-by-default authorization | Yes. Real for sessions SENTINEL starts on macOS, simulated otherwise | No |
 | Claude Code authorization hook | Yes, on macOS and Linux | No |
 | MCP gateway | No | No |
-| Controlled execution and isolation, macOS | No | No |
+| Controlled execution and isolation, macOS (files, network, processes, environment, for sessions SENTINEL starts) | Yes | Yes, locally on macOS 27.2.1 (2026-12-24), linked tests in TESTING.md. Not in CI |
 | Controlled execution and isolation, Linux | No | No |
 | Controlled execution and isolation, Windows native | No | No |
 | Controlled execution and isolation, Windows WSL2 | No | No |
@@ -47,11 +49,11 @@ Everything below is on the branch `docs/d1-final` (#96), which holds every open 
 | Audit and evidence | Yes | No |
 | Local AI (LM Studio, Ollama) | Yes. Tried with two real models in LM Studio, not in Ollama | No |
 | Cloud providers with API keys | No, dropped for the deadline | No |
-| Application UI | Yes (Status, Contracts, Safety drill, Approvals, Evidence, Settings). No Live Lens or Sessions screen | No |
+| Application UI | Yes (Status, Sessions, Contracts, Live Lens, Safety drill, Approvals, Evidence, Settings) | No |
 
 "Verified" means an enforcement test passed on a platform, so it stays "No" for features that work and are tested.
 
-Platform enforcement status is tracked in the matrix in [TESTING.md](TESTING.md). Every cell is Unverified.
+Platform enforcement status is tracked in the matrix in [TESTING.md](TESTING.md). Only the macOS cell is verified. Every other cell is Unverified.
 
 ## Interface
 
@@ -60,6 +62,8 @@ Platform enforcement status is tracked in the matrix in [TESTING.md](TESTING.md)
 ## History
 
 A log, not the current state. Each entry describes its branch at the time it was written, so test counts and "in progress" labels can be out of date. Statuses are in [TASKS.md](TASKS.md).
+
+- Sessions and Live Lens on macOS (`feat/d1-live-session`, `aa79e1c`, documented on `docs/d1-live`, 2026-12-24): SENTINEL starts Claude Code in a Terminal window inside `sandbox-exec` limits built from the contract, behind an egress filter and a scrubbed environment. A start is refused unless the limits hold on that computer. The Sessions and Live Lens screens are in the app. One manual live run with real Claude Code (2.1.358, Haiku 5.5, synthetic files, contract: read and write the folder, deny `secret.txt`, allow `ls`, `cat` and `curl`, allow `example.com:443`): Read, Write and Edit worked; Read of `secret.txt` was denied by the hook; `cat secret.txt` passed the hook and was stopped by macOS ("Operation not permitted"); `ls ~/Documents` was stopped the same way; `curl` to `example.org` got 403 from the filter; `curl` to `example.com` got 200. This run is recorded here only. No RESULTS file exists for it yet. Known limits are in the [threat model](docs/threat-model/THREAT_MODEL.md) and [SECURITY.md](SECURITY.md).
 
 - Decision details in the audit history (`P3-D2-03`, `feat/d2-decision-detail`): each `decision` event opens to show the backend's effect, reason code, matched rules and evaluator version. A late "Load more" page no longer replaces a newer Refresh, and the outside-content banner is announced by screen readers through a live region. 324 frontend tests pass on Windows. Display only.
 - Final document pass (`docs/d1-final`, 2026-12-23): 18 tasks closed with a link to their evidence, dropped tasks marked, screenshots and an architecture diagram added in `docs/images/`.
