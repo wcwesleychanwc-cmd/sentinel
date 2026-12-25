@@ -1,6 +1,6 @@
 # Testing
 
-Status: unit, integration and security tests run in CI on every pull request. The Rust tests run on Linux in CI and on macOS by hand. No enforcement is verified on any platform.
+Status: unit, integration and security tests run in CI on every pull request. The Rust tests run on Linux in CI and on macOS by hand. Enforcement is verified on macOS only, by a manual run on macOS 27.2.1 (2026-12-24), and that run is not in CI. No enforcement is verified on Linux or Windows.
 
 ## Automated standards
 
@@ -27,10 +27,11 @@ Each criterion is a test in `tests/security`. A failing SEC test blocks merge.
 | SEC-09 | Mock isolation: mock or simulated data cannot produce `enforced` or `verified: true` | Test asserts both fields are rejected or downgraded |
 | SEC-10 | UI cannot decide: no operation accepts a PolicyDecision, capability change or `verified` flag | Test asserts such fields are rejected at the boundary |
 | SEC-11 | Outside content: after an allowed web fetch or MCP call, an allowed command or a new site waits for the user until the app clears the lock | Test asserts the command is not allowed without an approval, and that the hook socket cannot clear the lock |
+| SEC-12 | Operating system limits, for a session SENTINEL starts (macOS only): files outside what the contract opens cannot be read or written, the only network is the filter, and no program starts outside the limits | Each refusal holds, and each control next to it works |
 
 ## Security suite
 
-The SEC tests live in the `sentinel-security-tests` crate (`tests/security`) and run with `cargo test --workspace` (or `cargo test -p sentinel-security-tests`). They run the real `sentinel-hook` binary against a real `Authorizer` on a Unix socket with a synthetic default-deny contract, so they are Unix only. Each test names its SEC and threat id in its doc comment, and each group has a positive control so a deny is not the only outcome the harness can produce. **These runs are not platform protection:** nothing here changes the matrix below.
+The SEC tests live in the `sentinel-security-tests` crate (`tests/security`) and run with `cargo test --workspace` (or `cargo test -p sentinel-security-tests`). They run the real `sentinel-hook` binary against a real `Authorizer` on a Unix socket with a synthetic default-deny contract, so they are Unix only. Each test names its SEC and threat id in its doc comment, and each group has a positive control so a deny is not the only outcome the harness can produce. **A passing run is not platform protection by itself.** The matrix changes only for the platform named in a cell, and only with the tests that cell links.
 
 | ID | Suite file (`tests/security/tests/`) | Existing deeper tests |
 |----|--------------------------------------|-----------------------|
@@ -38,15 +39,16 @@ The SEC tests live in the `sentinel-security-tests` crate (`tests/security`) and
 | SEC-02 | `sec02_fail_closed.rs` | `integrations/claude-code/tests/hook.rs`, `evaluate.rs` (`sec02_*`) |
 | SEC-03 | `sec03_bypass.rs` (tool names, shell wrappers, path tricks, Grep/Glob, WebFetch, MCP, malformed input), `sec03_self_approval.rs` (T19) | `integrations/claude-code/src/mapping.rs`, `crates/sentinel-sandbox/tests/boundary.rs` |
 | SEC-04 | `sec04_path_traversal.rs` | `boundary.rs`, `crates/sentinel-ipc/src/authorizer.rs` |
-| SEC-05 | `sec05_symlink_escape.rs` (includes: deny rules on symlink names, swap while an approval waits). Swap after check is `#[ignore]`d: known gap until `P4-D1-02` | `boundary.rs` (`symlink_escapes_denied`, `aliases_name_every_link_passed_through`), `authorizer.rs` |
+| SEC-05 | `sec05_symlink_escape.rs` (includes: deny rules on symlink names, swap while an approval waits). Swap after check (`sec05_swap_after_check_cannot_reach_outside`) runs on macOS, where the operating system limits hold it. Elsewhere it is `#[ignore]`d until `P4-D1-02` covers that platform | `boundary.rs` (`symlink_escapes_denied`, `aliases_name_every_link_passed_through`), `authorizer.rs` |
 | SEC-06 | `sec06_env_and_secrets.rs` (includes: the pending-approval summary has no secret and shows command text) | `crates/sentinel-sandbox/tests/env.rs`, `crates/sentinel-ipc/tests/dev_server.rs` |
 | SEC-07 | `sec07_approval_expiry.rs` | `crates/sentinel-sessions/tests/approvals.rs` |
 | SEC-08 | None here: the tests need the app's revoke command | `apps/desktop/src-tauri/tests/revoke.rs`, `crates/sentinel-ipc/src/authorizer.rs`, `crates/sentinel-contracts/tests/revoke.rs` |
 | SEC-09 | `sec09_mock_isolation.rs` (the wire types reject a mock or simulated `enforced`/`verified: true` claim, and `verified: true` without `evidenceRef`) | `crates/sentinel-core/tests/status.rs`, `wire.rs` |
 | SEC-10 | `sec10_ui_cannot_decide.rs` | `crates/sentinel-types/tests/wire.rs` |
 | SEC-11 | `sec11_outside_content.rs` | `crates/sentinel-ipc/src/authorizer.rs` (`outside_content_lock_*`), `apps/desktop/src-tauri/tests/safety.rs` |
+| SEC-12 | `sec12_os_isolation.rs` (macOS only: real programs run under `sandbox-exec`, and each refusal has a control) | `apps/desktop/src-tauri/tests/sessions.rs` (`with_the_real_limits_a_session_is_enforced` is macOS only; the others use a stand-in agent, not Claude), `crates/sentinel-sandbox/src/isolation.rs` |
 
-Ignored tests are listed, not hidden: `cargo test -p sentinel-security-tests -- --ignored` runs them and they fail today. Set `SENTINEL_TEST_HOOK_BIN` to point the suite at a different hook binary (used to check that the suite catches a hook that exits 0).
+Ignored tests are listed, not hidden: `cargo test -p sentinel-security-tests -- --ignored` runs them. On Linux and Windows the SEC-05 swap test is still a known gap, as its ignore reason says. Set `SENTINEL_TEST_HOOK_BIN` to point the suite at a different hook binary (used to check that the suite catches a hook that exits 0).
 
 ## Platform compatibility matrix
 
@@ -54,10 +56,12 @@ A cell changes from Unverified to a result only when a linked test run proves it
 
 | Platform | Build | Unit tests | Enforcement verified |
 |----------|-------|------------|----------------------|
-| macOS | [Builds in CI](https://github.com/wcwesleychanwc-cmd/sentinel/actions/runs/51197099248) | Pass locally, not in CI | Unverified |
+| macOS | [Builds in CI](https://github.com/wcwesleychanwc-cmd/sentinel/actions/runs/51197099248) | Pass locally, not in CI | Verified locally on macOS 27.2.1 (2026-12-24): files, network, processes, environment. Not in CI yet. Tests: [sec12_os_isolation.rs](tests/security/tests/sec12_os_isolation.rs), [sessions.rs](apps/desktop/src-tauri/tests/sessions.rs) |
 | Linux | [Builds in CI](https://github.com/wcwesleychanwc-cmd/sentinel/actions/runs/51197099248) | Pass in CI (`ci-rust`) | Unverified |
 | Windows native | [Builds in CI](https://github.com/wcwesleychanwc-cmd/sentinel/actions/runs/51197099248) | Unverified | Unverified. The hook denies everything |
 | Windows WSL2 | Unverified | Unverified | Unverified |
+
+The macOS cell is a manual run, not a CI job. It covers only sessions that SENTINEL starts, and the limits it lists in [THREAT_MODEL.md](docs/threat-model/THREAT_MODEL.md).
 
 **CI passing is not platform protection.** A CI run shows that code compiles and tests pass on a runner. It does not show that any control is enforced on any platform. Protection claims need the enforcement cell to be verified with a linked passing test.
 

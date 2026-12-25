@@ -2,7 +2,7 @@
 
 Guidance for AI coding agents and developers working in SENTINEL: an independent, local-first, cross-platform security control for AI agents. First supported agent: Claude Code.
 
-**Current state: working prototype (see [STATUS.md](STATUS.md)).** The decision path runs and is tested with a simulated session. There is no OS isolation, and no platform is verified as protected. Do not describe any capability as working until its tests pass (see [TESTING.md](TESTING.md)).
+**Current state: working prototype (see [STATUS.md](STATUS.md)).** The decision path runs and is tested. On macOS, SENTINEL starts Claude Code in operating system limits built from the contract; that is verified locally, not in CI. Sessions started by hand are simulated. Linux and Windows have no session limits, and no other platform is verified as protected. Do not describe any capability as working until its tests pass (see [TESTING.md](TESTING.md)).
 
 ## Ownership
 

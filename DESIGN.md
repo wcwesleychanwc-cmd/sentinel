@@ -1,6 +1,6 @@
 # Design
 
-Status: the colour tokens are in `apps/desktop/src/styles.css`. The rest is the target; parts of it, such as icons and Live Lens, are not built. Contract data shapes come from [INTERFACES.md](INTERFACES.md). Owner: Developer 2, with Developer 1 reviewing any change to provenance or verification styling.
+Status: the colour tokens are in `apps/desktop/src/styles.css`. The rest is the target; parts of it, such as icons, are not built. Contract data shapes come from [INTERFACES.md](INTERFACES.md). Owner: Developer 2, with Developer 1 reviewing any change to provenance or verification styling.
 
 Visual direction: dark navy and charcoal, quiet and precise. Colour carries meaning only in combination with an icon and a text label.
 
