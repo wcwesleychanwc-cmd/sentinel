@@ -12,7 +12,9 @@ The review branch incorporates #103. The app now renews the agent binding on fol
 
 The production frontend ran against Rust command handlers in a headless browser with synthetic requests and a simulated session. The drill went from six allowed scenarios to zero. An outside-content event held ls for approval and the report exported. A separate native check opened the macOS folder picker and selected the synthetic workspace. Live account rehearsal is pending. See [rehearsal](demo/README.md).
 
-Developer 2 reviewed it on Windows (R26). The folder picker had no Tauri permission, so the app refused it. It now has one, and a test checks that every registered command does. The picker itself still needs a run on macOS. Open questions about the session limits are in R27 of [partn.md](partn.md).
+Developer 2 reviewed it on Windows (R26). The folder picker had no Tauri permission, so the app refused it. It now has one, and a test checks that every registered command does. The picker was then run on macOS.
+
+Ending a session on macOS now also ends the programs Claude left running, detached ones too (R27 in [partn.md](partn.md)). Tests run it with real limits and a stand-in for Claude, for stop, revoke, app exit and Claude's own exit.
 
 ## What works
 

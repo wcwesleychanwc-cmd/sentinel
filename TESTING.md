@@ -46,7 +46,7 @@ The SEC tests live in the `sentinel-security-tests` crate (`tests/security`) and
 | SEC-09 | `sec09_mock_isolation.rs` (the wire types reject a mock or simulated `enforced`/`verified: true` claim, and `verified: true` without `evidenceRef`) | `crates/sentinel-core/tests/status.rs`, `wire.rs` |
 | SEC-10 | `sec10_ui_cannot_decide.rs` | `crates/sentinel-types/tests/wire.rs` |
 | SEC-11 | `sec11_outside_content.rs` | `crates/sentinel-ipc/src/authorizer.rs` (`outside_content_lock_*`), `apps/desktop/src-tauri/tests/safety.rs` |
-| SEC-12 | `sec12_os_isolation.rs` (macOS only: real programs run under `sandbox-exec`, and each refusal has a control) | `apps/desktop/src-tauri/tests/sessions.rs` (`with_the_real_limits_a_session_is_enforced` is macOS only; the others use a stand-in agent, not Claude), `crates/sentinel-sandbox/src/isolation.rs` |
+| SEC-12 | `sec12_os_isolation.rs` (macOS only: real programs run under `sandbox-exec`, and each refusal has a control) | `apps/desktop/src-tauri/tests/sessions.rs` (`with_the_real_limits_a_session_is_enforced` and `a_detached_program_ends_with_the_session` are macOS only; the others use a stand-in agent, not Claude), `crates/sentinel-sandbox/src/isolation.rs` |
 
 Ignored tests are listed, not hidden: `cargo test -p sentinel-security-tests -- --ignored` runs them. On Linux and Windows the SEC-05 swap test is still a known gap, as its ignore reason says. Set `SENTINEL_TEST_HOOK_BIN` to point the suite at a different hook binary (used to check that the suite catches a hook that exits 0).
 
