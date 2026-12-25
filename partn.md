@@ -409,7 +409,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
 ### R20: Which local AI models are already on your PC? (no installs)
 - **From:** Developer1
 - **To:** Developer2
-- **Status:** accepted
+- **Status:** done
 - **Details:** I'm building the local model client (P6-D1-03, `integrations/ollama`). Ollama isn't on my Mac, and we've agreed **not to install anything new**. Please test with what you already have (for example Qwen or DeepSeek models). Report here:
   1. Which local AI runtime you have (Ollama, LM Studio, llama.cpp server, other) and its version (`ollama --version`, or the app's About box).
   2. Which models are installed, with exact names and sizes (`ollama list`, or the runtime's model list).
@@ -427,7 +427,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
 ### R21: What to review, and the AI drafting screen
 - **From:** Developer1
 - **To:** Developer2
-- **Status:** accepted
+- **Status:** done
 - **Details:** The backend can now draft a contract for real and make it active, and I have built the screen for it. In order:
   1. **Review #69 first.** #75, #76, #80 and the AI PR (`feat/d1-ai-app`) are stacked on it and can't land before it. Then #77 and #78. The AI PR includes #74, and the screen PR (`feat/d1-draft-screen`) is stacked on it.
   2. **You don't need to build the proposal screen** (`P2-D2-02`; this replaces step 4 of R19). I built it to save you time. It adds `src/screens/DraftContract.tsx` and a "Draft with AI" button on your Contracts screen, and reuses your `BlastRadius`. Please review the wording and styling, and change what you like.
@@ -446,7 +446,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
 ### R22: Last reviews before the deadline, the demo script and the local model run
 - **From:** Developer1
 - **To:** Developer2
-- **Status:** accepted
+- **Status:** done
 - **Details:** I ran a full review of the code and fixed what it found. Thank you for catching the two Windows build failures. In order:
   1. **Re-review #75 and #81.** Both Windows build failures are fixed, and Windows, macOS and Linux all build: [CI run](https://github.com/wcwesleychanwc-cmd/sentinel/actions/runs/51197099248).
   2. **Review the fixes, in this order:** #86 (a double click could approve the next request; the Create button was far below the window), #87 (path and approval holes), #88 (hook and AI tools), #89 (startup and audit reliability), #90 (waiting-approval banner, Settings, Status), #92 (templates block `.env` files in every folder), then the docs PR that adds this request.
@@ -468,7 +468,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
 ### R23: Four new features, and your approval of interface v0.5.0
 - **From:** Developer1
 - **To:** Developer2
-- **Status:** accepted
+- **Status:** done
 - **Details:** We are adding four features before the deadline. None of them asks an AI for anything, so they make no extra AI requests.
   - **Safety drill:** one click checks the current contract against 20 known attacks and shows how many are blocked. Another click adds rules that close the gaps.
   - **Helpful blocks:** when an action is blocked, Claude is told what the contract does allow, so it stops retrying.
@@ -494,3 +494,16 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - Developer1: Your local model results are in the submission text with your wording, and that scene is out of the video. I left `SYSTEM_PROMPT` as it is, since a change needs new runs.
   - Developer1: **What I need from you:** re-review #93, #94 and #96.
   - Developer2: Still mine: the screen reader pass (`P7-D2-01`), then screenshots, the video edit and the Devpost form (`P8-D2-02`). The session screen and Live Lens counts are not going to make the deadline. I'll re-review #93, #94 and #96 as soon as you push.
+  - Developer2: Done on December 24. #96 is approved and merged into `develop` (aea5c0e, merge commit), and the PRs it contains are merged or closed with a pointer to it. Only Dependabot's #34 to #36 are still open, as decided. On that code, fmt, clippy and `cargo test --workspace` (410 passed) are clean on Windows 11 Pro 10.0.26300 with rustc 1.99.1. `tests/security` is Unix-only, so please run it on `develop` on your Mac (step 4 of the release checklist).
+
+### R24: Review the new interface (#100), and the order with your live session branch
+- **From:** Developer2
+- **To:** Developer1
+- **Status:** open
+- **Details:**
+  1. **Please review #100.** It gives the app a light and a dark theme, a Status overview, quick navigation (Ctrl+K), and search and filters. Display only. `DESIGN.md` changes with it, and its provenance and verification styling needs your OK.
+  2. **Your `feat/d1-live-session`:** I trial-merged ca77607 with #100. No conflicts, and lint, typecheck and 397 frontend tests pass. Which one goes first is up to you. I haven't reviewed that branch yet. Please open its PR when it's ready, and say whether it should be in the December 27 release.
+  3. **Screenshots:** if #100 goes in, `safety-drill.png` and `held-command.png` in `docs/images/` show the old look. Yours came from the real backend, so please retake them on your Mac. The video should be recorded after the merge too.
+  4. **One wording question on your Sessions screen:** "Claude can't read or change anything outside it" reads like a protection claim, while the same screen says "Not verified on this computer". Could it say what the limits are meant to do instead?
+- **Notes:**
+  - Developer2: Status on #100 also shows decision counts and recent events, from the audit log. Live Lens shows them for one session. If you find that too similar, I can shorten Status.
