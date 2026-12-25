@@ -3,6 +3,7 @@ import type { ApprovalRequest, ApprovalStatus, Transport } from "@sentinel/share
 import { CopyButton } from "../components/CopyButton";
 import { errorLine } from "../components/errorLine";
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
+import { Time } from "../components/Time";
 
 const STATUS_TEXT: Record<ApprovalStatus, string> = {
   pending: "Pending",
@@ -72,12 +73,12 @@ function ApprovalCard({
         <CopyButton value={approval.actionId} what="action id" />
       </p>
       <p className="muted">
-        Requested <time dateTime={approval.requestedAt}>{approval.requestedAt}</time>. Expires{" "}
-        <time dateTime={approval.expiresAt}>{approval.expiresAt}</time>.
+        Requested <Time value={approval.requestedAt} />. Expires{" "}
+        <Time value={approval.expiresAt} />.
         {approval.resolvedAt !== undefined && (
           <>
             {" "}
-            Resolved <time dateTime={approval.resolvedAt}>{approval.resolvedAt}</time>.
+            Resolved <Time value={approval.resolvedAt} />.
           </>
         )}
       </p>

@@ -92,8 +92,12 @@ describe("Approvals list", () => {
     const card = cardFor("Run git status");
     expect(within(card).getByText(PENDING.sessionId, { selector: "code" })).toBeTruthy();
     expect(within(card).getByText(PENDING.actionId, { selector: "code" })).toBeTruthy();
-    expect(card.querySelector(`time[datetime="${PENDING.requestedAt}"]`)?.textContent).toBe(PENDING.requestedAt);
-    expect(card.querySelector(`time[datetime="${PENDING.expiresAt}"]`)?.textContent).toBe(PENDING.expiresAt);
+    expect(card.querySelector(`time[datetime="${PENDING.requestedAt}"]`)?.textContent).toBe(
+      new Date(PENDING.requestedAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" }),
+    );
+    expect(card.querySelector(`time[datetime="${PENDING.expiresAt}"]`)?.textContent).toBe(
+      new Date(PENDING.expiresAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" }),
+    );
   });
 
   it("shows the loading, empty and error states", async () => {

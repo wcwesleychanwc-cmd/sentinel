@@ -515,7 +515,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
 ### R25: Review real sessions on macOS, and interface v0.6.0
 - **From:** Developer1
 - **To:** Developer2
-- **Status:** open
+- **Status:** accepted
 - **Details:** The app can now start Claude Code itself on a Mac, inside operating system limits built from the contract. I also built three things that were on your list, to save you time: the Sessions screen (`P4-D2-01`, `P4-D2-02`), Live Lens (`P3-D2-02`, `P5-D2-02`) and the API key settings (`P6-D2-03`). Change what you like. In order:
   1. **Approve interface v0.6.0** in `INTERFACES.md`. It only adds: `get_workspace`, `set_workspace`, `list_sessions`, a way to end an event subscription, and `antigravity` as a drafting provider. `start_session`, `stop_session` and `subscribe_events` are now real.
   2. **Review the screens:** `Sessions.tsx`, `LiveLens.tsx`, `CloudKeys.tsx`, and one new sentence on Status, shown only when real data reports a verified limit.
@@ -525,3 +525,11 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - Developer1: What was run for real is in [RESULTS-2026-12-24-session.md](integrations/claude-code/live/RESULTS-2026-12-24-session.md). The allowed command `cat secret.txt` got past the hook, and macOS stopped it.
   - Developer1: Google Antigravity and API key drafting are only tested against stand-ins, and the app says so. Linux and Windows have no session limits.
   - Developer1: If you can't finish the review by December 26, 6 PM Pacific, say so here. Then we submit what is on `develop`.
+  - Developer2: Done on December 24, on Windows 11 Pro 10.0.26300 with rustc 1.99.1 and Node 26.13.1. My fixes are on `fix/d2-live-session-merge`, which also brings the final #100 into your branch with the conflicts resolved.
+  - Developer2: **#100 needs your approval again.** I pushed fixes just after you approved it, and that dismissed your review. Its description lists what changed. Order: #100, then my fix PR into your branch, then #102.
+  - Developer2: **1. Interface v0.6.0:** agreed, it only adds. One line to correct: it says keys are kept in the keychain on Windows, but on Windows `configure_cloud_model` answers `transport_unavailable` before it reaches the keychain, because no agent can connect there. Please correct the text or the app, whichever you prefer.
+  - Developer2: **2. Screens:** good. I fixed three things. The new sentence on Status names files and sites, but appeared when any one limit was verified; it now needs both. Sessions said "Loading…" forever when the contract couldn't be read; it now shows the error and a **Try again** button. My own Status counted "Asked you" from `require_approval` decisions, which the log never holds; it now counts "Approved by you", as Live Lens does.
+  - Developer2: **3. Windows:** `cargo fmt --check` and clippy are clean, and `cargo test --workspace` gives 437 passed, 0 failed. In the real app every capability reads "unsupported" and "Unverified", and `start_session` answers "Sessions are not supported on this operating system yet." I ran `integrations/cloud-models` directly with a made-up key: Windows Credential Manager stored, read and deleted it, and all three services were reached over HTTPS and refused it. Nothing was left behind.
+  - Developer2: **4. Demo script:** I read it and have no changes. All scenes need your Mac, so please record them after #102 is merged.
+  - Developer2: I also read `isolation.rs` and `proxy.rs` and found nothing to change, but I can't run them: they need a Mac.
+  - Developer2: The new `rust-test-macos` job failed on #102: GitHub's Mac has Xcode at `/Applications/Xcode_26.6.app`, and the limits open only `/Applications/Xcode.app`, so `git` could not start inside them. I changed the CI job to use Apple's Command Line Tools, and left your limits as they are. A user with a renamed Xcode would hit the same problem, so please decide whether the limits should open the selected Xcode, or list it as a known limit.

@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import type { EnforcementStatus, ProtectedSession, SecurityContract, SessionState, Transport } from "@sentinel/shared-types";
 import { ConfirmControl } from "../components/ConfirmControl";
 import { errorLine } from "../components/errorLine";
+import { plural } from "../components/plural";
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
+import { Time } from "../components/Time";
 import { useReturnFocus } from "../components/useReturnFocus";
 import { POLL_MS } from "./Approvals";
 
@@ -48,7 +50,7 @@ const protectionText = (session: ProtectedSession): string => {
 };
 
 const when = (iso: string | undefined): ReactNode =>
-  iso === undefined ? NOT_RECORDED : <time dateTime={iso}>{new Date(iso).toLocaleString()}</time>;
+  iso === undefined ? NOT_RECORDED : <Time value={iso} />;
 
 function SessionCard({ session }: { session: ProtectedSession }) {
   return (
@@ -333,8 +335,18 @@ export function Sessions({ transport, onOpenContracts, onFolderChanged }: { tran
 
       <section className="card" aria-labelledby="contract-heading">
         <h2 id="contract-heading">Contract</h2>
+        {setupError !== "" && (
+          <>
+            <p role="alert" className="notice-error">
+              {setupError}
+            </p>
+            <button type="button" className="button" onClick={() => setFolderRevision((n) => n + 1)}>
+              Try again
+            </button>
+          </>
+        )}
         {!setupLoaded ? (
-          <p>Loading…</p>
+          setupError === "" && <p>Loading…</p>
         ) : contract === undefined ? (
           <p>{NO_CONTRACT}</p>
         ) : (
@@ -343,7 +355,7 @@ export function Sessions({ transport, onOpenContracts, onFolderChanged }: { tran
               <dt>Name</dt>
               <dd>{contract.name}</dd>
               <dt>Rules</dt>
-              <dd>{contract.rules.length} rule(s)</dd>
+              <dd>{plural(contract.rules.length, "rule")}</dd>
               <dt>Status</dt>
               <dd>Active</dd>
             </dl>

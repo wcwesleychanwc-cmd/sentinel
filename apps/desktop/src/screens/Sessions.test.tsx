@@ -174,6 +174,20 @@ describe("Sessions: contract and start", () => {
     expect((screen.getByRole("button", { name: "Start session" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it("says why the contract can't be read, and reads it again on request", async () => {
+    const listContracts = vi
+      .fn()
+      .mockRejectedValueOnce({ code: "transport_unavailable", message: "no agent" })
+      .mockResolvedValue([]);
+    const { transport } = sessionsTransport([], 7, { listContracts });
+    renderSessions(transport);
+    expect((await screen.findByRole("alert")).textContent).toBe("Error: transport_unavailable: no agent");
+    expect(screen.getByText("Start is off until the folder and contract can be read.")).toBeTruthy();
+    expect(screen.queryByText("Loading…")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+  });
+
   it("starts with the contract and folder, waits for Claude, then shows Running from the event", async () => {
     const startSession = vi.fn(async () => session({ state: "starting" }));
     const { transport, emit } = sessionsTransport([], 7, { startSession });

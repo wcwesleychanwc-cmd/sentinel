@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useState } from "react";
 import type { EventCategory, EvidenceReport, ReportFormat, SecurityEvent, Severity, Transport } from "@sentinel/shared-types";
 import { CopyButton } from "../components/CopyButton";
 import { DecisionDetail } from "../components/DecisionDetail";
 import { decisionOf } from "../components/decisionOf";
 import { errorLine } from "../components/errorLine";
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
+import { Time } from "../components/Time";
 import { useReturnFocus } from "../components/useReturnFocus";
 
 const CATEGORIES: EventCategory[] = [
@@ -33,14 +34,56 @@ export function Evidence({ transport }: { transport: Transport }) {
   );
 }
 
-function EventMessage({ event }: { event: SecurityEvent }) {
+/** One event. Its decision, if it has one, opens in a row of its own that uses the whole width of the table. */
+function EventRows({ event }: { event: SecurityEvent }) {
+  const [open, setOpen] = useState(false);
+  const detailId = useId();
   const decision = decisionOf(event);
-  if (decision === undefined) return <>{event.message}</>;
   return (
-    <details>
-      <summary>{event.message}</summary>
-      <DecisionDetail decision={decision} />
-    </details>
+    <>
+      <tr>
+        <td>
+          <Time value={event.occurredAt} utc />
+        </td>
+        <td>
+          <ProvenanceBadge provenance={event.provenance} />
+        </td>
+        <td>{event.category}</td>
+        <td className={`severity-${event.severity}`}>{event.severity}</td>
+        <td>
+          {decision === undefined ? (
+            event.message
+          ) : (
+            <button
+              type="button"
+              className="disclosure"
+              aria-expanded={open}
+              aria-controls={detailId}
+              onClick={() => setOpen((value) => !value)}
+            >
+              {event.message}
+            </button>
+          )}
+        </td>
+        <td className="audit-session">
+          {event.sessionId === undefined ? (
+            "None"
+          ) : (
+            <>
+              <code>{event.sessionId}</code>
+              <CopyButton value={event.sessionId} what="session id" />
+            </>
+          )}
+        </td>
+      </tr>
+      {decision !== undefined && (
+        <tr id={detailId} className="audit-detail" hidden={!open}>
+          <td colSpan={6}>
+            <DecisionDetail decision={decision} />
+          </td>
+        </tr>
+      )}
+    </>
   );
 }
 
@@ -156,7 +199,7 @@ function AuditHistory({ transport }: { transport: Transport }) {
           <table className="audit-table">
             <thead>
               <tr>
-                <th scope="col">Time (UTC)</th>
+                <th scope="col">Time</th>
                 <th scope="col">Data</th>
                 <th scope="col">Category</th>
                 <th scope="col">Severity</th>
@@ -166,29 +209,7 @@ function AuditHistory({ transport }: { transport: Transport }) {
             </thead>
             <tbody>
               {shown.map((event) => (
-                <tr key={event.id}>
-                  <td>
-                    <time dateTime={event.occurredAt}>{event.occurredAt}</time>
-                  </td>
-                  <td>
-                    <ProvenanceBadge provenance={event.provenance} />
-                  </td>
-                  <td>{event.category}</td>
-                  <td className={`severity-${event.severity}`}>{event.severity}</td>
-                  <td>
-                    <EventMessage event={event} />
-                  </td>
-                  <td className="audit-session">
-                    {event.sessionId === undefined ? (
-                      "None"
-                    ) : (
-                      <>
-                        <code>{event.sessionId}</code>
-                        <CopyButton value={event.sessionId} what="session id" />
-                      </>
-                    )}
-                  </td>
-                </tr>
+                <EventRows key={event.id} event={event} />
               ))}
             </tbody>
           </table>
@@ -271,10 +292,12 @@ function ReportView({ report }: { report: EvidenceReport }) {
     <output className="report">
       <p>
         <ProvenanceBadge provenance={report.provenance} /> Report {report.id}, generated{" "}
-        <time dateTime={report.generatedAt}>{report.generatedAt}</time>, format {report.format}.
+        <Time value={report.generatedAt} utc />, format {report.format}.
       </p>
-      <p>{report.outputPath !== undefined ? `Written to ${report.outputPath}` : "No file was written."}</p>
-      {report.outputPath !== undefined && <CopyButton value={report.outputPath} what="report path" />}
+      <div className="row">
+        <p>{report.outputPath !== undefined ? `Written to ${report.outputPath}` : "No file was written."}</p>
+        {report.outputPath !== undefined && <CopyButton value={report.outputPath} what="report path" />}
+      </div>
       <p className="hint">These counts describe policy decisions. An allowed command can still fail or be blocked by the operating system.</p>
       <dl className="report-counts">
         <dt>Decisions</dt>
