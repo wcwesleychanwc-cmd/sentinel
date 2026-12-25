@@ -1051,7 +1051,13 @@ input[type="radio"] {
   font-size: 12px;
 }
 
-.audit-table time {
+.audit-table caption {
+  padding: 8px 0;
+  color: var(--text-secondary);
+  text-align: left;
+}
+
+.table-scroll time {
   white-space: nowrap;
 }
 
