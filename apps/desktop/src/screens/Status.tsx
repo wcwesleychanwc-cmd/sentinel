@@ -30,9 +30,12 @@ export function Status({
     status.provenance === "real" && holds("file_access_control") && holds("network_egress_control");
   const [step, setStep] = useState<"contract" | "start" | "live" | "unknown">("unknown");
   useEffect(() => {
-    if (!transport || !hasFolder) return;
+    if (!transport || !hasFolder || simulated) return;
     let active = true;
+    let busy = false;
     const refresh = async () => {
+      if (busy) return;
+      busy = true;
       try {
         const [contracts, sessions] = await Promise.all([
           transport.listContracts({ status: "active" }), transport.listSessions({}),
@@ -42,12 +45,14 @@ export function Status({
         if (active) setStep(live ? "live" : contracts.some(c => c.rules.some(r => r.enabled)) ? "start" : "contract");
       } catch {
         if (active) setStep("unknown");
+      } finally {
+        busy = false;
       }
     };
     void refresh();
     const timer = setInterval(() => void refresh(), 3000);
     return () => { active = false; clearInterval(timer); };
-  }, [transport, hasFolder, verified]);
+  }, [transport, hasFolder, verified, simulated]);
   const guide = !hasFolder ? ["Choose a project folder", "Sessions"] as const
     : step === "contract" ? ["Draft and review a contract", "Contracts"] as const
     : step === "live" ? ["View live decisions", "Live Lens"] as const
@@ -56,20 +61,20 @@ export function Status({
     <>
       <div className="intro">
         <div>
-        <p className="strong">{simulated ? "Simulated session. Only the hook checks actions. Operating system limits are off." : verified ? VERIFIED_NOTE : UNVERIFIED_NOTE}</p>
-        {hasFolder === false && <p>No workspace selected. No session is running.</p>}
-        {step === "live" && <output>Claude is running with operating system limits.</output>}
-        {onNavigate && status.platform === "macos" && !simulated ? (
-          <>
-            <p className="muted">Choose a folder → Draft and review rules → Start Claude → Watch decisions</p>
-            <div className="toolbar">
-              <button type="button" className="button button-primary" onClick={() => onNavigate(guide[1])}>{guide[0]}</button>
-              {hasFolder && step === "start" && (
-                <button type="button" className="button" onClick={() => onNavigate("Safety drill")}>Test your rules</button>
-              )}
-            </div>
-          </>
-        ) : <p className="muted">{NEXT}</p>}
+          <p className="strong">{simulated ? "Simulated session. Only the hook checks actions. Operating system limits are off." : verified ? VERIFIED_NOTE : UNVERIFIED_NOTE}</p>
+          {hasFolder === false && <p>No workspace selected. No session is running.</p>}
+          {!simulated && hasFolder && step === "live" && <output>Claude is running with operating system limits.</output>}
+          {onNavigate && status.platform === "macos" && !simulated ? (
+            <>
+              <p className="muted">Choose a folder → Draft and review rules → Start Claude → Watch decisions</p>
+              <div className="toolbar">
+                <button type="button" className="button button-primary" onClick={() => onNavigate(guide[1])}>{guide[0]}</button>
+                {hasFolder && step === "start" && (
+                  <button type="button" className="button" onClick={() => onNavigate("Safety drill")}>Test your rules</button>
+                )}
+              </div>
+            </>
+          ) : <p className="muted">{NEXT}</p>}
         </div>
       </div>
       <div className="status-grid">

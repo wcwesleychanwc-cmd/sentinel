@@ -42,6 +42,17 @@ describe("Status", () => {
     }
   });
 
+  it("distinguishes a simulated session from verified platform capabilities", () => {
+    const status = withCapabilities([
+      { name: "file_access_control", status: "enforced", verified: true, evidenceRef: "fixture" },
+      { name: "network_egress_control", status: "enforced", verified: true, evidenceRef: "fixture" },
+    ]);
+    render(<Status status={{ ...status, provenance: "real" }} simulated hasFolder />);
+    expect(screen.getByText(/Operating system limits are off/)).toBeTruthy();
+    expect(screen.queryByText(/Claude is running with operating system limits/)).toBeNull();
+    expect(screen.queryByText(/your computer also limits/)).toBeNull();
+  });
+
   it("shows the backend version and platform", () => {
     render(<Status status={base} />);
     expect(screen.getByText(`Backend ${base.backendVersion}, platform ${base.platform}.`)).toBeTruthy();
