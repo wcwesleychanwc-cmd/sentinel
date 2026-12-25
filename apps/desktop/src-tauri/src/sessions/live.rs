@@ -43,6 +43,8 @@ const OWN_PROMPTS_OFF: [&str; 7] = [
 const HOOK_TIMEOUT_SECS: u32 = 150;
 /// After a stop, longer than the launcher's own grace: then the app ends the agent itself.
 const FORCE_AFTER: Duration = Duration::from_secs(6);
+/// The same at app exit, where the user is waiting.
+const EXIT_WAIT: Duration = Duration::from_secs(4);
 
 unsafe extern "C" {
     safe fn kill(pid: i32, signal: i32) -> i32;
@@ -151,13 +153,14 @@ fn finish_if(sessions: &Sessions, id: &str, end: End) {
     }
 }
 
-/// App exit: there will be no chance to watch the launcher leave. Closing its connection ends the agent.
-pub(super) fn abandon(sessions: &Sessions) {
-    let mut inner = sessions.lock();
-    if let Some(run) = &mut inner.running {
-        run.live.child = None;
+/// App exit: the launcher gets its time to end Claude gently, then the app ends what is left.
+pub(super) fn abandon(sessions: &Arc<Sessions>) {
+    sessions.stop_running();
+    let deadline = Instant::now() + EXIT_WAIT;
+    while sessions.is_running() && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(20));
     }
-    finish(sessions, &mut inner, End::Stopped);
+    finish(sessions, &mut sessions.lock(), End::Stopped);
 }
 
 pub(super) fn stop(sessions: &Arc<Sessions>, id: &str) -> Result<ProtectedSession, ErrorEnvelope> {
@@ -756,10 +759,14 @@ impl AppState {
             session.id.clone(),
         );
         let allow: Allow = Box::new(move |host, port| {
-            let allowed = judge
+            // A session that is ending closes its connections: that says nothing about the site.
+            if !judge
                 .session()
                 .is_some_and(|s| s.id == id && s.state == SessionState::Active)
-                && judge.allows_egress(host, port);
+            {
+                return false;
+            }
+            let allowed = judge.allows_egress(host, port);
             if !allowed
                 && let Ok(mut last) = refused_at.lock()
                 && last.is_none_or(|at| at.elapsed() >= Duration::from_secs(1))

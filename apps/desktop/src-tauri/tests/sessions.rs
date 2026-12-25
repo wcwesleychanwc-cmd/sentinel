@@ -11,6 +11,7 @@ use std::os::unix::fs::{DirBuilderExt, PermissionsExt};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -496,7 +497,7 @@ fn a_killed_launcher_ends_the_session_and_the_agent() {
     let (session, pid) = rig.running();
     rig.reaches(&session.id, SessionState::Active);
     // The launcher reports the agent's id just after starting it.
-    std::thread::sleep(Duration::from_millis(300));
+    std::thread::sleep(Duration::from_secs(1));
     rig.seen.launchers.lock().unwrap()[0].kill().unwrap();
     rig.reaches(&session.id, SessionState::Stopped);
     eventually("the agent is gone", || (!alive(&pid)).then_some(()));
@@ -510,7 +511,6 @@ fn closing_the_app_side_ends_the_agent() {
     rig.state.shutdown();
     assert_eq!(rig.session(&session.id).state, SessionState::Stopped);
     assert!(!rig.folder(&session.id).exists());
-    // Only the launcher ends it here: the app no longer watches.
     eventually("the agent is gone", || (!alive(&pid)).then_some(()));
     assert!(rig.launcher_output().contains("SENTINEL stopped it."));
 }
@@ -684,6 +684,24 @@ fn a_blocked_connection_is_recorded_once_and_without_the_site() {
 }
 
 #[test]
+fn a_connection_closed_by_the_end_is_not_recorded_as_blocked() {
+    let rig = rig();
+    let (session, _) = rig.running();
+    rig.reaches(&session.id, SessionState::Active);
+    rig.state
+        .stop_session(json!({ "sessionId": session.id }))
+        .unwrap();
+    let guard = rig.seen.allow.lock().unwrap();
+    assert!(!guard.as_ref().unwrap()("api.anthropic.com", 443));
+    let events = rig.events();
+    assert!(
+        events
+            .iter()
+            .all(|e| e.category != EventCategory::Enforcement)
+    );
+}
+
+#[test]
 fn revoking_the_contract_ends_the_session_and_narrowing_does_not() {
     let rig = rig();
     let (session, pid) = rig.running();
@@ -714,6 +732,13 @@ fn revoking_the_contract_ends_the_session_and_narrowing_does_not() {
         .unwrap();
     rig.reaches(&session.id, SessionState::Stopped);
     eventually("the agent is gone", || (!alive(&pid)).then_some(()));
+    let ends: Vec<_> = rig
+        .events()
+        .into_iter()
+        .map(|e| e.message)
+        .filter(|m| m.starts_with("Session stopped"))
+        .collect();
+    assert_eq!(ends, ["Session stopped."], "once, when it really ended");
     assert_eq!(
         code(rig.state.start_session(rig.request())),
         ErrorCode::ContractInvalid
@@ -1090,24 +1115,24 @@ fn a_slow_listener_does_not_delay_a_decision() {
     let rig = rig();
     let (session, _) = rig.running();
     rig.reaches(&session.id, SessionState::Active);
-    let slow: Sink = Box::new(|_| {
-        std::thread::sleep(Duration::from_secs(3));
+    let (release, held) = std::sync::mpsc::channel::<()>();
+    let done = Arc::new(AtomicBool::new(false));
+    let flag = Arc::clone(&done);
+    let slow: Sink = Box::new(move |_| {
+        let _ = held.recv_timeout(Duration::from_secs(20));
+        flag.store(true, Ordering::SeqCst);
         Ok(())
     });
     rig.state.subscribe_events(json!({}), slow).unwrap();
     let token = rig.token();
-    let started = Instant::now();
     for _ in 0..5 {
         assert_eq!(rig.ask(&token, "ls"), Effect::Allow);
     }
-    assert!(
-        started.elapsed() < Duration::from_secs(2),
-        "{:?}",
-        started.elapsed()
-    );
     // A second subscriber would wait behind it; the audit log does not.
     rig.audit.close_for_test();
     assert_eq!(rig.ask(&token, "ls"), Effect::Deny);
+    assert!(!done.load(Ordering::SeqCst), "a decision waited for it");
+    drop(release);
 }
 
 #[test]
@@ -1163,10 +1188,14 @@ fn real_session(agent: &'static str) -> (Rig, AppState, ProtectedSession, PathBu
 #[cfg(target_os = "macos")]
 #[test]
 fn a_detached_program_ends_with_the_session() {
-    const DETACH: &str = r#"/usr/bin/perl -MPOSIX -e 'fork and exit; POSIX::setsid(); fork and exit; exec "/bin/sleep", "617.25"'"#;
+    // Named after this run, so another one on this computer is not mistaken for it.
+    let time = format!("617.{}", std::process::id());
+    let detach = format!(
+        r#"/usr/bin/perl -MPOSIX -e 'fork and exit; POSIX::setsid(); fork and exit; exec "/bin/sleep", "{time}"'"#
+    );
     let sleeping = || {
         let out = Command::new("/usr/bin/pgrep")
-            .args(["-f", "^/bin/sleep 617.25$"])
+            .args(["-f", &format!("^/bin/sleep {time}$")])
             .output()
             .unwrap();
         String::from_utf8(out.stdout).unwrap().trim().to_owned()
@@ -1180,9 +1209,9 @@ fn a_detached_program_ends_with_the_session() {
         .unwrap();
     for how in ["stop", "revoke", "quit", "agent exits"] {
         let agent = if how == "agent exits" {
-            Box::leak(format!("{DETACH}\n/bin/sleep 2").into_boxed_str())
+            Box::leak(format!("{detach}\n/bin/sleep 5").into_boxed_str())
         } else {
-            Box::leak(format!("{DETACH}\nexec /bin/sleep 30").into_boxed_str())
+            Box::leak(format!("{detach}\nexec /bin/sleep 30").into_boxed_str())
         };
         let (_rig, state, session, script) = real_session(agent);
         let mut launcher = Command::new(script)
@@ -1217,6 +1246,33 @@ fn a_detached_program_ends_with_the_session() {
     assert!(bystander.try_wait().unwrap().is_none());
     bystander.kill().unwrap();
     bystander.wait().unwrap();
+}
+
+/// Quitting the app is not a kill: Claude puts the Terminal back in order first.
+#[cfg(target_os = "macos")]
+#[test]
+fn quitting_lets_the_agent_close_itself() {
+    let (_rig, state, _, script) = real_session(
+        "trap 'echo closed itself; exit 0' TERM\necho running\nwhile :; do /bin/sleep 0.1; done",
+    );
+    let mut launcher = Command::new(script)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    let mut lines = BufReader::new(launcher.stdout.take().unwrap())
+        .lines()
+        .map_while(Result::ok);
+    assert!(lines.any(|l| l == "running"));
+    state.shutdown();
+    let stopped = state.list_sessions().unwrap()[0].clone();
+    assert_eq!(
+        (stopped.state, stopped.error),
+        (SessionState::Stopped, None)
+    );
+    assert!(lines.any(|l| l == "closed itself"));
+    assert!(launcher.wait().unwrap().success());
 }
 
 #[cfg(target_os = "macos")]
