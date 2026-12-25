@@ -28,10 +28,11 @@ Developers who let AI agents work on their own machines, and small teams that wa
 
 1. **You agree on a contract.** You describe the task, and SENTINEL drafts a short list of what the agent may read, write, run and reach. Nothing takes effect until you confirm it.
 2. **Every supported action is checked first.** Before Claude Code acts, a hook asks SENTINEL. The answer is allow, deny, or wait for a person. An approval works once and expires after two minutes.
-3. **You can test the contract.** The safety drill judges 20 known attacks, such as reading an SSH key or uploading a file. It shows what would get through and offers rules that close the gaps. Nothing is run.
-4. **It gets stricter after outside content.** Once the agent has read a web page or used an MCP tool, commands and new sites wait for your OK until you clear the lock. That limits what instructions hidden in a page can do.
-5. **It tells the agent what it may do.** A blocked agent learns what the contract does allow, so it can choose something that works.
-6. **It leaves a record.** Decisions go into a local log. From it, SENTINEL finds rules the agent never used, so you can remove them, and exports a report that also says what has not been verified.
+3. **On a Mac, the operating system backs it up.** SENTINEL starts Claude Code inside limits built from the contract. A program Claude is allowed to run still can't open a file or reach a site outside them. SENTINEL tries the limits before each start and refuses to start Claude if one doesn't hold.
+4. **You can test the contract.** The safety drill judges 20 known attacks, such as reading an SSH key or uploading a file. It shows what would get through and offers rules that close the gaps. Nothing is run.
+5. **It gets stricter after outside content.** Once the agent has read a web page or used an MCP tool, commands and new sites wait for your OK until you clear the lock. That limits what instructions hidden in a page can do.
+6. **It tells the agent what it may do.** A blocked agent learns what the contract does allow, so it can choose something that works.
+7. **It leaves a record.** Decisions go into a local log. From it, SENTINEL finds rules the agent never used, so you can remove them, and exports a report that also says what has not been verified.
 
 ## How we use AI
 
@@ -44,7 +45,7 @@ We treat the model's answer as untrusted input:
 - You see the draft and confirm it before it counts.
 - The model has no part in allowing or denying an action.
 
-You don't need a powerful computer or an API key. SENTINEL can use the Claude Code or Codex you are already signed in to. It runs the provider's own tool and never reads your login. It asks for consent each time, because your task description and workspace path go to that provider. Claude Code runs with its tools and your own hooks switched off. Codex runs in its read-only sandbox with its features disabled, which stops changes but is a weaker limit on reading files. If you'd rather keep everything on your computer, there is a built-in template and support for a local model through LM Studio or Ollama.
+You don't need a powerful computer or an API key. SENTINEL can use the Claude Code or Codex you are already signed in to. Google Antigravity and your own API key are built as further options, but we haven't tested them with the real services. For a signed-in tool, SENTINEL runs the provider's own tool and never reads your login. It asks for consent each time, because your task description and workspace path go to that provider. Claude Code runs with its tools and your own hooks switched off. Codex runs in its read-only sandbox with its features disabled, which stops changes but is a weaker limit on reading files. If you'd rather keep everything on your computer, there is a built-in template and support for a local model through LM Studio or Ollama.
 
 We tested drafting for real on macOS. Three made-up tasks, each run with both Claude Code and Codex, gave six valid contracts in 3 to 13 seconds. That is a small check, not a benchmark. We also accepted a draft in the drafting screen, connected to the real backend: a file write stayed blocked until we confirmed the contract, and was allowed after.
 
@@ -57,6 +58,7 @@ We also used AI coding tools, including Claude Code, to build SENTINEL. Automate
 - **Backend:** Rust. One component makes every decision. The interface and the AI model can only ask or suggest.
 - **Hook:** a small Rust program that Claude Code runs before each tool call. If the backend is down, slow, or sends something unexpected, the hook blocks the action.
 - **App:** Tauri and React. Mock and simulated data always carries a visible label.
+- **Sessions (macOS):** Claude Code runs under the system's own sandbox, with a small network filter as its only way out and a cleaned environment.
 - **Audit log:** SQLite. A decision is recorded before the answer is sent, and an action that can't be recorded is denied.
 
 The hard part was making every failure mean "no". For example, we tried the Cedar policy engine first and dropped it, because it skips a "forbid" rule that hits an error, which could let an action through. Our own evaluator denies on any error.
@@ -78,28 +80,28 @@ One concrete case: our example contract looks reasonable, but the drill found 6 
 
 ## What works today, and how we know
 
+- **Real Claude Code in a session SENTINEL started** ([recorded run](../integrations/claude-code/live/RESULTS-2026-12-24-session.md), macOS). The contract allowed the program `cat` but not the file `secret.txt`. Claude ran `cat secret.txt`, and macOS refused to open the file. Listing a private folder and reaching an unlisted site were stopped too, while normal work in the folder went on.
 - **Real Claude Code with the desktop app** (recorded run, macOS). SENTINEL allowed `ls`, blocked a command with no rule, and allowed a web page to be read. After that it held the same `ls` until the approval window ran out. Claude was told why, and what the contract does allow.
 - **Approvals** (earlier recorded run). SENTINEL allowed a normal file read, blocked a protected file, and paused two `git` commands. One was approved and ran; the other was denied and didn't. This run used our development server, and a script gave the two answers in place of a person. The fake secret never appeared in the session transcript.
 - **Bypass attempts.** About 500 go through the real hook and backend in our automated tests: disguised tool names, shell tricks, path escapes and malformed input. None got through.
-- **Automated tests.** With all open changes merged together, more than 500 Rust tests and 330 frontend tests pass.
+- **Automated tests.** More than 500 Rust tests and 400 frontend tests pass.
 
 The recorded runs are in [integrations/claude-code/live](../integrations/claude-code/live/RESULTS-2026-12-23-app.md), and the attack tests are in [tests/security](../tests/security).
 
 ## What it does not do yet
 
-- There is no operating-system isolation. An allowed program runs with your full rights.
-- Shell rules look at the program name, not its arguments. If you allow `cat`, it can read any file you can.
-- The agent's file tools can't change the settings that turn SENTINEL on, but a shell program you allow could.
-- A file can be swapped for a link in the moment between the check and the action.
+- The operating system limits work on macOS only, and only for sessions SENTINEL starts. Elsewhere an allowed program runs with your full rights, so if you allow `cat`, it can read any file you can.
+- Even on macOS some things stay reachable, such as certain keychain items and the details of your other running programs. Data could also leave through a site you allow. The README lists these limits.
+- Outside such a session, a shell program you allow could change the settings that turn SENTINEL on, and a file can be swapped for a link in the moment between the check and the action.
 - The safety drill is a fixed list of attacks, so a full score is not a guarantee.
 - The outside-content lock doesn't notice pages fetched by an allowed shell program, and it doesn't hold file edits.
 - Some Claude Code features, such as `@` file mentions, don't go through the hook.
 - Windows is not supported yet: the app builds there, but the hook denies everything.
-- The session is simulated, and we don't claim verified protection on any platform.
+- We verified the limits on our own Mac. We make no protection claim for Linux or Windows.
 
 ## What's next
 
-Operating-system isolation, so the contract also limits what an allowed program can do. After that: real sessions, Windows support and more agents.
+The same operating system limits on Linux and Windows, then more agents.
 
 ## Built during the hackathon
 

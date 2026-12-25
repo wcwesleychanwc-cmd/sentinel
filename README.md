@@ -59,7 +59,7 @@ flowchart LR
 | Unused rules | The app shows which allow rules the agent never used and removes them after you confirm |
 | Evidence reports (JSON or Markdown) | Work, and list everything that is not verified |
 | Contract editor and Blast Radius view | Connected to the real backend. Creating a contract replaces the active one |
-| Contract drafts from AI | The app's backend can draft with your own Claude Code or Codex sign-in (tested for real on macOS) or a local model you turn on in Settings (two small models were tried: some drafts were valid, and SENTINEL rejected the others). Claude Code and Codex send your task and the workspace path to that company, so the app asks first. The "Draft with AI" screen shows the rules and what changes, and creates nothing until you confirm |
+| Contract drafts from AI | The app's backend can draft with your own Claude Code or Codex sign-in (tested for real on macOS) or a local model you turn on in Settings (two small models were tried: some drafts were valid, and SENTINEL rejected the others). Claude Code and Codex send your task and the workspace path to that company, so the app asks first. Google Antigravity sign-in and your own API key (Anthropic, OpenAI or Google) are built too, but not tested with the real services yet. The "Draft with AI" screen shows the rules and what changes, and creates nothing until you confirm |
 | Windows | The app [builds](https://github.com/wcwesleychanwc-cmd/sentinel/actions/runs/51197099248), but can't connect to an agent yet, and the hook denies everything |
 
 Mock and simulated data is always labelled on screen.
@@ -104,7 +104,7 @@ npx -y pnpm@12.30.1 --filter @sentinel/desktop exec vite
 
 5. On **Sessions**, press **Start**. SENTINEL tries the limits on your computer first. If they hold, it opens a Terminal window with Claude inside. Claude can use only what the contract allows.
 
-6. Watch **Live Lens** while Claude works. Ask Claude to read a file in the folder (allowed), then one outside it. In the one live run so far, the hook or macOS stopped the outside read.
+6. Watch **Live Lens** while Claude works. Ask Claude to read a file in the folder (allowed), then one outside it. In the [recorded run](integrations/claude-code/live/RESULTS-2026-12-24-session.md), the hook or macOS stopped what the contract didn't allow.
 
 **Stop** on the Sessions screen closes Claude at once. Work Claude already saved stays. Revoking the whole contract also ends the session. Revoking one rule does not end it: the hook and the network follow at once, and files only after a restart.
 

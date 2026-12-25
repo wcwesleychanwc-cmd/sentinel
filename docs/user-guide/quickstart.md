@@ -45,8 +45,8 @@ A contract written by hand in a file is simulated, and cannot start a session. C
 On **Contracts**:
 
 - **Draft with AI** writes a first version for you.
-  1. Describe the task, then choose who drafts it: **Claude Code**, **Codex**, **Local model** or **Built-in template (no AI)**.
-  2. Claude Code and Codex use your existing sign-in. They ask you to agree each time, because your task description and the workspace path are sent to that company.
+  1. Describe the task, then choose who drafts it: **Claude Code**, **Codex**, **Google Antigravity**, **Local model**, an API key you turned on in Settings, or **Built-in template (no AI)**.
+  2. Claude Code, Codex and Antigravity use your existing sign-in. The app asks you to agree each time, because your task description and the workspace path are sent to that company.
   3. Press **Draft contract** and read every rule. **Show blast radius** lists what the draft adds and removes.
   4. Press **Create contract…**, then **Create**. Until then the draft allows nothing. Creating it replaces the current contract and denies any approvals still waiting.
 - **New contract** opens an empty editor. New rules start as deny. **Check with backend** shows problems next to each field.
@@ -83,6 +83,8 @@ On an active contract, press **Find unused rules**. The app compares your allow 
 ### Settings
 
 To draft with a model on your own computer, start LM Studio or Ollama, tick **Use a local AI model**, fill in the server address and model name, and press **Save and check**. Only addresses on this computer are accepted, and the settings are forgotten when the app closes. Small models often write a rule SENTINEL rejects. If that happens, try again or use the template.
+
+**Use an API key instead** is an extra option for Anthropic, OpenAI or Google. The key is kept in your system keychain and never shown again. A provider stays off until you agree to send it your task description, and it is off again after a restart. This costs money on your account. Antigravity and API keys are not tested with the real services yet.
 
 ## 3. Use your own Claude session (simulated)
 

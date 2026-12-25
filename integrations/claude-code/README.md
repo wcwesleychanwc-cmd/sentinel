@@ -1,6 +1,6 @@
 # sentinel-hook (Claude Code PreToolUse hook)
 
-`P3-D1-02`. **Not verified protection.** This is a library plus binary with tests. The desktop app hosts the server it talks to, with a simulated session. Recorded runs inside Claude Code: [with the app](live/RESULTS-2026-12-23-app.md), and earlier with the dev-only server ([first run](live/RESULTS-2026-12-20.md), [approvals](live/RESULTS-2026-12-21-approvals.md)).
+`P3-D1-02`. **The hook alone is not verified protection.** This is a library plus binary with tests. The desktop app hosts the server it talks to. On macOS the app can also start Claude Code itself, with this hook registered and operating system limits around it. If you register the hook yourself, as below, the session is simulated and has no such limits. Recorded runs inside Claude Code: [in a session SENTINEL started](live/RESULTS-2026-12-24-session.md), [with the app](live/RESULTS-2026-12-23-app.md), and earlier with the dev-only server ([first run](live/RESULTS-2026-12-20.md), [approvals](live/RESULTS-2026-12-21-approvals.md)).
 
 ## Register
 
