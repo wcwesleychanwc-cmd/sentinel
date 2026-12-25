@@ -2,10 +2,7 @@
 //! that is not named here never reaches the child, so a new secret variable is excluded by default.
 //!
 //! PATH is kept as is. It can point at agent-writable directories. OS isolation (P4-D1-02) is the
-//! real boundary, not this list.
-//!
-//! shortcut: nothing applies `ScrubbedEnv` to a launched session yet. Upgrade when the session
-//! launcher calls `apply`.
+//! real boundary, not this list. The session launcher applies it to the agent.
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;

@@ -115,7 +115,8 @@ describe("Settings: API keys", () => {
     expect(clearCloudKey).not.toHaveBeenCalled();
     fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Remove" }));
 
-    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+    // The page is hidden from roles until the dialog has closed.
+    await screen.findByRole("group", { name: "Anthropic" });
     expect(await card("Anthropic").findByText("Off. No key is saved.")).toBeTruthy();
     expect(clearCloudKey).toHaveBeenCalledWith({ provider: "anthropic" });
   });

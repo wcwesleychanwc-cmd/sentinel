@@ -30,6 +30,10 @@ Every dependency is listed here before it is added. Licences are verified before
 | tauri-build | 2.8.1 | Apache-2.0 OR MIT | crates.io | #69 (`P3-D1-03`). Build script and app-command permissions. Pinned with `=` |
 | @tauri-apps/api (npm) | 2.13.0 | Apache-2.0 OR MIT | npm | #69 (`P3-D1-03`). `invoke` for the Tauri transport only |
 | @tauri-apps/cli (npm, dev) | 2.13.1 | Apache-2.0 OR MIT | npm | #69 (`P3-D1-03`). `tauri dev` and `tauri build`. Dev only |
+| keyring | 3.6.3 | MIT OR Apache-2.0 | crates.io | `P6-D1-04`. Cloud API keys in the macOS keychain and Windows Credential Manager. Not built on Linux |
+| ureq | 3.6.0 | MIT OR Apache-2.0 | crates.io | `P6-D1-04`. HTTPS requests to a cloud provider the user turned on |
+| rustls, rustls-native-certs | 0.23.49, 0.8.5 | Apache-2.0 OR ISC OR MIT | crates.io | `P6-D1-04`. TLS with the system's certificates. Brings `aws-lc-rs` and `aws-lc-sys` (ISC, Apache-2.0, MIT, BSD-3-Clause) |
+| zeroize | 1.9.2 | Apache-2.0 OR MIT | crates.io | `P6-D1-04`. Clears an API key from memory after use |
 
 ## Verified candidates (`P0-D1-03`, not used)
 

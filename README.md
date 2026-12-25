@@ -88,14 +88,13 @@ npx -y pnpm@12.30.1 --filter @sentinel/desktop exec vite
 
 ### Run Claude Code in a session (macOS)
 
-1. Build the hook and the app.
+1. Get the frontend packages.
 
    ```sh
-   cargo build -p sentinel-hook
    npx -y pnpm@12.30.1 install --frozen-lockfile
    ```
 
-   Build the app with `npx -y pnpm@12.30.1 --filter @sentinel/desktop run bundle:mac` <!-- check bundle command -->. SENTINEL looks for `sentinel-hook` next to the app's own program, so the build must put it there.
+   Build the app with `npx -y pnpm@12.30.1 --filter @sentinel/desktop run bundle:mac`. It puts `SENTINEL.app` in `target/release/bundle/macos/`, with `sentinel-hook` inside.
 
 2. Open the SENTINEL app that the build made. It opens with no folder and no contract, so nothing can start yet.
 

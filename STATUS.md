@@ -37,7 +37,7 @@ Everything below is on the branch `docs/d1-final` (#96), which holds every open 
 
 | Capability | Implemented | Verified |
 |------------|-------------|----------|
-| Intent to proposed contract | Yes: templates, Claude Code, Codex, local model | No |
+| Intent to proposed contract | Yes: templates, Claude Code, Codex, local model. Antigravity and API keys are built but not tried with the real services | No |
 | Deny-by-default authorization | Yes. Real for sessions SENTINEL starts on macOS, simulated otherwise | No |
 | Claude Code authorization hook | Yes, on macOS and Linux | No |
 | MCP gateway | No | No |
@@ -48,7 +48,7 @@ Everything below is on the branch `docs/d1-final` (#96), which holds every open 
 | Blast Radius | Yes | No |
 | Audit and evidence | Yes | No |
 | Local AI (LM Studio, Ollama) | Yes. Tried with two real models in LM Studio, not in Ollama | No |
-| Cloud providers with API keys | No, dropped for the deadline | No |
+| Cloud providers with API keys | Yes on macOS and Windows, off by default. Never tried with the real services | No |
 | Application UI | Yes (Status, Sessions, Contracts, Live Lens, Safety drill, Approvals, Evidence, Settings) | No |
 
 "Verified" means an enforcement test passed on a platform, so it stays "No" for features that work and are tested.
@@ -57,7 +57,7 @@ Platform enforcement status is tracked in the matrix in [TESTING.md](TESTING.md)
 
 ## Interface
 
-[INTERFACES.md](INTERFACES.md) is at v0.5.0. v0.2.0, v0.3.0 and v0.4.0 were merged in #7, #14 and #37. Later wording changes to v0.4.0 are in the open PRs, and v0.5.0 (#93) needs Developer 2's approval.
+[INTERFACES.md](INTERFACES.md) is at v0.6.0. v0.2.0, v0.3.0 and v0.4.0 were merged in #7, #14 and #37. Later wording changes to v0.4.0 are in the open PRs, and v0.5.0 (#93) and v0.6.0 (real sessions, Antigravity) need Developer 2's approval.
 
 ## History
 
@@ -91,7 +91,7 @@ A log, not the current state. Each entry describes its branch at the time it was
 - Audit log (`P6-D1-01`, in progress on `feat/d1-audit-log`): `crates/sentinel-audit` stores events append-only in SQLite (WAL) and pages `get_audit_history` newest first with a cursor. Wired to the app in the audit and evidence entry below.
 - Revoke wired (`P5-D1-02`, on `feat/d1-revoke-app`, stacked on #75): the authorizer's contract and session are replaceable behind a lock; `revoke_permissions` and `list_contracts` are Tauri commands. A revoked allow rule denies the next hook request with `reasonCode: revoked` (SEC-08), a whole revoke stops the simulated session and denies waiting approvals at once, and both write `contract`/`session` audit events. Simulated session; the contract file is not edited, so a restart reloads it.
 - Proposals to enforcement path (`P2-D1-04`, `P6-D1-03`, on `feat/d1-ai-app`): the desktop app serves `list_agents`, `validate_contract`, `generate_proposed_contract` (templates, or a loopback local model), `calculate_permission_diff`, `create_contract` and the local model settings; a confirmed contract judges the next hook request, tested over the socket against a fake model server. Simulated session, in memory, no real model run; nothing is enforced.
-- AI accounts (`P6-D1-04`, on `feat/d1-ai-app`): contracts can be drafted with the user's own signed-in Claude Code or Codex (`integrations/ai-accounts`), with consent for each request and no API key. Run for real on macOS with both accounts on 2026-12-21: six drafts from made-up tasks all passed validation (see [the README](integrations/ai-accounts/README.md)). Google is left out: its rules on this are unclear. API keys are dropped for the deadline.
+- AI accounts (`P6-D1-04`, on `feat/d1-ai-app`): contracts can be drafted with the user's own signed-in Claude Code or Codex (`integrations/ai-accounts`), with consent for each request and no API key. Run for real on macOS with both accounts on 2026-12-21: six drafts from made-up tasks all passed validation (see [the README](integrations/ai-accounts/README.md)). Google Antigravity was added on 2026-12-24, after Google's terms were found to allow its command line tool to be used this way; it has only run against a stand-in. Cloud API keys are an extra option, also not tried with the real services.
 - Approvals refresh (`P3-D2-01`, on `fix/d1-approvals-refresh`, stacked on the drafting screen): the list now checks the backend every 2 seconds, so a request that expires in two minutes appears without a click, and Refresh shows when it last checked. A list read before an answer never overwrites it.
 - UI review fixes (`fix/d1-review-ui`): a double click no longer answers the next approval (Approve and Deny ignore clicks for 700 ms after the list moves), and the draft screen shows "Create contract…" above the rules, with a line saying what is missing from Draft. Nothing enforced.
 - Desktop usability fixes (`feat/d1-review-screens`): waiting approvals are counted on the nav and in a banner outside the Approvals screen; Contracts stays mounted while hidden; a Settings form turns the local model on; Status lists the backend's capabilities as Unverified unless verified; the mock supersedes the previous active contract and never lists generated proposals. Nothing is enforced.

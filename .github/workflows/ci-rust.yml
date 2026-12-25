@@ -69,3 +69,13 @@ jobs:
         run: |
           if [ -n "$(git status --porcelain -- packages/shared-types/src/generated)" ]; then git status --porcelain -- packages/shared-types/src/generated; echo "::error::Generated TS types are stale. Run cargo test and commit packages/shared-types/src/generated"; exit 1; fi
           diff <(ls packages/shared-types/src/generated | sed 's/\.ts$//' | sort) <(grep -o 'generated/[A-Za-z0-9]*' packages/shared-types/src/index.ts | cut -d/ -f2 | sort) || { echo "::error::index.ts exports and generated files differ"; exit 1; }
+
+  # The operating system limits exist only on macOS (SEC-12), so their tests run only here.
+  rust-test-macos:
+    name: rust-test-macos
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2
+      - name: Unit, integration and isolation tests
+        run: cargo test --workspace --no-fail-fast

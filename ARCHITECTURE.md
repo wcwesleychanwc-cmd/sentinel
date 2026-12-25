@@ -19,7 +19,7 @@ SENTINEL is a modular monorepo, not microservices. A single Rust backend, runnin
 | `integrations/mcp-gateway` | Planned. MCP proxy built on the official MCP SDK, forwarding tool calls for authorization | D1 |
 | `integrations/ollama` | Local model client (required feature). Produces advisory proposals only | D1 |
 | `integrations/ai-accounts` | Drafting with the user's own signed-in Claude Code or Codex, with consent for each request. Advisory proposals only | D1 |
-| `integrations/cloud-models` | Planned, not before the deadline. Cloud providers with the user's own API key | D1 |
+| `integrations/cloud-models` | Optional cloud providers with the user's own API key, off by default. Not tested with the real services | D1 |
 | `apps/desktop/src` | React UI: navigation, contract editor, AI drafting, approvals, Blast Radius, evidence, settings | D2 |
 | `apps/desktop/src-tauri` | Tauri shell: hosts the hook server and the audit log, starts and stops sessions (macOS), and exposes the [INTERFACES.md](INTERFACES.md) commands | D1 |
 | `packages/shared-types` | TypeScript types for the interface contract | Both |
@@ -100,7 +100,7 @@ The full threat analysis is in [docs/threat-model/THREAT_MODEL.md](docs/threat-m
 | macOS `sandbox-exec` | Apple marks the mechanism deprecated. A later macOS release could change what the profile allows | Re-run the SEC-12 tests on each macOS release. A mechanism change needs a new row in [TESTING.md](TESTING.md) | D1 |
 | MCP gateway | Not built. MCP tools are checked by name through the Claude Code hook, not by their arguments | The official SDK (`rmcp` 3.16.0) passed the `P0-D1-03` check. The gateway is not in this release | D1 |
 | Model latency and quality | Could slow contract proposals. Output is untrusted | Output is always advisory and validated by `validate_contract`. Templates are the fallback | D1 |
-| Data sent to an AI provider | When Claude Code or Codex drafts a contract, the task description and workspace path leave the machine | Consent for each request, no automatic fallback, no API keys stored. Cloud API keys (`P6-D1-04`) are not in this release | D1 |
+| Data sent to an AI provider | When Claude Code, Codex or Antigravity drafts a contract, the task description and workspace path leave the machine. With a cloud API key, only the task description | Consent for each request to a signed-in tool, consent per provider for API keys, no automatic fallback. Keys stay in the OS keychain (`P6-D1-04`) | D1 |
 
 ## Logical target layout
 
