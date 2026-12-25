@@ -4,6 +4,7 @@
 
 mod action;
 mod agent;
+mod ai_account;
 mod app;
 mod approval;
 mod cloud_model;
@@ -15,10 +16,12 @@ mod evidence;
 mod graph;
 mod local_model;
 mod operations;
+mod safety;
 mod session;
 
 pub use action::*;
 pub use agent::*;
+pub use ai_account::*;
 pub use app::*;
 pub use approval::*;
 pub use cloud_model::*;
@@ -30,7 +33,8 @@ pub use evidence::*;
 pub use graph::*;
 pub use local_model::*;
 pub use operations::*;
+pub use safety::*;
 pub use session::*;
 
 /// Version of the INTERFACES.md contract these types implement.
-pub const SCHEMA_VERSION: &str = "0.4.0";
+pub const SCHEMA_VERSION: &str = "0.5.0";

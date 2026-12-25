@@ -1,0 +1,6 @@
+[
+  { "provider": "claude_code", "state": "not_installed", "lastCheckedAt": "2026-12-20T08:00:00Z", "provenance": "mock" },
+  { "provider": "claude_code", "state": "signed_out", "lastCheckedAt": "2026-12-20T08:01:00Z", "provenance": "mock" },
+  { "provider": "codex", "state": "ready", "lastCheckedAt": "2026-12-20T08:02:00Z", "provenance": "mock" },
+  { "provider": "codex", "state": "error", "lastCheckedAt": "2026-12-20T08:03:00Z", "provenance": "mock" }
+]

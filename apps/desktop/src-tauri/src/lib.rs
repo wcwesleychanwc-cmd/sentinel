@@ -1,0 +1,236 @@
+//! Thin Tauri shell for SENTINEL. It hosts the hook server and exposes the backend commands to the
+//! webview. Simulated session; nothing here enforces or protects anything.
+
+mod contracts;
+mod startup;
+mod state;
+
+pub use startup::*;
+pub use state::{AUDIT_FILE, AppState, AuditStore, EVIDENCE_DIR, HISTORY_LIMIT, envelope};
+
+use std::sync::Arc;
+
+use sentinel_types::{
+    Agent, AiAccountStatus, AppStatus, ApprovalRequest, DrillReport, ErrorEnvelope, EvidenceReport,
+    GetAuditHistoryResponse, LocalModelStatus, OutsideContentLock, PermissionGraph,
+    RevokePermissionsResponse, RuleUsage, SecurityContract, TightenContractResponse,
+    ValidateContractResponse,
+};
+use serde_json::Value;
+use tauri::{Manager, RunEvent};
+
+#[tauri::command]
+fn get_app_status(state: tauri::State<'_, Arc<AppState>>) -> AppStatus {
+    state.get_app_status()
+}
+
+#[tauri::command]
+fn list_approvals(
+    state: tauri::State<'_, Arc<AppState>>,
+    request: Value,
+) -> Result<Vec<ApprovalRequest>, ErrorEnvelope> {
+    state.list_approvals(request)
+}
+
+#[tauri::command]
+fn resolve_approval(
+    state: tauri::State<'_, Arc<AppState>>,
+    request: Value,
+) -> Result<ApprovalRequest, ErrorEnvelope> {
+    state.resolve_approval(request)
+}
+
+#[tauri::command]
+async fn get_audit_history(
+    state: tauri::State<'_, Arc<AppState>>,
+    request: Value,
+) -> Result<GetAuditHistoryResponse, ErrorEnvelope> {
+    off_main(&state, move |s| s.get_audit_history(request)).await
+}
+
+#[tauri::command]
+async fn export_evidence_report(
+    state: tauri::State<'_, Arc<AppState>>,
+    request: Value,
+) -> Result<EvidenceReport, ErrorEnvelope> {
+    off_main(&state, move |s| s.export_evidence_report(request)).await
+}
+
+#[tauri::command]
+fn list_contracts(
+    state: tauri::State<'_, Arc<AppState>>,
+    request: Value,
+) -> Result<Vec<SecurityContract>, ErrorEnvelope> {
+    state.list_contracts(request)
+}
+
+#[tauri::command]
+async fn revoke_permissions(
+    state: tauri::State<'_, Arc<AppState>>,
+    request: Value,
+) -> Result<RevokePermissionsResponse, ErrorEnvelope> {
+    off_main(&state, move |s| s.revoke_permissions(request)).await
+}
+
+#[tauri::command]
+async fn run_safety_drill(
+    state: tauri::State<'_, Arc<AppState>>,
+) -> Result<DrillReport, ErrorEnvelope> {
+    off_main(&state, AppState::run_safety_drill).await
+}
+
+#[tauri::command]
+async fn tighten_contract(
+    state: tauri::State<'_, Arc<AppState>>,
+    request: Value,
+) -> Result<TightenContractResponse, ErrorEnvelope> {
+    off_main(&state, move |s| s.tighten_contract(request)).await
+}
+
+#[tauri::command]
+fn get_outside_content_lock(
+    state: tauri::State<'_, Arc<AppState>>,
+) -> Result<OutsideContentLock, ErrorEnvelope> {
+    state.get_outside_content_lock()
+}
+
+#[tauri::command]
+async fn clear_outside_content_lock(
+    state: tauri::State<'_, Arc<AppState>>,
+    request: Value,
+) -> Result<OutsideContentLock, ErrorEnvelope> {
+    off_main(&state, move |s| s.clear_outside_content_lock(request)).await
+}
+
+#[tauri::command]
+async fn get_rule_usage(
+    state: tauri::State<'_, Arc<AppState>>,
+    request: Value,
+) -> Result<RuleUsage, ErrorEnvelope> {
+    off_main(&state, move |s| s.get_rule_usage(request)).await
+}
+
+/// Runs `f` on a blocking thread: sync commands run on the main thread, and these wait on the network
+/// or the disk.
+async fn off_main<T: Send + 'static>(
+    state: &Arc<AppState>,
+    f: impl FnOnce(&AppState) -> Result<T, ErrorEnvelope> + Send + 'static,
+) -> Result<T, ErrorEnvelope> {
+    let state = Arc::clone(state);
+    tauri::async_runtime::spawn_blocking(move || f(&state))
+        .await
+        .unwrap_or_else(|_| Err(state::internal()))
+}
+
+#[tauri::command]
+fn list_agents(state: tauri::State<'_, Arc<AppState>>) -> Result<Vec<Agent>, ErrorEnvelope> {
+    state.list_agents()
+}
+
+#[tauri::command]
+fn validate_contract(
+    state: tauri::State<'_, Arc<AppState>>,
+    request: Value,
+) -> Result<ValidateContractResponse, ErrorEnvelope> {
+    state.validate_contract(request)
+}
+
+#[tauri::command]
+async fn create_contract(
+    state: tauri::State<'_, Arc<AppState>>,
+    request: Value,
+) -> Result<SecurityContract, ErrorEnvelope> {
+    off_main(&state, move |s| s.create_contract(request)).await
+}
+
+#[tauri::command]
+fn calculate_permission_diff(
+    state: tauri::State<'_, Arc<AppState>>,
+    request: Value,
+) -> Result<PermissionGraph, ErrorEnvelope> {
+    state.calculate_permission_diff(request)
+}
+
+#[tauri::command]
+async fn generate_proposed_contract(
+    state: tauri::State<'_, Arc<AppState>>,
+    request: Value,
+) -> Result<SecurityContract, ErrorEnvelope> {
+    off_main(&state, move |s| s.generate_proposed_contract(request)).await
+}
+
+#[tauri::command]
+async fn configure_local_model(
+    state: tauri::State<'_, Arc<AppState>>,
+    request: Value,
+) -> Result<LocalModelStatus, ErrorEnvelope> {
+    off_main(&state, move |s| s.configure_local_model(request)).await
+}
+
+#[tauri::command]
+async fn get_local_model_status(
+    state: tauri::State<'_, Arc<AppState>>,
+) -> Result<LocalModelStatus, ErrorEnvelope> {
+    off_main(&state, AppState::get_local_model_status).await
+}
+
+#[tauri::command]
+async fn list_ai_accounts(
+    state: tauri::State<'_, Arc<AppState>>,
+) -> Result<Vec<AiAccountStatus>, ErrorEnvelope> {
+    off_main(&state, AppState::list_ai_accounts).await
+}
+
+/// `SENTINEL_DATA_DIR` if set (tests, demos), else the OS app data directory. Never inside the repository.
+fn data_dir(app: &tauri::App) -> Option<std::path::PathBuf> {
+    std::env::var_os("SENTINEL_DATA_DIR")
+        .map(std::path::PathBuf::from)
+        .or_else(|| app.path().app_data_dir().ok())
+}
+
+pub fn run() {
+    let app = tauri::Builder::default()
+        .invoke_handler(tauri::generate_handler![
+            get_app_status,
+            list_approvals,
+            resolve_approval,
+            get_audit_history,
+            export_evidence_report,
+            list_contracts,
+            revoke_permissions,
+            list_agents,
+            validate_contract,
+            create_contract,
+            calculate_permission_diff,
+            generate_proposed_contract,
+            configure_local_model,
+            get_local_model_status,
+            list_ai_accounts,
+            run_safety_drill,
+            tighten_contract,
+            get_outside_content_lock,
+            clear_outside_content_lock,
+            get_rule_usage
+        ])
+        .build(tauri::generate_context!())
+        .expect("failed to build the SENTINEL desktop app");
+    let (state, mut server) = match data_dir(&app) {
+        Some(dir) => start_from_env(&dir),
+        None => {
+            let reason = "The app data folder was not found. Set SENTINEL_DATA_DIR to a folder, then restart SENTINEL.";
+            eprintln!("sentinel-desktop: hook server not started: {reason}");
+            (
+                AppState::new(None).with_startup_error(reason.to_owned()),
+                None,
+            )
+        }
+    };
+    app.manage(Arc::new(state));
+    app.run(move |_, event| {
+        // Dropping the handle removes the socket and token file. A killed process leaves them behind;
+        // the next start replaces them.
+        if matches!(event, RunEvent::Exit) {
+            server.take(); // the handle drops here; on non-Unix it is a unit struct, so no drop() (clippy::drop_non_drop)
+        }
+    });
+}

@@ -8,8 +8,10 @@ use sentinel_types::{
 };
 
 mod approvals;
+mod redact;
 
 pub use approvals::{ApprovalError, ApprovalQueue};
+pub use redact::redact_secrets;
 
 /// The allowed transitions, exactly as INTERFACES.md lists them. Anything else is rejected.
 /// Both matches are exhaustive, so adding a state breaks the build until its rules are written.

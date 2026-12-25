@@ -7,10 +7,13 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run && vite build && node scripts/check-release-bundle.mjs",
     "build": "vite build && node scripts/check-release-bundle.mjs",
-    "build:demo": "vite build --mode demo --outDir dist-demo"
+    "build:demo": "vite build --mode demo --outDir dist-demo",
+    "dev": "vite",
+    "tauri": "tauri"
   },
   "devDependencies": {
     "@sentinel/shared-types": "workspace:*",
+    "@tauri-apps/cli": "2.13.1",
     "@testing-library/dom": "10.4.2",
     "@testing-library/react": "16.3.3",
     "@types/react": "19.3.4",
@@ -24,6 +27,7 @@
     "vitest": "5.1.2"
   },
   "dependencies": {
+    "@tauri-apps/api": "2.13.0",
     "react": "19.3.1",
     "react-aria-components": "1.23.0",
     "react-dom": "19.3.1"

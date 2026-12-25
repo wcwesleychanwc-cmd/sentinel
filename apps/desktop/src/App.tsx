@@ -1,12 +1,17 @@
-import { useEffect, useRef, useState } from "react";
-import type { AppStatus, Transport } from "@sentinel/shared-types";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { AppStatus, OutsideContentLock, Transport } from "@sentinel/shared-types";
+import { ConfirmControl } from "./components/ConfirmControl";
+import { errorLine } from "./components/errorLine";
 import { ProvenanceBadge } from "./components/ProvenanceBadge";
-import { Approvals } from "./screens/Approvals";
+import { Approvals, POLL_MS } from "./screens/Approvals";
 import { Contracts } from "./screens/Contracts";
 import { Evidence } from "./screens/Evidence";
+import { SafetyDrill } from "./screens/SafetyDrill";
+import { Settings } from "./screens/Settings";
+import { Status } from "./screens/Status";
 import { createTransport, isMockMode } from "./transport";
 
-export const SECTIONS = ["Status", "Contracts", "Approvals", "Live Lens", "Sessions", "Evidence", "Settings"] as const;
+export const SECTIONS = ["Status", "Contracts", "Safety drill", "Approvals", "Evidence", "Settings"] as const;
 type Section = (typeof SECTIONS)[number];
 
 type Load = { state: "loading" } | { state: "ready"; status: AppStatus } | { state: "error"; code: string };
@@ -21,6 +26,21 @@ export function App({ transport: injected }: { transport?: Transport }) {
   const [section, setSection] = useState<Section>("Status");
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [transport, setTransport] = useState<Transport | undefined>(injected);
+  // Contracts stays mounted once opened, so an unsaved draft or editor survives a visit to another section.
+  const [contractsOpened, setContractsOpened] = useState(false);
+  // Requests still open (not past expiresAt), counted outside the Approvals screen. Undefined when unknown.
+  const [waiting, setWaiting] = useState<number | undefined>(undefined);
+  // True while the last check failed, so a missing count or banner is never read as "nothing is waiting".
+  const [waitingFailed, setWaitingFailed] = useState(false);
+  const [lockFailed, setLockFailed] = useState(false);
+  const pollBusy = useRef(false);
+  // The outside-content lock, checked on every section. Undefined until one check succeeds.
+  const [lock, setLock] = useState<OutsideContentLock | undefined>(undefined);
+  const [lockError, setLockError] = useState("");
+  const [clearing, setClearing] = useState(false);
+  const lockBusy = useRef(false);
+  // Bumped by a successful clear, so a check that started before it cannot bring the banner back.
+  const lockRevision = useRef(0);
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -48,10 +68,114 @@ export function App({ transport: injected }: { transport?: Transport }) {
     document.title = showMock ? DEMO_TITLE : "SENTINEL";
   }, [showMock]);
 
+  // The Approvals screen polls for itself, so the count is only needed for the other sections.
+  useEffect(() => {
+    if (transport === undefined || section === "Approvals") return;
+    let active = true;
+    const check = async (): Promise<void> => {
+      // One request at a time, including one left over from the previous section.
+      if (pollBusy.current) return;
+      pollBusy.current = true;
+      try {
+        const pending = await transport.listApprovals({ status: "pending" });
+        const now = Date.now();
+        if (!active) return;
+        setWaiting(pending.filter((approval) => Date.parse(approval.expiresAt) > now).length);
+        setWaitingFailed(false);
+      } catch {
+        // A failed poll shows no count, never the last one.
+        if (!active) return;
+        setWaiting(undefined);
+        setWaitingFailed(true);
+      } finally {
+        pollBusy.current = false;
+      }
+    };
+    void check();
+    const id = setInterval(() => void check(), POLL_MS);
+    return () => {
+      active = false;
+      clearInterval(id);
+    };
+  }, [transport, section]);
+
+  // Its own effect and busy flag, so a failed check here never affects the approvals count, and it runs on every section.
+  useEffect(() => {
+    if (transport === undefined) return;
+    let active = true;
+    const check = async (): Promise<void> => {
+      if (lockBusy.current) return;
+      lockBusy.current = true;
+      const revision = lockRevision.current;
+      try {
+        const next = await transport.getOutsideContentLock({});
+        if (!active) return;
+        setLockFailed(false);
+        if (revision === lockRevision.current) setLock(next);
+      } catch {
+        // A failed check keeps what was shown, so a lock is never hidden because a check failed.
+        if (active) setLockFailed(true);
+      } finally {
+        lockBusy.current = false;
+      }
+    };
+    void check();
+    const id = setInterval(() => void check(), POLL_MS);
+    return () => {
+      active = false;
+      clearInterval(id);
+    };
+  }, [transport]);
+
+  const clearLock = async (current: Transport): Promise<void> => {
+    setClearing(true);
+    setLockError("");
+    try {
+      const next = await current.clearOutsideContentLock({ userConfirmed: true });
+      lockRevision.current += 1;
+      setLock(next);
+    } catch (err: unknown) {
+      setLockError(errorLine(err));
+    } finally {
+      setClearing(false);
+    }
+  };
+
+  // Clearing removes the button that had focus, so focus goes to the page heading.
+  const wasClearing = useRef(false);
+  useEffect(() => {
+    if (wasClearing.current && !clearing && lock?.locked === false) headingRef.current?.focus();
+    wasClearing.current = clearing;
+  }, [clearing, lock]);
+
   const select = (name: Section) => {
+    if (name === "Contracts") setContractsOpened(true);
     setSection(name);
     headingRef.current?.focus();
   };
+
+  // The Approvals screen lists requests itself, so the count is hidden there rather than shown stale.
+  const waitingCount = section === "Approvals" ? undefined : waiting;
+  const waitingText =
+    waitingCount === undefined || waitingCount === 0
+      ? ""
+      : waitingCount === 1
+        ? "1 action is waiting for your approval."
+        : `${waitingCount} actions are waiting for your approval.`;
+
+  const lockText =
+    lock?.locked === true
+      ? `Claude read outside content${lock.source ? ` (${lock.source})` : ""}. Running commands and contacting new sites now needs your OK.`
+      : "";
+  // The Approvals screen shows its own error, so there only the lock check is reported here.
+  const checkFailedText =
+    lockFailed || (section !== "Approvals" && waitingFailed)
+      ? "Could not check for waiting approvals or outside content. Trying again every few seconds."
+      : "";
+
+  // Sections that need the backend wait for it, and show why when it is not available.
+  const connected = (node: (t: Transport) => ReactNode): ReactNode =>
+    transport !== undefined ? node(transport) : load.state === "error" ? <p>Error: {load.code}</p> : <p>Loading…</p>;
 
   return (
     <div className="shell">
@@ -86,38 +210,66 @@ export function App({ transport: injected }: { transport?: Transport }) {
                   aria-current={name === section ? "page" : undefined}
                   onClick={() => select(name)}
                 >
-                  {name}
+                  {name === "Approvals" && waitingCount !== undefined ? `Approvals (${waitingCount})` : name}
                 </button>
               </li>
             ))}
           </ul>
         </nav>
         <main id="main" tabIndex={-1}>
+          {/* The text elements below stay mounted, so a screen reader announces the text when it appears. */}
+          <output className="check-failed">{checkFailedText}</output>
+          <div className={lockText === "" ? undefined : "approval-banner lock-banner"}>
+            <output>{lockText}</output>
+            {transport !== undefined && lock?.locked === true && (
+              <>
+                <ProvenanceBadge provenance={lock.provenance} />
+                <ConfirmControl
+                  label="Clear…"
+                  busyLabel="Clearing…"
+                  title="Clear the outside-content lock?"
+                  consequence="Web pages can hide instructions meant to trick Claude. Clear this only if you trust what it read, or after you started a new Claude session."
+                  confirmLabel="Clear"
+                  busy={clearing}
+                  danger
+                  onConfirm={() => clearLock(transport)}
+                />
+                {lockError !== "" && (
+                  <p role="alert" className="notice-error">
+                    {lockError}
+                  </p>
+                )}
+              </>
+            )}
+          </div>
+          <div className={waitingText === "" ? undefined : "approval-banner"}>
+            <output>{waitingText}</output>
+            {waitingText !== "" && (
+              <button type="button" className="button" onClick={() => select("Approvals")}>
+                Review
+              </button>
+            )}
+          </div>
           <h1 ref={headingRef} tabIndex={-1}>
             {section}
           </h1>
-          {section !== "Contracts" && section !== "Approvals" && section !== "Evidence" && <p>Not built yet.</p>}
-          {section === "Contracts" && (transport !== undefined ? (
-              <Contracts transport={transport} />
-            ) : load.state === "error" ? (
-              <p>Error: {load.code}</p>
+          {section === "Status" &&
+            (status !== undefined ? (
+              <Status status={status} waiting={waiting} />
             ) : (
-              <p>Loading…</p>
+              <p>{load.state === "error" ? `Error: ${load.code}` : "Loading…"}</p>
             ))}
-          {section === "Approvals" && (transport !== undefined ? (
-              <Approvals transport={transport} />
-            ) : load.state === "error" ? (
-              <p>Error: {load.code}</p>
-            ) : (
-              <p>Loading…</p>
-            ))}
-          {section === "Evidence" && (transport !== undefined ? (
-              <Evidence transport={transport} />
-            ) : load.state === "error" ? (
-              <p>Error: {load.code}</p>
-            ) : (
-              <p>Loading…</p>
-            ))}
+          {contractsOpened && (
+            <div hidden={section !== "Contracts"}>
+              {connected((t) => (
+                <Contracts transport={t} visible={section === "Contracts"} />
+              ))}
+            </div>
+          )}
+          {section === "Safety drill" && connected((t) => <SafetyDrill transport={t} />)}
+          {section === "Approvals" && connected((t) => <Approvals transport={t} above={lockText + lockError + checkFailedText} />)}
+          {section === "Evidence" && connected((t) => <Evidence transport={t} />)}
+          {section === "Settings" && connected((t) => <Settings transport={t} />)}
         </main>
       </div>
     </div>

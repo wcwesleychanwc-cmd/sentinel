@@ -39,9 +39,9 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** Fake timers also fake Date, so the countdown and the expiry check share one clock. */
+/** Fake timers also fake Date, so the countdown and the expiry check share one clock. performance is faked for the click guard. */
 const useDemoClock = () => {
-  vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+  vi.useFakeTimers({ toFake: ["Date", "performance", "setInterval", "clearInterval"] });
   vi.setSystemTime(START);
 };
 
@@ -123,6 +123,72 @@ describe("Approvals list", () => {
     expect(listApprovals).toHaveBeenCalledTimes(2);
   });
 
+  it("Refresh shows when the list was last checked", async () => {
+    useDemoClock();
+    await renderApprovals(fakeTransport());
+    vi.setSystemTime(START + 61_000);
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await act(async () => {});
+    expect(screen.getByText(/Last checked/).textContent).toContain(new Date(START + 61_000).toLocaleTimeString());
+  });
+
+  it("shows a new request without a click, recovers from a failed check, and stops after unmount", async () => {
+    useDemoClock();
+    const listApprovals = vi
+      .fn<Transport["listApprovals"]>()
+      .mockResolvedValueOnce([])
+      .mockRejectedValueOnce({ code: "transport_unavailable", message: "down" })
+      .mockResolvedValue([PENDING]);
+    const { unmount } = await renderApprovals(fakeTransport({ listApprovals }));
+    expect(screen.getByText("No approval requests.")).toBeTruthy();
+
+    await advance(2000);
+    expect(screen.getByRole("alert").textContent).toBe("Error: transport_unavailable: down Showing the last list.");
+    await advance(2000);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByRole("button", { name: "Approve: Run git status" })).toBeTruthy();
+
+    unmount();
+    await advance(10_000);
+    expect(listApprovals).toHaveBeenCalledTimes(3);
+  });
+
+  it("a failed check keeps the last list and its Deny button, under an error that says so", async () => {
+    useDemoClock();
+    const listApprovals = vi
+      .fn<Transport["listApprovals"]>()
+      .mockResolvedValueOnce([PENDING, DENIED])
+      .mockRejectedValueOnce({ code: "transport_unavailable", message: "down" })
+      .mockResolvedValue([PENDING, DENIED]);
+    await renderApprovals(fakeTransport({ listApprovals }));
+
+    await advance(2000);
+    expect(screen.getByRole("alert").textContent).toBe("Error: transport_unavailable: down Showing the last list.");
+    expect(screen.getByRole("button", { name: "Deny: Run git status" })).toBeTruthy();
+    expect(screen.getByRole("heading", { level: 3, name: "Run npm install" })).toBeTruthy();
+
+    await advance(2000);
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("a list read before an answer never puts the answered request back", async () => {
+    useDemoClock();
+    let finishStale!: (list: ApprovalRequest[]) => void;
+    const listApprovals = vi
+      .fn<Transport["listApprovals"]>()
+      .mockResolvedValueOnce([PENDING])
+      .mockReturnValueOnce(new Promise((resolve) => (finishStale = resolve)));
+    const resolveApproval = vi.fn(async () => ({ ...PENDING, status: "denied" as const, resolvedAt: iso(START + 3_000) }));
+    await renderApprovals(fakeTransport({ listApprovals, resolveApproval }));
+
+    await advance(2000);
+    fireEvent.click(screen.getByRole("button", { name: "Deny: Run git status" }));
+    await act(async () => {});
+    await act(async () => finishStale([PENDING]));
+    expect(screen.queryByRole("button", { name: "Approve: Run git status" })).toBeNull();
+    expect(within(cardFor("Run git status")).getByText("Denied", { exact: true })).toBeTruthy();
+  });
+
   it("passes an axe check on the loaded list", async () => {
     useDemoClock();
     const { container } = await renderApprovals(fakeTransport());
@@ -145,6 +211,123 @@ describe("Approvals countdown", () => {
     expect(within(card).queryByRole("button")).toBeNull();
     expect(within(card).getByText("Expired — the action is denied.")).toBeTruthy();
     expect(within(card).getByText("Expired", { exact: true })).toBeTruthy();
+  });
+});
+
+describe("Approvals settle after the list moves", () => {
+  const SECOND: ApprovalRequest = {
+    ...PENDING,
+    id: "apr_01J9Z3K8V0XQ7T5R2M4NAPR103",
+    actionId: "act_01J9Z3K8V0XQ7T5R2M4NACT103",
+    summary: "Run git push",
+    expiresAt: iso(START + 10 * 60_000),
+  };
+  // The backend approves whichever request it is asked about.
+  const approvesAny = () =>
+    vi.fn(async ({ approvalId }: { approvalId: string }) => ({
+      ...(approvalId === SECOND.id ? SECOND : PENDING),
+      status: "approved" as const,
+      resolvedAt: iso(START + 1_000),
+    }));
+
+  it("two quick clicks at the same position resolve only the first request", async () => {
+    useDemoClock();
+    const resolveApproval = approvesAny();
+    await renderApprovals(fakeTransport({ listApprovals: vi.fn(async () => [PENDING, SECOND]), resolveApproval }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Approve: Run git status" }));
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: "Approve: Run git push" }));
+
+    expect(resolveApproval).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("status").textContent).toBe("Run git status: approved.");
+  });
+
+  it("after 700 ms the card that moved up can be approved", async () => {
+    useDemoClock();
+    const resolveApproval = approvesAny();
+    await renderApprovals(fakeTransport({ listApprovals: vi.fn(async () => [PENDING, SECOND]), resolveApproval }));
+
+    fireEvent.click(screen.getByRole("button", { name: "Approve: Run git status" }));
+    await act(async () => {});
+    fireEvent.click(screen.getByRole("button", { name: "Approve: Run git push" }));
+    expect(resolveApproval).toHaveBeenCalledTimes(1);
+
+    await advance(700);
+    fireEvent.click(screen.getByRole("button", { name: "Approve: Run git push" }));
+    await act(async () => {});
+    expect(resolveApproval).toHaveBeenCalledTimes(2);
+    expect(resolveApproval).toHaveBeenLastCalledWith({ approvalId: SECOND.id, resolution: "approve" });
+  });
+
+  it("a card that expires and shifts the list blocks an immediate click", async () => {
+    useDemoClock();
+    const resolveApproval = approvesAny();
+    await renderApprovals(fakeTransport({ listApprovals: vi.fn(async () => [PENDING, SECOND]), resolveApproval }));
+
+    // The first card's window closes, its buttons go, and the second card moves up under the cursor.
+    await advance(WINDOW_MS);
+    fireEvent.click(screen.getByRole("button", { name: "Approve: Run git push" }));
+    expect(resolveApproval).not.toHaveBeenCalled();
+
+    await advance(700);
+    fireEvent.click(screen.getByRole("button", { name: "Approve: Run git push" }));
+    expect(resolveApproval).toHaveBeenCalledTimes(1);
+  });
+
+  it("an error line that appears above the cards starts the settle window too", async () => {
+    useDemoClock();
+    const resolveApproval = approvesAny();
+    const listApprovals = vi
+      .fn<Transport["listApprovals"]>()
+      .mockResolvedValueOnce([PENDING, SECOND])
+      .mockRejectedValueOnce({ code: "transport_unavailable", message: "down" })
+      .mockResolvedValue([PENDING, SECOND]);
+    await renderApprovals(fakeTransport({ listApprovals, resolveApproval }));
+
+    // The failed check adds an error line above the cards, so the second card moves down under the cursor.
+    await advance(2000);
+    expect(screen.getByRole("alert").textContent).toBe("Error: transport_unavailable: down Showing the last list.");
+    fireEvent.click(screen.getByRole("button", { name: "Approve: Run git push" }));
+    expect(resolveApproval).not.toHaveBeenCalled();
+
+    await advance(700);
+    fireEvent.click(screen.getByRole("button", { name: "Approve: Run git push" }));
+    expect(resolveApproval).toHaveBeenCalledTimes(1);
+  });
+
+  it("a banner that appears above the screen starts the settle window too", async () => {
+    useDemoClock();
+    const resolveApproval = approvesAny();
+    const transport = fakeTransport({ listApprovals: vi.fn(async () => [PENDING, SECOND]), resolveApproval });
+    const view = await renderApprovals(transport);
+
+    view.rerender(
+      <main>
+        <Approvals transport={transport} above="Claude read outside content." />
+      </main>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Approve: Run git push" }));
+    expect(resolveApproval).not.toHaveBeenCalled();
+
+    await advance(700);
+    fireEvent.click(screen.getByRole("button", { name: "Approve: Run git push" }));
+    expect(resolveApproval).toHaveBeenCalledTimes(1);
+  });
+
+  it("a request appended at the end does not block clicks", async () => {
+    useDemoClock();
+    const resolveApproval = approvesAny();
+    const listApprovals = vi
+      .fn<Transport["listApprovals"]>()
+      .mockResolvedValueOnce([PENDING])
+      .mockResolvedValue([PENDING, SECOND]);
+    await renderApprovals(fakeTransport({ listApprovals, resolveApproval }));
+
+    await advance(2000);
+    fireEvent.click(screen.getByRole("button", { name: "Approve: Run git push" }));
+    expect(resolveApproval).toHaveBeenCalledTimes(1);
+    expect(resolveApproval).toHaveBeenCalledWith({ approvalId: SECOND.id, resolution: "approve" });
   });
 });
 
@@ -234,6 +417,7 @@ describe("Approvals resolution", () => {
     await act(async () => {});
 
     expect(screen.getByRole("alert").textContent).toBe("Error: approval_expired: the approval window has closed");
+    expect(document.activeElement).toBe(screen.getByRole("alert"));
     const card = cardFor("Run git status");
     expect(within(card).getByText("Pending", { exact: true })).toBeTruthy();
     expect((within(card).getByRole("button", { name: "Approve: Run git status" }) as HTMLButtonElement).disabled).toBe(false);

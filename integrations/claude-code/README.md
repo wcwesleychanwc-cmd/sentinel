@@ -1,6 +1,6 @@
 # sentinel-hook (Claude Code PreToolUse hook)
 
-`P3-D1-02`. **Not yet protection.** This is a library plus binary with tests. It is not wired into a running app. It has been run inside Claude Code against the dev-only server only: see [live/RESULTS-2026-12-20.md](live/RESULTS-2026-12-20.md) and [live/RESULTS-2026-12-21-approvals.md](live/RESULTS-2026-12-21-approvals.md).
+`P3-D1-02`. **Not verified protection.** This is a library plus binary with tests. The desktop app hosts the server it talks to, with a simulated session. Recorded runs inside Claude Code: [with the app](live/RESULTS-2026-12-23-app.md), and earlier with the dev-only server ([first run](live/RESULTS-2026-12-20.md), [approvals](live/RESULTS-2026-12-21-approvals.md)).
 
 ## Register
 
@@ -38,17 +38,23 @@
 | Write, Edit | file_write | `file_path` |
 | NotebookEdit | file_write | `notebook_path` |
 | Bash | shell_exec | the command (backend reduces it to a program name and denies chaining or substitution characters) |
-| WebFetch | network_connect | `host:port` (443 for https, 80 for http; userinfo, IPv6 and other schemes deny) |
+| WebFetch | network_connect | `host:port` (default port 443 for https and for http, which Claude Code upgrades to https; an explicit port is kept as written; `http` with port 80, userinfo, IPv6 and other schemes deny) |
 | `mcp__<server>__<tool>` | mcp_call | `server/tool` (split at the first `__`) |
-| TodoWrite, Agent, Task | none | exit 0 without asking (no side effects of their own) |
+| TodoWrite | none | exit 0 without asking (no side effects) |
+| ToolSearch | none | exit 0 without asking. It only loads tool definitions, which Claude Code needs before it can call an MCP tool; the call itself is still checked |
+| Agent, Task | none | exit 0 without asking when `isolation` is absent, null or `worktree` (the agent's own tool calls pass through the hook); any other value is denied, because a remote agent runs where this local hook does not apply |
 | anything else, including WebSearch | none | deny |
+
+## Protected settings
+
+The backend denies every write to a `.claude` directory in the workspace, whatever the contract says, because the hook is registered there. It also follows a symlinked `.claude` or settings file. This covers Write, Edit and NotebookEdit. A shell program your contract allows can still change these files.
 
 ## Protocol
 
 One connection, one line each way, newline-delimited JSON, at most 64 KiB, unknown fields rejected.
 
 Request: `{"version":1,"sessionToken","toolName","actionKind","rawResource","cwd","toolUseId"}`.
-Response: `{"version":1,"effect":"allow"|"deny"|"require_approval","reason"}`.
+Response: `{"version":1,"effect":"allow"|"deny"|"require_approval","reason","guidance"?}`.
 
 Allow exits 0 with no output; it never emits `permissionDecision: "allow"`, so it cannot widen Claude's own rules. Deny exits 2 with the reason on stderr. The backend answers `require_approval` rules only after the decision: `allow` if approved in time, otherwise `deny` (denied or expired). A `require_approval` reply reaching the hook is a protocol error and exits 2.
 

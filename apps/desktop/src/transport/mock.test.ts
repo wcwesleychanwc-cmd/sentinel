@@ -24,6 +24,12 @@ const METHODS: Record<keyof Transport, true> = {
   configureCloudModel: true,
   getCloudModelStatus: true,
   clearCloudKey: true,
+  listAiAccounts: true,
+  runSafetyDrill: true,
+  tightenContract: true,
+  getOutsideContentLock: true,
+  clearOutsideContentLock: true,
+  getRuleUsage: true,
   subscribeEvents: true,
 };
 
@@ -54,6 +60,39 @@ const expectCode = (promise: Promise<unknown>, code: string): Promise<unknown> =
 describe("MockTransport", () => {
   afterEach(() => {
     vi.useRealTimers();
+  });
+
+  it("never reports an AI account as ready", async () => {
+    const accounts = await new MockTransport().listAiAccounts();
+    expect(accounts.map((a) => [a.provider, a.state, a.provenance])).toEqual([
+      ["claude_code", "signed_out", "mock"],
+      ["codex", "signed_out", "mock"],
+    ]);
+  });
+
+  it("replays the drill, and tightening only adds deny rules and closes the named gap", async () => {
+    const mock = new MockTransport();
+    const before = await mock.runSafetyDrill();
+    expectLabelled(before);
+    const gap = before.results.find((r) => r.effect === "allow");
+    const { contract, addedRuleIds } = await mock.tightenContract({
+      contractId: before.contractId,
+      attackIds: [gap!.attackId],
+    });
+    const added = contract.rules.filter((rule) => addedRuleIds.includes(rule.id));
+    expect(added.map((rule) => rule.effect)).toEqual(["deny"]);
+    const after = await mock.runSafetyDrill();
+    expect(after.results.some((r) => r.effect === "allow")).toBe(false);
+    await expectCode(mock.tightenContract({ contractId: before.contractId, attackIds: ["nope"] }), "not_found");
+    await expectCode(mock.tightenContract({ contractId: before.contractId, attackIds: [] }), "invalid_argument");
+  });
+
+  it("clears the outside-content lock only when the user confirms", async () => {
+    const mock = new MockTransport();
+    expect((await mock.getOutsideContentLock()).locked).toBe(true);
+    await expectCode(mock.clearOutsideContentLock({ userConfirmed: false }), "approval_required");
+    expect((await mock.clearOutsideContentLock({ userConfirmed: true })).locked).toBe(false);
+    expect((await mock.getOutsideContentLock()).locked).toBe(false);
   });
 
   it("implements every Transport method and exposes the release-check marker", () => {
@@ -107,6 +146,14 @@ describe("MockTransport", () => {
     );
   });
 
+  it("createContract supersedes the agent's previous active contract and no other", async () => {
+    const transport = new MockTransport();
+    const created = await transport.createContract({ agentId: AGENT, name: "c", rules: [GOOD_RULE], userConfirmed: true });
+    expect((await transport.listContracts({ agentId: AGENT, status: "active" })).map((c) => c.id)).toEqual([created.id]);
+    const previous = (await transport.listContracts({ status: "superseded" })).find((c) => c.id === ACTIVE_CONTRACT);
+    expect(previous).toMatchObject({ status: "superseded", provenance: "mock" });
+  });
+
   it("validateContract is valid except for the one documented trigger name", async () => {
     const transport = new MockTransport();
     expect(await transport.validateContract({ agentId: AGENT, name: "c", rules: [GOOD_RULE] })).toEqual({
@@ -142,6 +189,18 @@ describe("MockTransport", () => {
       "contract_invalid",
     );
     await expectCode(transport.generateProposedContract({ agentId: "agt_missing", intent: "x" }), "not_found");
+  });
+
+  it("listContracts never returns a generated proposal, but the permission diff still finds it", async () => {
+    const transport = new MockTransport();
+    const proposal = await transport.generateProposedContract({ agentId: AGENT, intent: "read docs" });
+    expect((await transport.listContracts({})).map((c) => c.id)).not.toContain(proposal.id);
+    expect((await transport.listContracts({ agentId: AGENT, status: "proposed" })).map((c) => c.id)).not.toContain(
+      proposal.id,
+    );
+    await expect(transport.calculatePermissionDiff({ targetContractId: proposal.id })).resolves.toMatchObject({
+      contractId: proposal.id,
+    });
   });
 
   it("calculatePermissionDiff returns a labelled graph and checks both contract ids", async () => {
@@ -258,6 +317,15 @@ describe("MockTransport", () => {
       cursor = page.nextCursor ?? undefined;
     } while (cursor !== undefined);
     expect(seen).toEqual(all.map((e) => e.id));
+  });
+
+  it("decision events carry their PolicyDecision in details.decision", async () => {
+    const { items } = await new MockTransport().getAuditHistory({ limit: 200 });
+    const decisions = items.filter((e) => e.category === "decision");
+    expect(decisions.length).toBeGreaterThan(0);
+    for (const event of decisions) {
+      expect(event.details?.decision).toMatchObject({ id: event.decisionId, provenance: "mock" });
+    }
   });
 
   it("exportEvidenceReport echoes the requested format and checks session ids", async () => {

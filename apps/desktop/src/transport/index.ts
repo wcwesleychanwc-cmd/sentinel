@@ -14,5 +14,9 @@ export async function createTransport(): Promise<Transport> {
   if (MOCK_MODE) {
     return new (await import("./mock")).MockTransport();
   }
+  // Only inside the Tauri webview. A plain browser never gets a backend, and never the mock.
+  if (typeof window !== "undefined" && "__TAURI_INTERNALS__" in window) {
+    return new (await import("./tauri")).TauriTransport();
+  }
   return unavailableTransport;
 }

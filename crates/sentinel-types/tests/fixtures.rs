@@ -11,7 +11,7 @@ use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
-const FIXTURES: [&str; 12] = [
+const FIXTURES: [&str; 16] = [
     "Agent",
     "SecurityContract",
     "ActionRequest",
@@ -23,7 +23,11 @@ const FIXTURES: [&str; 12] = [
     "EvidenceReport",
     "AppStatus",
     "LocalModelStatus",
+    "AiAccountStatus",
     "EnforcementCapabilities",
+    "DrillReport",
+    "OutsideContentLock",
+    "RuleUsage",
 ];
 
 fn fixture_dir() -> PathBuf {
@@ -92,10 +96,14 @@ fixture_test!(permission_graph_fixture_round_trips, PermissionGraph);
 fixture_test!(evidence_report_fixture_round_trips, EvidenceReport);
 fixture_test!(app_status_fixture_round_trips, AppStatus);
 fixture_test!(local_model_status_fixture_round_trips, LocalModelStatus);
+fixture_test!(ai_account_status_fixture_round_trips, AiAccountStatus);
 fixture_test!(
     enforcement_capabilities_fixture_round_trips,
     EnforcementCapabilities
 );
+fixture_test!(drill_report_fixture_round_trips, DrillReport);
+fixture_test!(outside_content_lock_fixture_round_trips, OutsideContentLock);
+fixture_test!(rule_usage_fixture_round_trips, RuleUsage);
 
 #[test]
 fn every_provenance_is_mock_or_simulated() {

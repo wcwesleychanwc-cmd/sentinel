@@ -2,7 +2,7 @@
 
 Guidance for AI coding agents and developers working in SENTINEL: an independent, local-first, cross-platform security control for AI agents. First supported agent: Claude Code.
 
-**Current state: Phase 0. Nothing is enforced yet.** Do not describe any capability as working until its tests pass (see [TESTING.md](TESTING.md)).
+**Current state: working prototype (see [STATUS.md](STATUS.md)).** The decision path runs and is tested with a simulated session. There is no OS isolation, and no platform is verified as protected. Do not describe any capability as working until its tests pass (see [TESTING.md](TESTING.md)).
 
 ## Ownership
 

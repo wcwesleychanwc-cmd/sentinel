@@ -6,6 +6,7 @@
 //! `/ws/src/main.rs`, `example.com:443`, `git`. Examples it rejects: `/ws/../etc`, `example.com`
 //! (no port), `rm;ls`.
 
+use std::collections::VecDeque;
 use std::fmt;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
@@ -19,6 +20,8 @@ const MAX_RESOURCE_BYTES: usize = 4096;
 const MAX_HOST_BYTES: usize = 253;
 const MAX_LABEL_BYTES: usize = 63;
 const MAX_NAME_BYTES: usize = 255;
+/// Symlinks followed while collecting aliases; the kernel's own limit is about this.
+const MAX_LINKS: usize = 40;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NormalizeError {
@@ -52,7 +55,7 @@ impl std::error::Error for NormalizeError {}
 fn is_format_char(c: char) -> bool {
     matches!(c, '\u{AD}' | '\u{600}'..='\u{605}' | '\u{61C}' | '\u{6DD}' | '\u{70F}' | '\u{8E2}'
         | '\u{180E}' | '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}'
-        | '\u{2060}'..='\u{2064}' | '\u{2066}'..='\u{206F}' | '\u{FEFF}'
+        | '\u{2060}'..='\u{206F}' | '\u{FEFF}'
         | '\u{FFF9}'..='\u{FFFB}' | '\u{110BD}' | '\u{110CD}' | '\u{E0001}' | '\u{E0020}'..='\u{E007F}')
 }
 
@@ -80,6 +83,32 @@ fn valid_abs(s: &str) -> bool {
         }
 }
 
+fn segments(p: &str) -> impl DoubleEndedIterator<Item = &str> {
+    p.split('/').filter(|s| !s.is_empty() && *s != ".")
+}
+
+/// `..` collapsed as text, the way Claude Code's Grep and Glob read a path.
+fn collapse(p: &str) -> String {
+    let mut out = Vec::new();
+    for seg in segments(p) {
+        if seg == ".." {
+            out.pop();
+        } else {
+            out.push(seg);
+        }
+    }
+    format!("/{}", out.join("/"))
+}
+
+/// `requested` as written, below `cwd` when it is relative. Nothing is resolved.
+fn join(requested: &str, cwd: &str) -> String {
+    if requested.starts_with('/') {
+        requested.to_string()
+    } else {
+        format!("{}/{requested}", cwd.trim_end_matches('/'))
+    }
+}
+
 /// The directory the agent may touch. `root` is canonical.
 #[derive(Debug, Clone)]
 pub struct Workspace {
@@ -101,6 +130,11 @@ impl Workspace {
         Ok(Self { root })
     }
 
+    /// The canonical root.
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
     /// Resolves `p` (absolute, lexically clean) through symlinks to a canonical path that need not
     /// fully exist: the longest existing prefix is canonicalized and the rest is appended.
     fn resolve(&self, p: &str) -> Result<PathBuf, NormalizeError> {
@@ -110,10 +144,7 @@ impl Workspace {
         if !p.starts_with('/') {
             return Err(NormalizeError::NotAbsolute);
         }
-        let segs: Vec<&str> = p
-            .split('/')
-            .filter(|s| !s.is_empty() && *s != ".")
-            .collect();
+        let segs: Vec<&str> = segments(p).collect();
         for k in (0..=segs.len()).rev() {
             let prefix = format!("/{}", segs[..k].join("/"));
             match Path::new(&prefix).canonicalize() {
@@ -146,8 +177,29 @@ impl Workspace {
         }
     }
 
+    /// True if `normalized` (from `normalize_file`) is in a `.claude` directory below the root, or in whatever the
+    /// root's `.claude` or its settings files link to. The hook is registered there, so a write could turn it off.
+    pub fn is_agent_settings(&self, normalized: &str) -> bool {
+        let path = Path::new(normalized);
+        let named = path.strip_prefix(&self.root).is_ok_and(|rel| {
+            rel.components()
+                .any(|c| c.as_os_str().eq_ignore_ascii_case(".claude"))
+        });
+        named
+            || [
+                ".claude",
+                ".claude/settings.json",
+                ".claude/settings.local.json",
+            ]
+            .iter()
+            .filter_map(|p| self.root.join(p).canonicalize().ok())
+            .any(|target| path.starts_with(target))
+    }
+
     /// Normalizes a file path for `normalizedResource`. Relative paths resolve against `cwd`,
-    /// which must be absolute and inside the workspace. `~` is not expanded.
+    /// which must be absolute and inside the workspace. `~` is not expanded. A path with `..`
+    /// must resolve the same whether `..` follows symlinks or is collapsed as text first: tools
+    /// differ, so a path that means two places is `Malformed`.
     ///
     /// shortcut: this is a check at one moment. A symlink swapped in after it (TOCTOU) defeats
     /// it. OS-level enforcement (P4-D1-02) is the real boundary. Upgrade when that lands.
@@ -163,12 +215,82 @@ impl Workspace {
             format!("{}/{requested}", base.trim_end_matches('/'))
         };
         let out = self.resolve_inside(&full)?;
+        let raw = join(requested, cwd);
+        if segments(&raw).any(|s| s == "..")
+            && !self.resolve(&collapse(&raw)).is_ok_and(|p| p == out)
+        {
+            return Err(NormalizeError::Malformed);
+        }
         let out = out.to_str().ok_or(NormalizeError::Malformed)?;
         if valid_abs(out) {
             Ok(out.to_string())
         } else {
             Err(NormalizeError::Malformed)
         }
+    }
+
+    /// Every other name `requested` passes through: the path as it reads at each symlink on the way.
+    /// `normalize_file` returns only the target, so a rule that names a link needs these too.
+    /// Only names below the root are returned. One the evaluator cannot read is an error.
+    pub fn aliases(&self, requested: &str, cwd: &str) -> Result<Vec<String>, NormalizeError> {
+        let normalized = self.normalize_file(requested, cwd)?;
+        let raw = join(requested, cwd);
+        let mut out = Vec::new();
+        self.walk(&raw, &mut out)?;
+        if segments(&raw).any(|s| s == "..") {
+            self.walk(&collapse(&raw), &mut out)?;
+        }
+        out.retain(|a| *a != normalized);
+        out.sort();
+        out.dedup();
+        Ok(out)
+    }
+
+    /// Follows `path` one segment at a time, keeping `current` canonical.
+    fn walk(&self, path: &str, out: &mut Vec<String>) -> Result<(), NormalizeError> {
+        let mut rest: VecDeque<String> = segments(path).map(str::to_owned).collect();
+        let (mut current, mut links) = (PathBuf::from("/"), 0);
+        while let Some(seg) = rest.pop_front() {
+            if seg == ".." {
+                current.pop();
+                continue;
+            }
+            let next = current.join(&seg);
+            match std::fs::symlink_metadata(&next) {
+                Ok(m) if m.is_symlink() => {
+                    links += 1;
+                    if links > MAX_LINKS {
+                        return Err(NormalizeError::Io);
+                    }
+                    let mut alias = next.clone();
+                    alias.extend(&rest);
+                    // A rule cannot spell a name with `..` in it, so judge what it collapses to.
+                    let alias = collapse(alias.to_str().ok_or(NormalizeError::Malformed)?);
+                    if Path::new(&alias).starts_with(&self.root) {
+                        if !valid_abs(&alias) {
+                            return Err(NormalizeError::Malformed);
+                        }
+                        out.push(alias);
+                    }
+                    let target = std::fs::read_link(&next).map_err(|_| NormalizeError::Io)?;
+                    let target = target.to_str().ok_or(NormalizeError::Malformed)?;
+                    if target.starts_with('/') {
+                        current = PathBuf::from("/");
+                    }
+                    for s in segments(target).rev() {
+                        rest.push_front(s.to_owned());
+                    }
+                }
+                // Canonical spelling, so a case variant of the root still counts as inside it.
+                Ok(_) => current = next.canonicalize().map_err(|_| NormalizeError::Io)?,
+                // Nothing below here exists, so there is no further link.
+                Err(e) if matches!(e.kind(), ErrorKind::NotFound | ErrorKind::NotADirectory) => {
+                    break;
+                }
+                Err(_) => return Err(NormalizeError::Io),
+            }
+        }
+        Ok(())
     }
 }
 
@@ -237,9 +359,11 @@ pub fn normalize_shell(command_line_or_program: &str) -> Result<String, Normaliz
         ';', '&', '|', '`', '$', '(', ')', '<', '>', '\n', '\r', '\\',
     ];
     let s = command_line_or_program;
+    // Control and format characters would disguise the command on the approval card.
     if s.contains(META)
-        || s.chars()
-            .any(|c| c.is_whitespace() && c != ' ' && c != '\t')
+        || s.chars().any(|c| {
+            c != ' ' && c != '\t' && (c.is_whitespace() || c.is_control() || is_format_char(c))
+        })
     {
         return Err(NormalizeError::Malformed);
     }

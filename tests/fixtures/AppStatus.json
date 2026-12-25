@@ -1,12 +1,12 @@
 [
   {
-    "schemaVersion": "0.4.0",
+    "schemaVersion": "0.5.0",
     "backendVersion": "0.1.0-mock",
     "platform": "windows_wsl2",
     "enforcement": {
       "platform": "windows_wsl2",
       "capabilities": [
-        { "name": "action_authorization", "status": "enforced", "verified": false, "notes": "Mock fixture: not verified" },
+        { "name": "action_authorization", "status": "advisory", "verified": false, "notes": "Mock fixture: not verified" },
         { "name": "file_access_control", "status": "advisory", "verified": false, "notes": "Advisory only; not verified" },
         { "name": "network_egress_control", "status": "unsupported", "verified": false },
         { "name": "process_isolation", "status": "unsupported", "verified": false },

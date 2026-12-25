@@ -4,9 +4,10 @@
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::redact::redact_secrets;
 use sentinel_types::{
-    ActionRequest, ApprovalRequest, ApprovalStatus, Effect, ErrorCode, ListApprovalsRequest,
-    Resolution,
+    ActionKind, ActionRequest, ApprovalRequest, ApprovalStatus, Effect, ErrorCode,
+    ListApprovalsRequest, Resolution,
 };
 
 /// Default approval window in seconds (INTERFACES.md: 2 minutes).
@@ -22,6 +23,8 @@ pub enum ApprovalError {
     Expired,
     InvalidWindow,
     InvalidTime,
+    /// A file or network action without `normalized_resource`: the card could not name what is opened.
+    MissingResource,
 }
 
 impl ApprovalError {
@@ -31,7 +34,9 @@ impl ApprovalError {
             Self::NotFound => ErrorCode::NotFound,
             Self::Duplicate | Self::NotPending => ErrorCode::Conflict,
             Self::Expired => ErrorCode::ApprovalExpired,
-            Self::InvalidWindow | Self::InvalidTime => ErrorCode::InvalidArgument,
+            Self::InvalidWindow | Self::InvalidTime | Self::MissingResource => {
+                ErrorCode::InvalidArgument
+            }
         }
     }
 }
@@ -47,7 +52,9 @@ pub struct ApprovalQueue {
 impl ApprovalQueue {
     /// Opens a pending approval for `action`. The window defaults to 120 seconds and must be 1 to 600.
     /// The approval inherits the action's provenance.
-    /// shortcut: summary is the raw action kind and resource, not plain language. Replace it with the UI copy in P3-D2-01.
+    /// For file and network actions `summary` shows `normalized_resource` unredacted, so it names what is
+    /// really opened. Other resources are redacted best-effort with [`redact_secrets`].
+    /// shortcut: summary is the action kind and resource, not plain language. Replace it with the UI copy in P3-D2-01.
     pub fn request(
         &mut self,
         approval_id: String,
@@ -60,11 +67,28 @@ impl ApprovalQueue {
             return Err(ApprovalError::InvalidWindow);
         }
         let expires_at = add_secs(now, window)?;
+        let summary = match action.action_kind {
+            ActionKind::FileRead
+            | ActionKind::FileWrite
+            | ActionKind::FileDelete
+            | ActionKind::NetworkConnect => action
+                .normalized_resource
+                .clone()
+                .ok_or(ApprovalError::MissingResource)?,
+            ActionKind::ShellExec | ActionKind::McpCall | ActionKind::SecretAccess => {
+                let shown = redact_secrets(&action.resource);
+                if shown == action.resource {
+                    shown
+                } else {
+                    format!("{shown} (*** marks hidden text)")
+                }
+            }
+        };
         let approval = ApprovalRequest {
             id: approval_id.clone(),
             action_id: action.id.clone(),
             session_id: action.session_id.clone(),
-            summary: format!("{:?} {}", action.action_kind, action.resource),
+            summary: format!("{:?} {summary}", action.action_kind),
             status: ApprovalStatus::Pending,
             requested_at: now.to_owned(),
             expires_at,
@@ -161,6 +185,15 @@ impl ApprovalQueue {
                     .is_none_or(|session_id| approval.session_id == session_id)
             })
             .collect()
+    }
+
+    /// Voids one approval that was never used, because what it approved is no longer what would run.
+    pub fn cancel(&mut self, id: &str) {
+        if let Some(approval) = self.approvals.get_mut(id)
+            && !self.used.contains(id)
+        {
+            approval.status = ApprovalStatus::Expired;
+        }
     }
 
     /// Voids every pending approval, and every approved one not yet consumed, for a session that stopped or was

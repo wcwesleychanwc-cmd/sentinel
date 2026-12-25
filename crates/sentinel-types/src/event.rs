@@ -45,7 +45,8 @@ pub struct SecurityEvent {
     pub decision_id: Option<String>,
     /// Redacted.
     pub message: String,
-    /// Redacted. Per-category schema TBD.
+    /// Redacted. Per-category schema in INTERFACES.md: `{ decision: PolicyDecision }` for `decision`,
+    /// `{ approvalId, status }` for `approval`.
     #[serde(skip_serializing_if = "Option::is_none", default)]
     #[ts(optional, type = "Record<string, unknown>")]
     pub details: Option<serde_json::Map<String, serde_json::Value>>,

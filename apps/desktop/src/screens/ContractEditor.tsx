@@ -9,6 +9,7 @@ import type {
 } from "@sentinel/shared-types";
 import { ConfirmControl } from "../components/ConfirmControl";
 import { errorLine } from "../components/errorLine";
+import { useReturnFocus } from "../components/useReturnFocus";
 import {
   addRule,
   emptyDraft,
@@ -20,6 +21,7 @@ import {
   type FieldErrors,
   type RuleDraft,
 } from "../contracts/editor";
+import { REPLACE_CONSEQUENCE } from "../contracts/consequence";
 
 const EFFECTS: Effect[] = ["allow", "deny", "require_approval"];
 const ACTION_KINDS: ActionKind[] = [
@@ -31,10 +33,10 @@ const ACTION_KINDS: ActionKind[] = [
   "mcp_call",
   "secret_access",
 ];
-const RULES_NOTE = "Rules you don't list are denied. The backend checks every rule; this screen does not.";
+const RULES_NOTE = "Anything no rule allows is denied. The backend checks every rule; this screen does not.";
+const RESOURCE_NOTE = "Resource examples: /ws/src/** for files, git for a command, api.example.com:443 for a site.";
 const INTENT_HINT = "Used to explain the contract. Never logged.";
-const CREATE_CONSEQUENCE =
-  "Creating makes this contract active. A session can then run under these rules. Generating or editing a contract does not authorize anything until you confirm here.";
+const CREATE_CONSEQUENCE = `${REPLACE_CONSEQUENCE} Check every rule first.`;
 // Shown when the backend says "invalid" without saying where, so a rejection never looks like a pass.
 const NOT_ACCEPTED = "The backend did not accept this contract.";
 const NO_ERRORS: FieldErrors = { form: [], byKey: {}, byField: {} };
@@ -194,6 +196,7 @@ export function ContractEditor({
   const [createError, setCreateError] = useState("");
   const [focusKey, setFocusKey] = useState<string | null>(null);
   const addRef = useRef<HTMLButtonElement>(null);
+  const checkRef = useReturnFocus<HTMLButtonElement>(check.state === "checking");
 
   useEffect(() => {
     let active = true;
@@ -261,9 +264,11 @@ export function ContractEditor({
   const statusText =
     check.state === "checking"
       ? "Checking…"
-      : check.state === "done" && check.valid
-        ? "The backend found no problems."
-        : "";
+      : check.state !== "done"
+        ? ""
+        : check.valid
+          ? "The backend found no problems."
+          : "The check did not pass. See the errors above.";
   const formErrors = formMessages(view);
   const nameErrors = view.byField.name ?? [];
   const agentErrors = view.byField.agentId ?? [];
@@ -342,6 +347,7 @@ export function ContractEditor({
 
       <h3>Rules</h3>
       <p className="hint">{RULES_NOTE}</p>
+      <p className="hint">{RESOURCE_NOTE}</p>
       {draft.rules.map((rule, index) => (
         <RuleGroup
           key={rule.key}
@@ -367,7 +373,7 @@ export function ContractEditor({
         {statusText}
       </output>
       <div className="editor-actions">
-        <button type="button" className="button" disabled={busy} onClick={() => void runCheck()}>
+        <button type="button" className="button" ref={checkRef} disabled={busy} onClick={() => void runCheck()}>
           {check.state === "checking" ? "Checking…" : "Check with backend"}
         </button>
         <ConfirmControl

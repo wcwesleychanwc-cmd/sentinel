@@ -308,3 +308,66 @@ fn file_backed_log_persists_across_reopen_in_wal_mode() {
     let expected: Vec<SecurityEvent> = (0..3).rev().map(|n| event(n, None)).collect();
     assert_eq!(page.items, expected);
 }
+
+/// Threat T23: the database and its WAL sidecars are owner-only, both when new and when an existing file is looser.
+#[cfg(unix)]
+#[test]
+fn database_files_are_owner_only() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let db = TempDb::new("mode");
+    let mode = |suffix: &str| {
+        let path = format!("{}{suffix}", db.0.display());
+        std::fs::metadata(path)
+            .expect("metadata")
+            .permissions()
+            .mode()
+            & 0o777
+    };
+    {
+        let log = AuditLog::open(&db.0).expect("open");
+        log.append(&event(1, None)).expect("append");
+        for suffix in ["", "-wal", "-shm"] {
+            assert_eq!(mode(suffix), 0o600, "new file {suffix:?}");
+        }
+    }
+    std::fs::set_permissions(&db.0, std::fs::Permissions::from_mode(0o644)).expect("loosen");
+    let log = AuditLog::open(&db.0).expect("reopen");
+    log.append(&event(2, None)).expect("append");
+    for suffix in ["", "-wal", "-shm"] {
+        assert_eq!(mode(suffix), 0o600, "existing file {suffix:?}");
+    }
+}
+
+/// Only allowed decisions of the asked contract count, and each rule is listed once.
+#[test]
+fn rule_usage_counts_allowed_decisions_of_one_contract() {
+    let log = AuditLog::open_in_memory().expect("log");
+    let decisions = [
+        ("ctr_a", "allow", json!(["rul_2", "rul_1"])),
+        ("ctr_a", "allow", json!(["rul_1"])),
+        ("ctr_a", "deny", json!(["rul_3"])),
+        ("ctr_b", "allow", json!(["rul_4"])),
+    ];
+    for (n, (contract, effect, rules)) in (0..).zip(decisions) {
+        let decision = json!({ "contractId": contract, "effect": effect, "matchedRuleIds": rules });
+        log.append(&SecurityEvent {
+            category: EventCategory::Decision,
+            details: json!({ "decision": decision }).as_object().cloned(),
+            ..event(n, Some(SESSION_A))
+        })
+        .expect("append");
+    }
+    // Not a decision, and a decision without details: neither may count or fail the query.
+    log.append(&event(8, Some(SESSION_A))).expect("append");
+    log.append(&SecurityEvent {
+        category: EventCategory::Decision,
+        ..event(9, Some(SESSION_A))
+    })
+    .expect("append");
+
+    let used = |id: &str| log.rule_usage(id).expect("usage");
+    assert_eq!(used("ctr_a"), (2, vec!["rul_1".into(), "rul_2".into()]));
+    assert_eq!(used("ctr_b"), (1, vec!["rul_4".into()]));
+    assert_eq!(used("ctr_none"), (0, Vec::new()));
+}

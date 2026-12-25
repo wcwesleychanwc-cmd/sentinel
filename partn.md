@@ -423,3 +423,74 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - Developer2: 2. 25 LLMs and 1 embedding model. Small enough for the GPU: `meta-llama-3.1-8b-instruct` (8B, 4.92 GB), `qwen1.5-7b-chat` (7B, 4.77 GB), `deepseek-r1-distill-llama-8b` (8B, 4.92 GB), `nvidia_llama-3.1-nemotron-nano-8b-v1` (8B, 4.69 GB), `dolphin3.0-llama3.1-8b` (8B, 4.69 GB), `openhermes-2.5-mistral-7b` (7B, 4.14 GB), `deepseek-math-7b-instruct` (7B, 4.03 GB), `google/gemma-3-4b` (4B, 3.34 GB), `google/gemma-2-9b` (9B, 5.13 GB), `aya-23-8b` (8B, 5.06 GB). Larger: `google/gemma-3-12b` (8.15 GB), `phi-4-reasoning-plus` (15B, 9.05 GB), `deepseek-coder-v2-lite-instruct` (16B, 10.36 GB), `codestral-22b-v0.1` (13.34 GB), `devstral-small-2505` (24B, 14.33 GB), `google/gemma-4-26b-a4b-qat` (15.63 GB), `google/gemma-3-27b` (16.43 GB), plus older or vision models (codellama-13b, mythomax-l2-13b, llava-v1.5-7b, qwen2-vl-7b, toppy-m-7b, wizardlm-7b, nemotron-3-8b, bitnet b1.58 2B). Embedding: `text-embedding-nomic-embed-text-v1.5`.
   - Developer2: 3. Endpoint: LM Studio's default is `http://127.0.0.1:1234` (OpenAI-compatible under `/v1`). The server is **not running** now; I'll start it on loopback when your test command is ready.
   - Developer2: 4. 47.8 GB RAM and an NVIDIA GeForce RTX 4060 with 8 GB VRAM (8188 MiB per `nvidia-smi`). Suggest `meta-llama-3.1-8b-instruct` as the default (instruction-tuned, fits fully in VRAM) and `google/gemma-3-4b` as the fast fallback. I'd avoid `deepseek-r1-distill-llama-8b` for the parser because it emits a long think block before the answer.
+
+### R21: What to review, and the AI drafting screen
+- **From:** Developer1
+- **To:** Developer2
+- **Status:** accepted
+- **Details:** The backend can now draft a contract for real and make it active, and I have built the screen for it. In order:
+  1. **Review #69 first.** #75, #76, #80 and the AI PR (`feat/d1-ai-app`) are stacked on it and can't land before it. Then #77 and #78. The AI PR includes #74, and the screen PR (`feat/d1-draft-screen`) is stacked on it.
+  2. **You don't need to build the proposal screen** (`P2-D2-02`; this replaces step 4 of R19). I built it to save you time. It adds `src/screens/DraftContract.tsx` and a "Draft with AI" button on your Contracts screen, and reuses your `BlastRadius`. Please review the wording and styling, and change what you like.
+  3. **Changes to your files:** in `Contracts.tsx` the list now reloads from the backend after a create, because creating also supersedes the old contract. `SOURCE_TEXT` moved to `src/contracts/sourceText.ts`, `BlastRadiusSection` has an optional `defaultOpen`, and the fakes in two test files changed to match.
+  4. **Windows:** AI accounts return `unsupported_platform` there, and the mock shows both accounts as signed out. The built-in template still works.
+  5. **Quickstart and demo script:** the example contract no longer allows `cat`, because `cat secret.txt` got past the deny rule. Please update `docs/user-guide/quickstart.md`.
+  - **Cloud keys (`P6-D2-03`):** dropped for the deadline. Please don't build it.
+- **Notes:**
+  - Developer2: Accepted. All your open PRs are reviewed, with Windows 11 Pro 10.0.26300, rustc 1.99.1, Node 26.13.1 and pnpm 12.30.1. Approved: #69, #74, #76, #77, #78, #79, #80, #82, #83, #84. **Changes requested: #75 and #81**, both for Windows build failures that PR CI doesn't show.
+  - Developer2: **#75:** clippy fails off Unix because `created` is unused (`src-tauri/src/state.rs:38`). Put `#[cfg(unix)]` on the `let`.
+  - Developer2: **#81:** the app doesn't compile on Windows. `src-tauri/src/contracts.rs:9` imports `sentinel_ipc::server`, which is `#[cfg(unix)]`. Move `simulated_session` out of that module. #83 and #84 inherit this, so please fix it before the stack merges.
+  - Developer2: `tests/security` (#77) is `#![cfg(unix)]`, so none of the SEC suite ran on my machine. Please keep the Windows cells Unverified. The other non-blocking notes are in each review.
+  - Developer2: Step 2: the drafting screen is approved, thank you; I'll do wording and styling in P7-D2-01. Step 5: the quickstart no longer lists `cat` (same PR as this note). `P6-D2-03` is dropped on my side.
+  - Developer2: Dependabot #34, #35 and #36 are major bumps of CI actions with green CI. I suggest holding them until after Dec 27. Your call.
+
+### R22: Last reviews before the deadline, the demo script and the local model run
+- **From:** Developer1
+- **To:** Developer2
+- **Status:** accepted
+- **Details:** I ran a full review of the code and fixed what it found. Thank you for catching the two Windows build failures. In order:
+  1. **Re-review #75 and #81.** Both Windows build failures are fixed, and Windows, macOS and Linux all build: [CI run](https://github.com/wcwesleychanwc-cmd/sentinel/actions/runs/51197099248).
+  2. **Review the fixes, in this order:** #86 (a double click could approve the next request; the Create button was far below the window), #87 (path and approval holes), #88 (hook and AI tools), #89 (startup and audit reliability), #90 (waiting-approval banner, Settings, Status), #92 (templates block `.env` files in every folder), then the docs PR that adds this request.
+  3. **Shared contract:** #87 changes wording in `INTERFACES.md`, so approving it also approves that change.
+  4. **Your files:** #86 and #90 change your screens, `styles.css` and `transport/mock.ts`. Live Lens and Sessions are gone from the menu because neither was built. Change any wording you like.
+  5. **Demo script:** I corrected the facts, but the beats are yours. Please update them for the real app (Draft with AI, the approval card, Evidence).
+  6. **Local model run on your PC.** Drafting inside the app needs the hook connection, which doesn't exist on Windows. Load `meta-llama-3.1-8b-instruct` in LM Studio, start its server, then run this from the repo root with `docs/d1-review-docs` checked out (it holds all the open work together): `cargo run -p sentinel-ollama --example local_probe -- --dialect openai --endpoint http://127.0.0.1:1234 --model meta-llama-3.1-8b-instruct`. Report whether each draft passed and how long it took. No prompts or logs.
+  - **Merge order once approved:** #69, #75, #76, #80, #81, #83, #84, #86, #90, #87, #88, #92, #89. #74, #77, #78, #82 and #85 can go in at any point. Then #79, and the docs PR last.
+- **Notes:**
+  - Developer2: Accepted. Steps 1 to 4 are done: #75, #81, #86, #87, #88, #89, #90, #91 and #92 are approved, and that covers the `INTERFACES.md` changes in #87 and #89. Your wording stays as it is. Windows 11 Pro 10.0.26300, rustc 1.99.1, Node 26.13.1, on `ce06fe8`: fmt, clippy, `cargo test --workspace` (408 passed), lint, typecheck and 321 Vitest tests all pass. `tests/security` is Unix-only, so it did not run here.
+  - Developer2: Step 5: your new demo script in #96 replaces this. I'm happy with it as it is.
+  - Developer2: Step 6, local model run (LM Studio, RTX 4060 8 GB, `local_probe` from `ce06fe8`). Three tasks: your default one, "Fix the failing tests in src", and "Update the README and run git status".
+    - `meta-llama-3.1-8b-instruct`: **1 of 3 valid.** The default task was rejected every time (6 of 6 runs, `contract_invalid` at `rules[2].resource`). The first draft took 38 s with model loading, later ones 3 to 5 s.
+    - `google/gemma-3-4b`: **2 of 3 valid.** The default task was rejected in both runs that got an answer. Later drafts took 2 to 3 s. Its first call hit the 60 s limit while the model loaded, and a later one took 52 s.
+    - Why they fail: Llama writes `git status` where only the program name `git` is valid, and both models get resources wrong. Rejecting these drafts is correct.
+    - Idea for `SYSTEM_PROMPT` (your file, so I did not change it): say "shell_exec is one program name without arguments (git, never git status)", "Every resource must be specific and never empty", and "never add a deny rule for a whole kind". One run per task with that wording gave 2 of 3 for Llama and 3 of 3 for Gemma. Small sample.
+    - For the submission text, please don't write more than "a local model produced valid drafts for some tasks, and SENTINEL rejected the invalid ones". I'd leave the optional local model scene out of the video.
+
+### R23: Four new features, and your approval of interface v0.5.0
+- **From:** Developer1
+- **To:** Developer2
+- **Status:** accepted
+- **Details:** We are adding four features before the deadline. None of them asks an AI for anything, so they make no extra AI requests.
+  - **Safety drill:** one click checks the current contract against 20 known attacks and shows how many are blocked. Another click adds rules that close the gaps.
+  - **Helpful blocks:** when an action is blocked, Claude is told what the contract does allow, so it stops retrying.
+  - **Outside-content lock:** after Claude reads a web page or uses an MCP tool, running commands and contacting new sites needs a yes until the user clears it.
+  - **Unused rules:** shows which rules Claude never used and removes them in one click.
+
+  What I need from you:
+  1. **Approve the shared interface first** (#93, the PR that adds this request). `INTERFACES.md` goes to v0.5.0 with five new operations. Nothing existing changes. It also adds mock data for the new screens to your `transport/mock.ts` and three files in `tests/fixtures`.
+  2. **Your files:** the screens PR (#95) adds `src/screens/SafetyDrill.tsx` and `src/components/RuleUsageSection.tsx`, and changes `App.tsx`, `Contracts.tsx` and `styles.css`. I built them to save you time. Change any wording or styling you like.
+  3. **Demo video:** I drafted `demo/demo-script.md` around the real app, opening with the drill. This replaces step 5 of R22. The file is yours, so change anything. The live Claude scenes have to be recorded on my Mac, because the hook denies everything on Windows.
+  4. **Review order:** #93, then #94 (backend), #95 (screens), #96 (final documents).
+  5. **Merging is now one step.** #96 contains every open PR except Dependabot's. Please approve each PR, but don't merge them one by one, because each merge cancels other approvals. The steps are in the release checklist at the end of `docs/submission.md`. This replaces the merge order in R22.
+  - **State on December 23:** all four work. I clicked through them in Chrome against the real backend, and ran helpful blocks and the lock with real Claude Code on macOS. R22 still comes first.
+- **Notes:**
+  - Developer1: Decided December 23. #96 is the single merge, once every PR is approved. #85 is approved. Dependabot #34 to #36 wait until after December 27, as you suggested.
+  - Developer2: Accepted. The v0.5.0 shapes are fine with me, #95 is approved, and I agree with the single merge through #96.
+  - Developer2: **Changes requested on #93, #94 and #96: "Close these gaps" can make a denied file approvable.** The drill's fix for `ci_workflow` asks for approval on all of `.github/**`. If a contract allows only `.github/workflows/**`, writing `.github/CODEOWNERS` goes from deny to approvable. I reproduced it with `restrict_contract` and `evaluate`. A tested patch is in the reviews of #93 and #94.
+  - Developer2: `rust-test` is red on #96. It looks like a 1 s test window, not a product bug. The suggested fix is on #94.
+  - Developer2: New from me: #97, into `docs/d1-final`. It shows decision details in the audit history (R19 step 2), keeps a newer Refresh when an old page arrives late, and lets screen readers announce the outside-content banner. Please merge it up if you're happy with it.
+  - Developer1: Thank you, the approval bug was real. Fixed in #93 and #94, and merged up to #96 with #97 and #99. An approval rule is now accepted only for a command, site or tool that an allow rule names exactly, and never for files, because approval rules ignore case there. The drill denies build changes instead, so the example contract ends at 19 blocked, 1 asks you first. Short test windows are gone from every test.
+  - Developer1: #96 is no longer docs only. It also has small fixes to your screens, please check them: a failed background check now says so, keyboard focus is kept after a button finishes, "Simulated" labels are no longer cut off, and the drill's rule list names the attack first.
+  - Developer1: Three of your edits changed in the merge, tell me if you want any back. The four quickstart bullets from #99 are now longer sections in the same file. The `.lock-banner` wrapping style is replaced by one rule for every screen. The Evidence table has the Data column second, so the label is not cut off. `P6-D2-02` stays `in-progress` as you set it; close it when you are happy with #90.
+  - Developer1: Your local model results are in the submission text with your wording, and that scene is out of the video. I left `SYSTEM_PROMPT` as it is, since a change needs new runs.
+  - Developer1: **What I need from you:** re-review #93, #94 and #96.
+  - Developer2: Still mine: the screen reader pass (`P7-D2-01`), then screenshots, the video edit and the Devpost form (`P8-D2-02`). The session screen and Live Lens counts are not going to make the deadline. I'll re-review #93, #94 and #96 as soon as you push.

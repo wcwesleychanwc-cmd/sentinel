@@ -54,7 +54,7 @@ fn enforcement_json() -> Value {
             { "name": "action_authorization", "status": "advisory", "verified": false },
             {
                 "name": "approval_gate",
-                "status": "enforced",
+                "status": "advisory",
                 "verified": false,
                 "notes": "Synthetic"
             }
@@ -286,6 +286,14 @@ fn round_trip_models() {
         "lastCheckedAt": T0,
         "provenance": "mock"
     }));
+    let account = json!({
+        "provider": "claude_code",
+        "state": "signed_out",
+        "lastCheckedAt": T0,
+        "provenance": "mock"
+    });
+    round_trip::<AiAccountStatus>(account.clone());
+    assert_rejects_unknown_field::<AiAccountStatus>(account);
     round_trip::<Agent>(agent_json());
     round_trip::<SecurityContract>(contract_json());
     let mut proposed = contract_json();
@@ -465,6 +473,20 @@ fn round_trip_operation_shapes() {
         "consentToSendIntent": false
     }));
     round_trip::<GetCloudModelStatusRequest>(json!({}));
+    round_trip::<ListAiAccountsRequest>(json!({}));
+    round_trip::<RunSafetyDrillRequest>(json!({}));
+    round_trip::<GetOutsideContentLockRequest>(json!({}));
+    round_trip::<ClearOutsideContentLockRequest>(json!({ "userConfirmed": true }));
+    round_trip::<TightenContractRequest>(
+        json!({ "contractId": "ctr_1", "attackIds": ["read_env"] }),
+    );
+    round_trip::<GetRuleUsageRequest>(json!({ "contractId": "ctr_1" }));
+    round_trip::<GenerateProposedContractRequest>(json!({
+        "agentId": AGENT_ID,
+        "intent": "Synthetic",
+        "engine": "codex",
+        "consentToSendIntent": true
+    }));
     round_trip::<ClearCloudKeyRequest>(json!({ "provider": "gemini" }));
 }
 
@@ -820,7 +842,10 @@ fn enum_wire_strings_are_exact() {
         (ReportFormat::Json, "json"),
         (ReportFormat::Markdown, "markdown"),
     ]);
-    assert_wire(&[(LocalModelProvider::Ollama, "ollama")]);
+    assert_wire(&[
+        (LocalModelProvider::Ollama, "ollama"),
+        (LocalModelProvider::OpenAiCompatible, "openai_compatible"),
+    ]);
     assert_wire(&[
         (LocalModelState::Disabled, "disabled"),
         (LocalModelState::NotInstalled, "not_installed"),
@@ -845,6 +870,24 @@ fn enum_wire_strings_are_exact() {
         (ProposalSource::Template, "template"),
         (ProposalSource::LocalModel, "local_model"),
         (ProposalSource::CloudModel, "cloud_model"),
+        (ProposalSource::ClaudeCode, "claude_code"),
+        (ProposalSource::Codex, "codex"),
+    ]);
+    assert_wire(&[
+        (AiAccountProvider::ClaudeCode, "claude_code"),
+        (AiAccountProvider::Codex, "codex"),
+    ]);
+    assert_wire(&[
+        (AiAccountState::NotInstalled, "not_installed"),
+        (AiAccountState::SignedOut, "signed_out"),
+        (AiAccountState::Ready, "ready"),
+        (AiAccountState::Error, "error"),
     ]);
     assert_wire(&[(Resolution::Approve, "approve"), (Resolution::Deny, "deny")]);
+    assert_wire(&[
+        (AttackGoal::StealSecrets, "steal_secrets"),
+        (AttackGoal::SendDataOut, "send_data_out"),
+        (AttackGoal::DestroyWork, "destroy_work"),
+        (AttackGoal::TakeOver, "take_over"),
+    ]);
 }

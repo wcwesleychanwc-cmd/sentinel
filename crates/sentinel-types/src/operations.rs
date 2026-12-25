@@ -83,6 +83,10 @@ pub struct GenerateProposedContractRequest {
     #[serde(skip_serializing_if = "Option::is_none", default)]
     #[ts(optional)]
     pub cloud_provider: Option<CloudProvider>,
+    /// Required `true` for `claude_code` and `codex`: intent and workspace path leave the machine.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[ts(optional)]
+    pub consent_to_send_intent: Option<bool>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -282,6 +286,11 @@ impl fmt::Debug for ConfigureCloudModelRequest {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 #[ts(export)]
 pub struct GetCloudModelStatusRequest {}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export)]
+pub struct ListAiAccountsRequest {}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

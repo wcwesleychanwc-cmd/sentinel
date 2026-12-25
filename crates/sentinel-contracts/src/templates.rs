@@ -73,8 +73,8 @@ fn rule(
     }
 }
 
-/// Secret files at the workspace root that every template denies.
-const ROOT_SECRETS: &[&str] = &[
+/// Secret files that every template denies, in every folder of the workspace.
+const SECRET_FILES: &[&str] = &[
     ".env",
     ".env.local",
     ".env.development",
@@ -82,21 +82,21 @@ const ROOT_SECRETS: &[&str] = &[
     ".env.test",
 ];
 
-fn deny_root_secrets(
+fn deny_secret_files(
     ws: &str,
     action_kind: ActionKind,
 ) -> impl Iterator<Item = PolicyRuleInput> + '_ {
-    ROOT_SECRETS.iter().map(move |name| {
+    SECRET_FILES.iter().map(move |name| {
         rule(
             Effect::Deny,
             action_kind,
-            format!("{ws}/{name}"),
-            "Never touch workspace secret files",
+            format!("{ws}/**/{name}"),
+            "Never touch these .env files, in any folder",
         )
     })
 }
 
-// shortcut: only root .env files are denied. Globbed secret forms (.env.*, **/.env, *.pem, *.key, id_rsa*, id_ed25519*) are not valid resource syntax, so nested secrets stay readable, upgrade when the pattern syntax allows them.
+// shortcut: only the listed .env names are denied, so other secrets (.env.*, *.pem, *.key, id_rsa*, id_ed25519*) stay readable. Deny rules accept such globs, add them once the product decision to generate them is made.
 fn read_only_rules(ws: &str) -> Vec<PolicyRuleInput> {
     let mut rules = vec![rule(
         Effect::Allow,
@@ -104,7 +104,7 @@ fn read_only_rules(ws: &str) -> Vec<PolicyRuleInput> {
         format!("{ws}/**"),
         "Read files in the workspace",
     )];
-    rules.extend(deny_root_secrets(ws, ActionKind::FileRead));
+    rules.extend(deny_secret_files(ws, ActionKind::FileRead));
     rules
 }
 
@@ -136,8 +136,8 @@ fn edit_workspace_rules(ws: &str) -> Vec<PolicyRuleInput> {
             "Never delete git metadata",
         ),
     ]);
-    rules.extend(deny_root_secrets(ws, ActionKind::FileWrite));
-    rules.extend(deny_root_secrets(ws, ActionKind::FileDelete));
+    rules.extend(deny_secret_files(ws, ActionKind::FileWrite));
+    rules.extend(deny_secret_files(ws, ActionKind::FileDelete));
     rules
 }
 

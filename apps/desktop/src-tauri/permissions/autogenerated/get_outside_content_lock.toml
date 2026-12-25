@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-get-outside-content-lock"
+description = "Enables the get_outside_content_lock command without any pre-configured scope."
+commands.allow = ["get_outside_content_lock"]
+
+[[permission]]
+identifier = "deny-get-outside-content-lock"
+description = "Denies the get_outside_content_lock command without any pre-configured scope."
+commands.deny = ["get_outside_content_lock"]

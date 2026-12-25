@@ -201,6 +201,48 @@ fn disabled_rule_ignored() {
 }
 
 #[test]
+fn sec08_revoked_allow_rule_denies_with_revoked() {
+    let mut a = rule("a", Effect::Allow, FILE_READ, "/ws/a");
+    a.enabled = false;
+    let v = run(&req(FILE_READ, Some("/ws/a")), vec![a]);
+    assert_verdict(&v, Effect::Deny, ReasonCode::Revoked, &[]);
+}
+
+#[test]
+fn sec08_revoked_allow_does_not_block_another_enabled_allow() {
+    let mut a = rule("a", Effect::Allow, FILE_READ, "/ws/a");
+    a.enabled = false;
+    let rules = vec![a, rule("b", Effect::Allow, FILE_READ, "/ws/**")];
+    assert_verdict(
+        &run(&req(FILE_READ, Some("/ws/a")), rules),
+        Effect::Allow,
+        ReasonCode::ExplicitAllow,
+        &["b"],
+    );
+}
+
+#[test]
+fn sec08_explicit_deny_beats_revoked_allow() {
+    let mut a = rule("a", Effect::Allow, FILE_READ, "/ws/a");
+    a.enabled = false;
+    let rules = vec![a, rule("d", Effect::Deny, FILE_READ, "/ws/a")];
+    assert_verdict(
+        &run(&req(FILE_READ, Some("/ws/a")), rules),
+        Effect::Deny,
+        ReasonCode::ExplicitDeny,
+        &["d"],
+    );
+}
+
+#[test]
+fn disabled_allow_for_another_resource_is_still_no_matching_allow() {
+    let mut a = rule("a", Effect::Allow, FILE_READ, "/ws/b");
+    a.enabled = false;
+    let v = run(&req(FILE_READ, Some("/ws/a")), vec![a]);
+    assert_verdict(&v, Effect::Deny, ReasonCode::NoMatchingAllow, &[]);
+}
+
+#[test]
 fn other_action_kind_ignored() {
     let rules = vec![rule("w", Effect::Allow, ActionKind::FileWrite, "/ws/a")];
     assert_verdict(

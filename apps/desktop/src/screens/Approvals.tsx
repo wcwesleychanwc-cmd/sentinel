@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ApprovalRequest, ApprovalStatus, Transport } from "@sentinel/shared-types";
 import { errorLine } from "../components/errorLine";
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
@@ -11,9 +11,17 @@ const STATUS_TEXT: Record<ApprovalStatus, string> = {
 };
 const NOTE =
   "SENTINEL asks you before a risky action runs. Approving allows this one action once. If you don't answer in time, it is denied.";
+// An unanswered request is denied after two minutes, so new ones must appear without a click.
+export const POLL_MS = 2000;
+// Clicks are ignored for this long after the cards move, so a double click cannot answer the card that slides under it.
+const SETTLE_MS = 700;
 const LAPSED = "Expired — the action is denied.";
 
-type Load = { state: "loading" } | { state: "ready"; approvals: ApprovalRequest[] } | { state: "error"; text: string };
+// A ready list can carry the error of a failed check: the last good list stays on screen under it.
+type Load =
+  | { state: "loading" }
+  | { state: "ready"; approvals: ApprovalRequest[]; error?: string }
+  | { state: "error"; text: string };
 type Resolution = "approve" | "deny";
 
 /** m:ss, rounded up, never below 0:00. */
@@ -21,6 +29,10 @@ const formatLeft = (ms: number): string => {
   const seconds = Math.max(0, Math.ceil(ms / 1000));
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
 };
+
+/** A pending request whose window is still open. Its buttons are shown only while this holds. */
+const isOpen = (approval: ApprovalRequest, clock: number): boolean =>
+  approval.status === "pending" && Date.parse(approval.expiresAt) - clock > 0;
 
 function ApprovalCard({
   approval,
@@ -38,7 +50,7 @@ function ApprovalCard({
 }) {
   // Display only: the backend stays authoritative, and a refresh shows its status.
   const left = Date.parse(approval.expiresAt) - clock;
-  const open = approval.status === "pending" && left > 0;
+  const open = isOpen(approval, clock);
   const lapsed = approval.status === "pending" && left <= 0;
 
   return (
@@ -93,19 +105,64 @@ function ApprovalCard({
 }
 
 /** Lists approval requests. Shows the backend's answer only after it resolves. The UI never decides and never retries. */
-export function Approvals({ transport, now = Date.now }: { transport: Transport; now?: () => number }) {
+export function Approvals({
+  transport,
+  now = Date.now,
+  above = "",
+}: {
+  transport: Transport;
+  now?: () => number;
+  /** The banner text the app shows above this screen. A change moves the cards, so it starts the settle window. */
+  above?: string;
+}) {
   const [load, setLoad] = useState<Load>({ state: "loading" });
   const [reloads, setReloads] = useState(0);
+  const [checkedAt, setCheckedAt] = useState<number | undefined>(undefined);
+  // Bumped when a resolve starts and ends, so a list read before the answer never overwrites it.
+  const resolves = useRef(0);
   const [clock, setClock] = useState(now);
   const [sendingId, setSendingId] = useState<string | undefined>(undefined);
   const [notice, setNotice] = useState("");
   const [alert, setAlert] = useState("");
   const noticeRef = useRef<HTMLOutputElement>(null);
+  const alertRef = useRef<HTMLParagraphElement>(null);
+  // Each pending card as it is drawn, with whether its buttons show. Used to spot cards that move.
+  const pendingDrawn =
+    load.state === "ready"
+      ? load.approvals.filter((a) => a.status === "pending").map((a) => `${a.id}:${isOpen(a, clock)}`)
+      : [];
+  const shownPending = useRef<string[]>([]);
+  // performance.now(), not the countdown clock: tests freeze that clock, and the guard must still run.
+  const settledUntil = useRef(0);
+  const pollError = load.state === "ready" && load.error !== undefined;
+  const shownPollError = useRef(false);
+  const shownAbove = useRef(above);
 
   // A resolved card leaves the buttons that had focus, so move focus to the result.
   useEffect(() => {
     if (notice !== "") noticeRef.current?.focus();
   }, [notice]);
+
+  // The pressed button lost focus while it was disabled. The error takes it, never a button that could be pressed again.
+  useEffect(() => {
+    if (alert !== "") alertRef.current?.focus();
+  }, [alert]);
+
+  // Runs on every commit, before paint, so the guard starts with the new layout. An appended request
+  // keeps every earlier card in place, so it is not a move. An error line that appears or clears also
+  // pushes the cards down, so it starts the window too.
+  useLayoutEffect(() => {
+    if (
+      shownPending.current.some((key, i) => pendingDrawn[i] !== key) ||
+      shownPollError.current !== pollError ||
+      shownAbove.current !== above
+    ) {
+      settledUntil.current = performance.now() + SETTLE_MS;
+    }
+    shownPending.current = pendingDrawn;
+    shownPollError.current = pollError;
+    shownAbove.current = above;
+  });
 
   useEffect(() => {
     const id = setInterval(() => setClock(now()), 1000);
@@ -114,22 +171,35 @@ export function Approvals({ transport, now = Date.now }: { transport: Transport;
 
   useEffect(() => {
     let active = true;
-    transport.listApprovals({}).then(
-      (approvals) => {
-        if (!active) return;
-        setClock(now());
-        setLoad({ state: "ready", approvals });
-      },
-      (err: unknown) => {
-        if (active) setLoad({ state: "error", text: errorLine(err) });
-      },
-    );
+    let busy = false;
+    const check = async (): Promise<void> => {
+      if (busy) return;
+      busy = true;
+      const before = resolves.current;
+      let next: Load;
+      try {
+        next = { state: "ready", approvals: await transport.listApprovals({}) };
+      } catch (err) {
+        next = { state: "error", text: errorLine(err) };
+      }
+      busy = false;
+      if (!active || resolves.current !== before) return;
+      setClock(now());
+      setCheckedAt(now());
+      // A failed check keeps the last good list, so no card (and no Deny button) disappears on one bad poll.
+      setLoad((prev) => (next.state === "error" && prev.state === "ready" ? { ...prev, error: next.text } : next));
+    };
+    void check();
+    const id = setInterval(() => void check(), POLL_MS);
     return () => {
       active = false;
+      clearInterval(id);
     };
   }, [transport, reloads, now]);
 
   const resolve = async (approval: ApprovalRequest, resolution: Resolution): Promise<void> => {
+    if (performance.now() < settledUntil.current) return;
+    resolves.current += 1;
     setSendingId(approval.id);
     setNotice("");
     setAlert("");
@@ -145,6 +215,9 @@ export function Approvals({ transport, now = Date.now }: { transport: Transport;
     } catch (err) {
       setAlert(errorLine(err));
     } finally {
+      resolves.current += 1;
+      // The result text and the card's move land with this answer, so the list settles from here.
+      settledUntil.current = performance.now() + SETTLE_MS;
       setSendingId(undefined);
     }
   };
@@ -191,23 +264,25 @@ export function Approvals({ transport, now = Date.now }: { transport: Transport;
     <>
       <p>{NOTE}</p>
       <div className="toolbar">
-        <button
-          type="button"
-          className="button"
-          onClick={() => {
-            setLoad({ state: "loading" });
-            setReloads((n) => n + 1);
-          }}
-        >
+        <button type="button" className="button" onClick={() => setReloads((n) => n + 1)}>
           Refresh
         </button>
+        <span className="muted">
+          Updates by itself.
+          {checkedAt !== undefined && ` Last checked ${new Date(checkedAt).toLocaleTimeString()}.`}
+        </span>
       </div>
       <output className="notice" ref={noticeRef} tabIndex={-1}>
         {notice}
       </output>
       {alert !== "" && (
-        <p role="alert" className="notice-error">
+        <p role="alert" className="notice-error" ref={alertRef} tabIndex={-1}>
           {alert}
+        </p>
+      )}
+      {load.state === "ready" && load.error !== undefined && (
+        <p role="alert" className="notice-error">
+          {`${load.error} Showing the last list.`}
         </p>
       )}
       {body}

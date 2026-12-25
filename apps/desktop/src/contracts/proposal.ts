@@ -6,7 +6,7 @@ import type { SubmitResult } from "./editor";
  * Proposal review logic. The backend generates proposals and computes permission diffs. The UI shows them and
  * applies one only after an explicit confirm. Framework-free: the UI wraps these functions.
  */
-export type ProposalRequest = { agentId: string; intent: string; engine?: ProposalSource };
+export type ProposalRequest = { agentId: string; intent: string; engine?: ProposalSource; consentToSendIntent?: boolean };
 export type ProposalResult = { ok: true; proposal: SecurityContract } | { ok: false; code: string; message: string };
 export type DiffResult = { ok: true; graph: PermissionGraph } | { ok: false; code: string; message: string };
 
@@ -21,6 +21,7 @@ export async function generateProposal(t: Transport, req: ProposalRequest): Prom
       agentId: req.agentId,
       intent,
       ...(req.engine === undefined ? {} : { engine: req.engine }),
+      ...(req.consentToSendIntent === true ? { consentToSendIntent: true } : {}),
     });
     // A proposal is never active. Any other status from the backend is a failure, not a proposal.
     if (proposal.status !== "proposed") {

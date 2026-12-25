@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-validate-contract"
+description = "Enables the validate_contract command without any pre-configured scope."
+commands.allow = ["validate_contract"]
+
+[[permission]]
+identifier = "deny-validate-contract"
+description = "Denies the validate_contract command without any pre-configured scope."
+commands.deny = ["validate_contract"]

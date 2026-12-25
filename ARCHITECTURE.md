@@ -1,6 +1,6 @@
 # Architecture
 
-Status: **Proposed.** Nothing in this document is implemented or verified. Platform enforcement is a hypothesis until tested (see [TESTING.md](TESTING.md)).
+Status: **Partly built.** The contract, policy, approval, audit, hook and desktop parts exist and are tested. The session is simulated, and operating-system isolation is not built: platform enforcement stays a hypothesis until tested (see [TESTING.md](TESTING.md)). Parts marked "planned" below do not exist yet.
 
 SENTINEL is a modular monorepo, not microservices. A single Rust backend, running inside a Tauri 2 desktop app, is the only component that makes security decisions.
 
@@ -12,15 +12,16 @@ SENTINEL is a modular monorepo, not microservices. A single Rust backend, runnin
 | `sentinel-contracts` | SecurityContract and PolicyRule model, validation, deny-by-default defaults | D1 |
 | `sentinel-policy` | Deterministic rule evaluation to PolicyDecision, evaluator versioning | D1 |
 | `sentinel-sessions` | ProtectedSession lifecycle and state machine | D1 |
-| `sentinel-sandbox` | Controlled execution, workspace boundary, environment scrubbing, OS isolation | D1 |
+| `sentinel-sandbox` | Workspace boundary, path, host and shell normalization, environment scrubbing (not used by a caller yet). Planned: controlled execution and OS isolation | D1 |
 | `sentinel-audit` | SecurityEvent log (SQLite), history queries, EvidenceReport generation | D1 |
-| `sentinel-ipc` | Tauri command and event handlers, mapping to [INTERFACES.md](INTERFACES.md) | D1 |
+| `sentinel-ipc` | Hook protocol and socket server, and the `Authorizer` that decides each request and runs the approval wait | D1 |
 | `integrations/claude-code` | Authorization hook. Forwards ActionRequests to the backend and enforces the answer | D1 |
-| `integrations/mcp-gateway` | MCP proxy built on the official MCP SDK, forwarding tool calls for authorization | D1 |
+| `integrations/mcp-gateway` | Planned. MCP proxy built on the official MCP SDK, forwarding tool calls for authorization | D1 |
 | `integrations/ollama` | Local model client (required feature). Produces advisory proposals only | D1 |
-| `integrations/cloud-models` | Optional cloud providers (Anthropic, OpenAI, Gemini) with the user's own key from the OS keychain. Advisory proposals only, used only when the user picks them | D1 |
-| `apps/desktop/src` | React UI: navigation, contract editor, approvals, Live Lens, Blast Radius, settings | D2 |
-| `apps/desktop/src-tauri` | Tauri shell and wiring to `sentinel-ipc` | D1 |
+| `integrations/ai-accounts` | Drafting with the user's own signed-in Claude Code or Codex, with consent for each request. Advisory proposals only | D1 |
+| `integrations/cloud-models` | Planned, not before the deadline. Cloud providers with the user's own API key | D1 |
+| `apps/desktop/src` | React UI: navigation, contract editor, AI drafting, approvals, Blast Radius, evidence, settings | D2 |
+| `apps/desktop/src-tauri` | Tauri shell: hosts the hook server and the audit log, and exposes the [INTERFACES.md](INTERFACES.md) commands | D1 |
 | `packages/shared-types` | TypeScript types for the interface contract | Both |
 
 ## Data flow
@@ -93,23 +94,22 @@ The full threat analysis is in [docs/threat-model/THREAT_MODEL.md](docs/threat-m
 | Risk | Why it matters | Next step | Owner |
 |------|----------------|-----------|-------|
 | Cedar fit | Cedar was evaluated in `P2-D1-01` and not adopted: a forbid that errors is skipped, so a permit can still allow, and `like` lets `*` cross `/`. Matching is plain Rust in `P2-D1-03` (`crates/sentinel-policy`), and a malformed rule fails the whole evaluation closed | Path normalization before evaluation (`P4-D1-01`). Results are deterministic in-process only; not tested across processes or platforms | D1 |
-| Claude Code hook coverage | Hooks fail open by default, and some actions (`@` mentions, skill shell commands) never reach PreToolUse. Shell execution can bypass per-tool rules | Coverage table in [docs/architecture/claude-code-hooks.md](docs/architecture/claude-code-hooks.md). Live tests still needed. Enforce at the OS layer, not only at the hook | D1 |
+| Claude Code hook coverage | Hooks fail open by default, and some actions (`@` mentions, skill shell commands) never reach PreToolUse. Shell execution can bypass per-tool rules | Coverage table in [docs/architecture/claude-code-hooks.md](docs/architecture/claude-code-hooks.md). Three live runs are recorded in [integrations/claude-code/live](integrations/claude-code/live/RESULTS-2026-12-23-app.md). Enforce at the OS layer, not only at the hook | D1 |
 | Windows native isolation | No practical unprivileged filesystem or network mechanism found for this build ([docs/architecture/os-isolation.md](docs/architecture/os-isolation.md)) | Job Objects for lifecycle only. Native Windows enforcement unsupported; WSL2 uses the Linux recipe | D1 |
 | Sandbox escapes | Confinement may be bypassed through allowed resources, child processes or kernel bugs | Security tests in `tests/security/`. State residual risk in [SECURITY.md](SECURITY.md) | D1 |
-| MCP SDK compatibility | Official SDK version, licence and transport compatibility unverified | Verify in `P0-D1-03` | D1 |
-| Tauri 2 compatibility | Pinned toolchain and plugin versions unverified | Verify in `P0-D1-03` and `P0-D1-04` | D1 |
+| MCP gateway | Not built. MCP tools are checked by name through the Claude Code hook, not by their arguments | The official SDK (`rmcp` 3.16.0) passed the `P0-D1-03` check. The gateway is not in this release | D1 |
 | Model latency and quality | Could slow contract proposals. Output is untrusted | Output is always advisory and validated by `validate_contract`. Templates are the fallback | D1 |
-| Cloud key exposure and data egress | An API key could leak through logs or exports. Intent text leaves the machine | Keychain storage, write-only key, redacted Debug, consent per provider, no automatic cloud fallback (`P6-D1-04`) | D1 |
+| Data sent to an AI provider | When Claude Code or Codex drafts a contract, the task description and workspace path leave the machine | Consent for each request, no automatic fallback, no API keys stored. Cloud API keys (`P6-D1-04`) are not in this release | D1 |
 
 ## Logical target layout
 
-This is the planned layout, not the current tree. A directory is created only when it holds real content. The repository currently contains only documentation and repository metadata.
+This is the planned layout. A directory is created only when it holds real content, so `integrations/mcp-gateway`, `policies` and some `tests` folders do not exist yet.
 
 ```text
 apps/desktop/{src, src-tauri}
 crates/{sentinel-core, sentinel-contracts, sentinel-policy, sentinel-sessions,
         sentinel-sandbox, sentinel-audit, sentinel-ipc}
-integrations/{claude-code, mcp-gateway, ollama}
+integrations/{claude-code, ai-accounts, mcp-gateway, ollama}
 packages/shared-types
 policies/{schemas, templates}
 tests/{unit, integration, security, performance, fixtures, ui}

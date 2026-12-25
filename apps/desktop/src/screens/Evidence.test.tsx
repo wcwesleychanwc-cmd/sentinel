@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
-import type { EvidenceReport, SecurityEvent, Transport } from "@sentinel/shared-types";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import type { EvidenceReport, PolicyDecision, SecurityEvent, Transport } from "@sentinel/shared-types";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import decisionFixtures from "../../../../tests/fixtures/PolicyDecision.json";
 import eventFixtures from "../../../../tests/fixtures/SecurityEvent.json";
 import { expectNoAxeViolations } from "../test/axe";
 import { MockTransport } from "../transport/mock";
@@ -53,6 +54,63 @@ describe("Evidence: audit history", () => {
     expect(getAuditHistory).toHaveBeenLastCalledWith({ cursor: "c1" });
     expect(rows()).toEqual([expect.stringContaining("First page"), expect.stringContaining("Second page")]);
     expect(screen.queryByRole("button", { name: "Load more" })).toBeNull();
+  });
+
+  it("Refresh reads the first page again and shows what it returns", async () => {
+    const getAuditHistory = vi
+      .fn()
+      .mockResolvedValueOnce({ items: [event(1, "Old event")], nextCursor: null })
+      .mockResolvedValueOnce({ items: [event(2, "New event")], nextCursor: null });
+    render(<Evidence transport={stub({ getAuditHistory })} />);
+    await screen.findByText("Old event");
+
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+
+    await screen.findByText("New event");
+    expect(getAuditHistory).toHaveBeenLastCalledWith({});
+    expect(screen.queryByText("Old event")).toBeNull();
+  });
+
+  it("keeps a newer Refresh when an older page arrives late", async () => {
+    let finishPage: (page: { items: SecurityEvent[]; nextCursor: string | null }) => void = () => {};
+    const getAuditHistory = vi
+      .fn()
+      .mockResolvedValueOnce({ items: [event(1, "Old event")], nextCursor: "c1" })
+      .mockReturnValueOnce(new Promise((resolve) => (finishPage = resolve)))
+      .mockResolvedValueOnce({ items: [event(3, "New event")], nextCursor: null });
+    render(<Evidence transport={stub({ getAuditHistory })} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Load more" }));
+    fireEvent.click(screen.getByRole("button", { name: "Refresh" }));
+    await screen.findByText("New event");
+
+    await act(async () => finishPage({ items: [event(2, "Late page")], nextCursor: null }));
+
+    expect(rows()).toEqual([expect.stringContaining("New event")]);
+  });
+
+  it("opens the backend's decision from a decision event, and adds nothing to an event without one", async () => {
+    const decision = (decisionFixtures as PolicyDecision[])[0];
+    const items: SecurityEvent[] = [
+      { ...event(1, "With decision"), details: { decision } },
+      { ...event(2, "Malformed decision"), details: { decision: null } },
+      { ...event(3, "Other category"), category: "approval", details: { decision } },
+    ];
+    const getAuditHistory = vi.fn().mockResolvedValue({ items, nextCursor: null });
+    const { container } = render(<Evidence transport={stub({ getAuditHistory })} />);
+    const summary = await screen.findByText("With decision", { selector: "summary" });
+    expect(container.querySelectorAll("details")).toHaveLength(1);
+    expect(summary.closest("details")?.textContent).toContain(decision.reasonCode);
+    expect(rows()[1]).toContain("Malformed decision");
+    await expectNoAxeViolations(container);
+  });
+
+  it("puts the table in a keyboard-focusable scroll region with a name, and gives the buttons the button class", async () => {
+    render(<Evidence transport={new MockTransport()} />);
+    const region = await screen.findByRole("region", { name: "Audit events" });
+    expect(region.tabIndex).toBe(0);
+    expect(region.contains(screen.getByRole("table"))).toBe(true);
+    expect(screen.getByRole("button", { name: "Refresh" }).className).toBe("button");
+    expect(screen.getByRole("button", { name: "Export evidence report" }).className).toBe("button");
   });
 
   it("keeps the shown rows and allows a retry when a later page fails", async () => {
@@ -111,6 +169,7 @@ describe("Evidence: report export", () => {
       "Error: internal: The report is not redacted, so it is refused.",
     );
     expect(screen.queryByText(/Written to/)).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Export evidence report" }));
   });
 
   it("says no file was written when the backend gives no output path", async () => {

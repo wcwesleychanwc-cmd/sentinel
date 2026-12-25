@@ -2,13 +2,13 @@
 
 SENTINEL is a defensive security control for a user's own machine and their AI agent sessions. It is not a penetration-testing tool and must not be used to attack systems you do not own or have permission to test.
 
-**No guarantee of complete protection.** SENTINEL is in Phase 0. Nothing is enforced yet. Read the status in [STATUS.md](STATUS.md) and the platform matrix in [TESTING.md](TESTING.md) before relying on any protection.
+**No guarantee of complete protection.** SENTINEL is a working prototype. It checks supported Claude Code actions with a simulated session, and has no operating-system isolation. Read the status in [STATUS.md](STATUS.md) and the platform matrix in [TESTING.md](TESTING.md) before relying on any protection.
 
 ## Security boundary
 
 Intended, and only after enforcement is verified per platform:
 
-- **Authorization of supported agent actions** through the Claude Code hook and MCP gateway, deny by default, failing closed.
+- **Authorization of supported agent actions** through the Claude Code hook (an MCP gateway is planned), deny by default, failing closed.
 - **Controlled execution** of protected sessions within a workspace boundary, with environment and secret scrubbing, where the platform supports it.
 - **Approval gates** for actions that need a human decision. Pending approvals expire to deny.
 - **Audit and evidence** of decisions and events, with secret values redacted.
@@ -25,9 +25,9 @@ Threats, attackers and mitigations are analysed in the [threat model](docs/threa
 
 ## Known limitations
 
-- Nothing is enforced yet. Every platform is Unverified.
+- No enforcement is verified. Every platform is Unverified, and an allowed program runs with the user's full rights.
 - Not every agent tool call may pass through the hook (see [ARCHITECTURE.md](ARCHITECTURE.md), open risks). Uncovered paths are limitations, not protected.
-- Shell execution is hard to authorize reliably by per-tool hooks. Enforcement must happen at execution time, and this is not yet verified.
+- Shell execution is hard to authorize reliably by per-tool hooks. Rules match the program name, not its arguments, and nothing is enforced at execution time yet.
 - Sandbox escapes through allowed resources, child processes or kernel weaknesses remain possible.
 - Windows native isolation has no verified mechanism. WSL2 depends on its own isolation and availability.
 - Local model output is untrusted and advisory.

@@ -1,7 +1,9 @@
 import { useEffect, useState } from "react";
-import type { EvidenceReport, ReportFormat, SecurityEvent, Transport } from "@sentinel/shared-types";
+import type { EvidenceReport, PolicyDecision, ReportFormat, SecurityEvent, Transport } from "@sentinel/shared-types";
+import { DecisionDetail } from "../components/DecisionDetail";
 import { errorLine } from "../components/errorLine";
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
+import { useReturnFocus } from "../components/useReturnFocus";
 
 type History =
   | { state: "loading" }
@@ -17,11 +19,31 @@ export function Evidence({ transport }: { transport: Transport }) {
   );
 }
 
+/** The decision a `decision` event carries (INTERFACES.md). `details` is untyped, so a shape DecisionDetail can't render gives nothing. */
+function decisionOf(event: SecurityEvent): PolicyDecision | undefined {
+  const decision = event.category === "decision" ? (event.details?.decision as PolicyDecision | null | undefined) : undefined;
+  return Array.isArray(decision?.matchedRuleIds) ? decision : undefined;
+}
+
+function EventMessage({ event }: { event: SecurityEvent }) {
+  const decision = decisionOf(event);
+  if (decision === undefined) return <>{event.message}</>;
+  return (
+    <details>
+      <summary>{event.message}</summary>
+      <DecisionDetail decision={decision} />
+    </details>
+  );
+}
+
 // Events are shown in the backend's order, with its redacted message as-is.
 function AuditHistory({ transport }: { transport: Transport }) {
   const [history, setHistory] = useState<History>({ state: "loading" });
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState("");
+  // Bumped by Refresh to read the first page again.
+  const [reloads, setReloads] = useState(0);
+  const moreRef = useReturnFocus<HTMLButtonElement>(loadingMore);
 
   useEffect(() => {
     let active = true;
@@ -36,7 +58,7 @@ function AuditHistory({ transport }: { transport: Transport }) {
     return () => {
       active = false;
     };
-  }, [transport]);
+  }, [transport, reloads]);
 
   // A failed page keeps the rows already shown and the old cursor, so "Load more" can be retried.
   const loadMore = async (items: SecurityEvent[], cursor: string): Promise<void> => {
@@ -44,7 +66,12 @@ function AuditHistory({ transport }: { transport: Transport }) {
     setMoreError("");
     try {
       const page = await transport.getAuditHistory({ cursor });
-      setHistory({ state: "ready", items: [...items, ...page.items], nextCursor: page.nextCursor });
+      // A Refresh that finished in the meantime wins: its newer list is not overwritten by this older page.
+      setHistory((prev) =>
+        prev.state === "ready" && prev.items === items
+          ? { state: "ready", items: [...items, ...page.items], nextCursor: page.nextCursor }
+          : prev,
+      );
     } catch (err: unknown) {
       setMoreError(errorLine(err));
     } finally {
@@ -55,42 +82,55 @@ function AuditHistory({ transport }: { transport: Transport }) {
   return (
     <section aria-labelledby="audit-heading">
       <h2 id="audit-heading">Audit history</h2>
+      <div className="toolbar">
+        <button type="button" className="button" onClick={() => setReloads((n) => n + 1)}>
+          Refresh
+        </button>
+      </div>
       {history.state === "loading" && <p>Loading…</p>}
       {history.state === "error" && <p role="alert">{history.text}</p>}
       {history.state === "ready" && history.items.length === 0 && <p>No events recorded.</p>}
       {history.state === "ready" && history.items.length > 0 && (
-        <table className="audit-table">
-          <thead>
-            <tr>
-              <th scope="col">Time (UTC)</th>
-              <th scope="col">Category</th>
-              <th scope="col">Severity</th>
-              <th scope="col">Message</th>
-              <th scope="col">Session</th>
-              <th scope="col">Data</th>
-            </tr>
-          </thead>
-          <tbody>
-            {history.items.map((event) => (
-              <tr key={event.id}>
-                <td>
-                  <time dateTime={event.occurredAt}>{event.occurredAt}</time>
-                </td>
-                <td>{event.category}</td>
-                <td>{event.severity}</td>
-                <td>{event.message}</td>
-                <td>{event.sessionId ?? "None"}</td>
-                <td>
-                  <ProvenanceBadge provenance={event.provenance} />
-                </td>
+        // Scrolls sideways on its own at narrow widths, so the page does not. Focusable, so a keyboard user can scroll it.
+        // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
+        <section className="table-scroll" aria-label="Audit events" tabIndex={0}>
+          <table className="audit-table">
+            <thead>
+              <tr>
+                <th scope="col">Time (UTC)</th>
+                <th scope="col">Data</th>
+                <th scope="col">Category</th>
+                <th scope="col">Severity</th>
+                <th scope="col">Message</th>
+                <th scope="col">Session</th>
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {history.items.map((event) => (
+                <tr key={event.id}>
+                  <td>
+                    <time dateTime={event.occurredAt}>{event.occurredAt}</time>
+                  </td>
+                  <td>
+                    <ProvenanceBadge provenance={event.provenance} />
+                  </td>
+                  <td>{event.category}</td>
+                  <td>{event.severity}</td>
+                  <td>
+                    <EventMessage event={event} />
+                  </td>
+                  <td className="audit-session">{event.sessionId ?? "None"}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
       )}
       {history.state === "ready" && history.nextCursor !== null && (
         <button
           type="button"
+          className="button"
+          ref={moreRef}
           disabled={loadingMore}
           onClick={() => void loadMore(history.items, history.nextCursor ?? "")}
         >
@@ -111,6 +151,8 @@ type Export =
 function EvidenceExport({ transport }: { transport: Transport }) {
   const [format, setFormat] = useState<ReportFormat>("markdown");
   const [result, setResult] = useState<Export>({ state: "idle" });
+  const exporting = result.state === "exporting";
+  const exportRef = useReturnFocus<HTMLButtonElement>(exporting);
 
   const exportReport = async (): Promise<void> => {
     setResult({ state: "exporting" });
@@ -146,8 +188,8 @@ function EvidenceExport({ transport }: { transport: Transport }) {
           </label>
         ))}
       </fieldset>
-      <button type="button" disabled={result.state === "exporting"} onClick={() => void exportReport()}>
-        {result.state === "exporting" ? "Exporting…" : "Export evidence report"}
+      <button type="button" className="button" ref={exportRef} disabled={exporting} onClick={() => void exportReport()}>
+        {exporting ? "Exporting…" : "Export evidence report"}
       </button>
       {result.state === "error" && <p role="alert">{result.text}</p>}
       {result.state === "done" && <ReportView report={result.report} />}

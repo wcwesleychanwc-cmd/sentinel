@@ -59,17 +59,18 @@ fn allow_rule_ids(
         }
     }
     // Every id is resolved before any effect is checked, so an unknown id is reported as not_found first.
-    let rules = unique
+    if !unique
         .iter()
-        .map(|id| {
-            contract
-                .rules
-                .iter()
-                .find(|rule| &rule.id == id)
-                .ok_or_else(|| error(ErrorCode::NotFound, "rule not found"))
-        })
-        .collect::<Result<Vec<_>, _>>()?;
-    if let Some(rule) = rules.iter().find(|rule| rule.effect != Effect::Allow) {
+        .all(|id| contract.rules.iter().any(|rule| &rule.id == id))
+    {
+        return Err(error(ErrorCode::NotFound, "rule not found"));
+    }
+    // Every rule with the id, not only the first: a contract file edited by hand can repeat one.
+    if let Some(rule) = contract
+        .rules
+        .iter()
+        .find(|rule| unique.contains(&rule.id) && rule.effect != Effect::Allow)
+    {
         let message = format!(
             "only allow rules can be revoked; rule {} is {}",
             rule.id,

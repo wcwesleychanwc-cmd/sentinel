@@ -1,0 +1,12 @@
+[
+  {
+    "locked": true,
+    "lockedAt": "2026-12-20T10:08:00Z",
+    "source": "api.example.com:443",
+    "provenance": "mock"
+  },
+  {
+    "locked": false,
+    "provenance": "mock"
+  }
+]
