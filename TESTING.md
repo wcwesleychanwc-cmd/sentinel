@@ -1,6 +1,6 @@
 # Testing
 
-Status: unit, integration and security tests run in CI on every pull request. The Rust tests run on Linux in CI and on macOS by hand. Enforcement is verified on macOS only, by a manual run on macOS 27.2.1 (2026-12-24), and that run is not in CI. No enforcement is verified on Linux or Windows.
+Status: unit, integration and security tests run in CI on every pull request. Rust tests run on Linux and macOS in CI. The live Claude rehearsal is manual. Enforcement is verified on macOS only, by a manual run on macOS 27.2.1 (2026-12-24), and that run is not in CI. No enforcement is verified on Linux or Windows.
 
 ## Automated standards
 
@@ -56,7 +56,7 @@ A cell changes from Unverified to a result only when a linked test run proves it
 
 | Platform | Build | Unit tests | Enforcement verified |
 |----------|-------|------------|----------------------|
-| macOS | [Builds in CI](https://github.com/wcwesleychanwc-cmd/sentinel/actions/runs/51197099248) | Pass locally, not in CI | Verified locally on macOS 27.2.1 (2026-12-24): files, network, processes, environment. Not in CI yet. Tests: [sec12_os_isolation.rs](tests/security/tests/sec12_os_isolation.rs), [sessions.rs](apps/desktop/src-tauri/tests/sessions.rs) |
+| macOS | [Builds in CI](https://github.com/wcwesleychanwc-cmd/sentinel/actions/runs/51197099248) | Pass locally. See `rust-test-macos` for the current CI result | Verified locally on macOS 27.2.1 (2026-12-24): files, network, processes, environment. The live run is manual. Tests: [sec12_os_isolation.rs](tests/security/tests/sec12_os_isolation.rs), [sessions.rs](apps/desktop/src-tauri/tests/sessions.rs) |
 | Linux | [Builds in CI](https://github.com/wcwesleychanwc-cmd/sentinel/actions/runs/51197099248) | Pass in CI (`ci-rust`) | Unverified |
 | Windows native | [Builds in CI](https://github.com/wcwesleychanwc-cmd/sentinel/actions/runs/51197099248) | Unverified | Unverified. The hook denies everything |
 | Windows WSL2 | Unverified | Unverified | Unverified |

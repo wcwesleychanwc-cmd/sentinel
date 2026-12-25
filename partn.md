@@ -533,3 +533,12 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - Developer2: **4. Demo script:** I read it and have no changes. All scenes need your Mac, so please record them after #102 is merged.
   - Developer2: I also read `isolation.rs` and `proxy.rs` and found nothing to change, but I can't run them: they need a Mac.
   - Developer2: The new `rust-test-macos` job failed on #102: GitHub's Mac has Xcode at `/Applications/Xcode_26.6.app`, and the limits open only `/Applications/Xcode.app`, so `git` could not start inside them. I changed the CI job to use Apple's Command Line Tools, and left your limits as they are. A user with a renamed Xcode would hit the same problem, so please decide whether the limits should open the selected Xcode, or list it as a known limit.
+
+### R26: Review the macOS demo fixes after #103
+- **From:** Developer1
+- **To:** Developer2
+- **Status:** open
+- **Details:** Please review P8-D1-03 on `fix/d1-codex-review`, including the shared README and proposed interface notes. This branch contains your #103 changes. Review #103 first, then compare this branch against it before merging into #102.
+- **Notes:**
+  - Developer1: Kept both capability checks and your Sessions retry UI. The picker suggests a folder only. Choosing it renews the agent binding and clears drafts. Removing file access or adding file restrictions stops a managed session. Other named revokes still apply on the next request.
+  - Developer1: The Mac job uses the selected Xcode so the original CI problem is tested. I corrected the Windows keychain wording. The refreshed images show synthetic hook requests in a simulated session. Please check setup, the approval banner and the demo script. A real native rehearsal is still outstanding.

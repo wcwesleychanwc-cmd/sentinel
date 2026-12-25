@@ -6,6 +6,12 @@ SENTINEL is a working prototype. On macOS it starts Claude Code itself, inside o
 
 Everything below is on `develop` (#96, merged on December 24) except the macOS isolation, Sessions, Live Lens, Antigravity and API key work, which is on `feat/d1-live-session`, and the interface refresh, which is #100. That branch includes #100.
 
+## Demo review (P8-D1-03)
+
+The review branch incorporates #103. The app now renews the agent binding on folder changes and stops managed sessions on file permission changes. The macOS profile reads the selected Xcode developer directory under Applications. CI uses the runner’s selection.
+
+The production frontend ran against Rust command handlers in a headless browser with synthetic requests and a simulated session. The drill went from six allowed scenarios to zero. An outside-content event held ls for approval and the report exported. This did not exercise the native picker, Terminal or a live account. See [rehearsal](demo/README.md).
+
 ## What works
 
 - **Sessions on macOS.** SENTINEL starts Claude Code in a Terminal window, inside limits built from the contract: files, network, processes and environment. Before each start it tries the limits on that computer, and does not start Claude if any of them fails. Verified locally on macOS 27.2.1 (2026-12-24), tests in [TESTING.md](TESTING.md). Known limits are in the [threat model](docs/threat-model/THREAT_MODEL.md).
@@ -14,7 +20,7 @@ Everything below is on `develop` (#96, merged on December 24) except the macOS i
 - **Approvals, revoking, the audit log and evidence reports**, in the desktop app against the real backend.
 - **Safety drill** (20 fixed attacks), **outside-content lock**, **hints on blocked actions** and **unused rules**. None of them uses AI.
 - **Contract drafts** from the user's own Claude Code or Codex sign-in, run for real on macOS, or from a built-in template.
-- **Tests:** see CI for counts. The Rust tests ran on macOS by hand. CI runs them on Linux.
+- **Tests:** see CI for counts. CI runs Rust tests on Linux and macOS. Check the individual jobs for results.
 
 ## What doesn't
 
@@ -24,7 +30,7 @@ Everything below is on `develop` (#96, merged on December 24) except the macOS i
 - Small local models often write an invalid draft, which SENTINEL rejects. Two were tried through LM Studio.
 - Drafting with Claude Code or Codex has not been tried in the app window, only in a browser against the real backend.
 - Windows: the app builds, but the hook denies everything.
-- Not in this release: cloud API keys and an MCP gateway. See [TASKS.md](TASKS.md).
+- An MCP gateway is outside this release. Optional cloud drafting has no successful real-key run. See [TASKS.md](TASKS.md).
 
 ## What's left before December 27, 9:00 AM Pacific
 
@@ -48,7 +54,7 @@ Everything below is on `develop` (#96, merged on December 24) except the macOS i
 | Blast Radius | Yes | No |
 | Audit and evidence | Yes | No |
 | Local AI (LM Studio, Ollama) | Yes. Tried with two real models in LM Studio, not in Ollama | No |
-| Cloud providers with API keys | Yes on macOS and Windows, off by default. Never tried with the real services | No |
+| Cloud providers with API keys | Off by default on macOS. Windows adapter tested separately with a fake key, but setup is unavailable in the Windows app | No |
 | Application UI | Yes (Status, Sessions, Contracts, Live Lens, Safety drill, Approvals, Evidence, Settings) | No |
 
 "Verified" means an enforcement test passed on a platform, so it stays "No" for features that work and are tested.

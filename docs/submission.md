@@ -28,7 +28,7 @@ Developers who let AI agents work on their own machines, and small teams that wa
 
 1. **You agree on a contract.** You describe the task, and SENTINEL drafts a short list of what the agent may read, write, run and reach. Nothing takes effect until you confirm it.
 2. **Every supported action is checked first.** Before Claude Code acts, a hook asks SENTINEL. The answer is allow, deny, or wait for a person. An approval works once and expires after two minutes.
-3. **On a Mac, the operating system backs it up.** SENTINEL starts Claude Code inside limits built from the contract. A program Claude is allowed to run still can't open a file or reach a site outside them. SENTINEL tries the limits before each start and refuses to start Claude if one doesn't hold.
+3. **On a Mac, the operating system backs it up.** SENTINEL starts Claude Code inside limits built from the contract. In our macOS test, an allowed command still failed when it tried to open a restricted file. SENTINEL tries the limits before each start and refuses to start Claude if one doesn't hold.
 4. **You can test the contract.** The safety drill judges 20 known attacks, such as reading an SSH key or uploading a file. It shows what would get through and offers rules that close the gaps. Nothing is run.
 5. **It gets stricter after outside content.** Once the agent has read a web page or used an MCP tool, commands and new sites wait for your OK until you clear the lock. That limits what instructions hidden in a page can do.
 6. **It tells the agent what it may do.** A blocked agent learns what the contract does allow, so it can choose something that works.
@@ -51,7 +51,7 @@ We tested drafting for real on macOS. Three made-up tasks, each run with both Cl
 
 We also tried two small local models on our own hardware. A local model produced valid drafts for some tasks, and SENTINEL rejected the invalid ones.
 
-We also used AI coding tools, including Claude Code, to build SENTINEL. Automated checks run on each pull request, and the developers review each other's work.
+Claude Code helped implement and test managed sessions. Codex reviewed the handoff, identified stale workspace drafts and file permissions, added regression tests and rehearsed the drill and approval flow with synthetic inputs. Developers review the changes through pull requests. The coding agents are separate from the models that draft contracts inside SENTINEL.
 
 ## How we built it
 
@@ -76,7 +76,7 @@ All four are ordinary code. They make no AI requests.
 
 SENTINEL replaces a stream of permission prompts with one decision you make up front, plus questions only for the sensitive actions. It leaves a record you can check afterwards. Because the model never decides, tricking the AI does not change the rules.
 
-One concrete case: our example contract looks reasonable, but the drill found 6 of 20 attacks that would get through, such as reading an SSH key stored in the project. Adding the offered rules brought that to 0.
+One concrete case: our simulated release-notes contract allows project-wide reads and writes, but the drill found 6 of 20 attacks that would get through, such as reading an SSH key stored in the project. Adding the offered rules brought that to 0.
 
 ## What works today, and how we know
 

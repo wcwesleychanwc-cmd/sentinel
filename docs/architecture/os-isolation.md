@@ -50,7 +50,7 @@ What was learned, most of it from a test or a probe that failed first:
 - **A `.git` file names a real repository folder elsewhere,** and git runs the hooks and config found there. The folder it names is closed too. Folders named `.claude`, `.mcp.json` and the `.git` parts that run code (hooks, modules, worktrees, commondir, config) are closed in the workspace.
 - **Claude's own state is readable, its configuration is not writable.** Only the state folders Claude writes to run are writable (cache, debug, sessions, and so on). Settings, hooks, agents, skills, commands, plugins and instructions stay closed. Session scripts that later sessions would source are closed too.
 - **Hard links** to a denied file that already exists under another name stay readable. Known limit.
-- **File limits are fixed when the session starts.** Removing or tightening one rule mid-session reaches a running program's files only after a restart. The hook and the proxy follow at once. Revoking the whole contract ends the session.
+- **File limits are fixed at launch.** Removing a file permission or adding a file restriction through the drill stops the managed session. Start a new session to apply the changed profile. Other rule changes reach the hook and proxy on the next request.
 
 Known limits, from the code's own notes: keychain items as above; the arguments and environment of other non-Apple processes are readable (macOS gives no profile rule for `KERN_PROCARGS2`); a hard link as above; the proxy's `localhost` includes this machine's own addresses, so another program on the proxy's port number on one of them is reachable; certificate services run outside the limits. The full list and the threat rows are in [THREAT_MODEL.md](../threat-model/THREAT_MODEL.md).
 
