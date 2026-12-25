@@ -49,9 +49,16 @@ export function ConfirmControl({
               </Heading>
               <p id={consequenceId}>{consequence}</p>
               <div className="dialog-actions">
-                <Button className="button" ref={focusCancel} onPress={close} isDisabled={busy}>
+                {/* aria-disabled, not disabled: a disabled button would drop the keyboard focus it holds. */}
+                <button
+                  type="button"
+                  className="button"
+                  ref={focusCancel}
+                  aria-disabled={busy}
+                  onClick={busy ? undefined : close}
+                >
                   Cancel
-                </Button>
+                </button>
                 <Button
                   className={danger ? "danger-button" : "button button-primary"}
                   isDisabled={busy}

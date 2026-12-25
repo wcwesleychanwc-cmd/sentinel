@@ -334,7 +334,7 @@ describe("Contract revoke", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Revoke" }));
 
     expect(await within(dialog).findByRole("button", { name: "Revoking…" })).toHaveProperty("disabled", true);
-    expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveProperty("disabled", true);
+    expect(within(dialog).getByRole("button", { name: "Cancel" }).getAttribute("aria-disabled")).toBe("true");
     expect(screen.getByRole("status", { hidden: true }).textContent).toBe("");
 
     resolveRevoke(revokedCopy(active, ["rul_one"]));

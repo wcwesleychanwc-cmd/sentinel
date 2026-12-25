@@ -87,6 +87,10 @@ kbd {
   color: var(--text-secondary);
 }
 
+summary {
+  cursor: pointer;
+}
+
 :focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
@@ -339,6 +343,7 @@ main:focus-visible {
 }
 
 .button:disabled,
+.button[aria-disabled="true"],
 .danger-button:disabled {
   opacity: 0.6;
   cursor: not-allowed;
@@ -1349,15 +1354,14 @@ main,
   }
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .modal[data-entering] {
-    animation: fade-in 150ms ease-out;
-  }
+/* The reduced-motion rule above turns this off. */
+.modal[data-entering] {
+  animation: fade-in 150ms ease-out;
+}
 
-  @keyframes fade-in {
-    from {
-      opacity: 0;
-    }
+@keyframes fade-in {
+  from {
+    opacity: 0;
   }
 }
 
