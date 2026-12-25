@@ -73,13 +73,15 @@ Rules:
 - **Spacing scale (px):** 4, 8, 12, 16, 24, 32, 48. Use only these values.
 - **Radius:** 4 for inputs and badges, 8 for cards and dialogs.
 - **Theme:** light and dark. The app follows the computer's setting until the user picks one in the header, in Settings or with Ctrl+K. The choice is kept on the computer.
+- **Times:** Evidence shows UTC, because it is a record to compare with other logs. Every other screen shows this computer's time. The tooltip always holds the exact backend value.
 - **Layout:** the primary navigation is a persistent left list. Content uses a single column on narrow windows.
 
 ## Keyboard and focus
 
 - Every action is reachable by keyboard. Tab order follows the visual order.
 - Focus ring: 2 px solid `focus-ring` with a 2 px offset. It is never removed, and it is visible on all interactive elements.
-- Dialogs trap focus, close on Escape, and return focus to the element that opened them.
+- Dialogs trap focus, close on Escape, and return focus to the element that opened them. A confirm dialog starts with the focus on "Cancel", so Enter never confirms by accident.
+- A new screen starts at its top, with the focus on its heading.
 - **Approval dialogs** place initial focus on "Deny", the safe default. Approve requires a deliberate action.
 - Graph views (Blast Radius) have a keyboard-navigable list with the same nodes. Charts have a table alternative (see [ROADMAP.md](ROADMAP.md), P5).
 

@@ -53,7 +53,6 @@ const CONSENT: Partial<Record<Engine, { label: string; hint: string }>> = {
 };
 const CHECK_FAILED = "Could not check. Try again.";
 const DRAFTING = "Drafting. This usually takes a few seconds and can take up to 90.";
-const NO_RULES = "This draft has no rules, so everything would be denied.";
 const nextStep = (ruleCount: number): string =>
   ruleCount === 0
     ? "Next: this draft has no rules, so creating it would deny everything."
@@ -437,7 +436,7 @@ export function DraftContract({
       <div className="editor-actions">
         <button
           type="button"
-          className="button"
+          className="button button-primary"
           disabled={!canDraft}
           aria-describedby={draftMissing === undefined ? undefined : draftMissingId}
           onClick={() => void draft()}
@@ -481,9 +480,7 @@ export function DraftContract({
               {createError}
             </p>
           )}
-          {proposal.rules.length === 0 ? (
-            <p>{NO_RULES}</p>
-          ) : (
+          {proposal.rules.length > 0 && (
             <ul className="rule-list">
               {proposal.rules.map((rule: PolicyRule) => (
                 <li key={rule.id}>

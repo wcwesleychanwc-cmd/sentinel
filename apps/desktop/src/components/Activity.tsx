@@ -3,26 +3,32 @@ import type { SecurityContract, SecurityEvent, Transport } from "@sentinel/share
 import { decisionOf } from "./decisionOf";
 import { errorLine } from "./errorLine";
 import { Icon } from "./Icon";
+import { plural } from "./plural";
 import { ProvenanceBadge } from "./ProvenanceBadge";
+import { Time } from "./Time";
 
 export const ACTIVITY_POLL_MS = 5000;
 const SHOWN = 8;
 // The backend's largest page (INTERFACES.md), so the counts cover as much as one request can.
 const LIMIT = 200;
 
-type Kind = "deny" | "allow" | "require_approval";
+type Kind = "deny" | "allow" | "approved";
 // Neutral sits between red and amber, so the two are never side by side in the bar.
 const KINDS: { effect: Kind; label: string }[] = [
   { effect: "deny", label: "Blocked" },
   { effect: "allow", label: "Allowed" },
-  { effect: "require_approval", label: "Asked you" },
+  { effect: "approved", label: "Approved by you" },
 ];
 
-/** An effect this app does not know counts as blocked, the same way DecisionDetail reads it. */
+/**
+ * The log holds only final decisions: an action you approved is an `allow` with an approval id, and one you denied or
+ * let expire is a `deny`. Any other effect counts as blocked, the same way DecisionDetail reads it.
+ */
 const effectOf = (event: SecurityEvent): Kind | undefined => {
   const decision = decisionOf(event);
   if (decision === undefined) return undefined;
-  return KINDS.find((kind) => kind.effect === decision.effect)?.effect ?? "deny";
+  if (decision.effect !== "allow") return "deny";
+  return decision.approvalId === undefined ? "allow" : "approved";
 };
 
 type Loaded = { events: SecurityEvent[]; more: boolean; contracts: SecurityContract[] };
@@ -76,7 +82,7 @@ export function Activity({ transport }: { transport: Transport }) {
     <>
       {errorText}
       {error !== "" && <p className="muted">Showing the last numbers that could be read.</p>}
-      <section aria-labelledby="decisions-heading">
+      <section className="card" aria-labelledby="decisions-heading">
         <div className="section-head">
           <h2 id="decisions-heading">Decisions</h2>
           <span className="row">
@@ -85,9 +91,9 @@ export function Activity({ transport }: { transport: Transport }) {
             ))}
           </span>
         </div>
-        <dl className="tiles">
+        <dl className="figures">
           {counts.map(({ effect, label, count }) => (
-            <div key={effect} className="tile">
+            <div key={effect}>
               <dt>
                 <span className={`swatch mark-${effect}`} aria-hidden="true" />
                 {label}
@@ -107,27 +113,27 @@ export function Activity({ transport }: { transport: Transport }) {
         )}
         <p className="hint">
           {loaded.more
-            ? `Counted from the newest ${loaded.events.length} events. Older ones are on Evidence.`
-            : `Counted from all ${loaded.events.length} events in the audit log.`}
+            ? `Counted from the newest ${plural(loaded.events.length, "event")}. Older ones are on Evidence.`
+            : `Counted from all ${plural(loaded.events.length, "event")} in the audit log.`}
         </p>
       </section>
-      <section aria-labelledby="active-heading">
+      <section className="card" aria-labelledby="active-heading">
         <h2 id="active-heading">Active contract</h2>
         {loaded.contracts.length === 0 ? (
           <p>None. Without one, every action is denied.</p>
         ) : (
-          <ul className="card-list">
+          <ul className="plain-list">
             {loaded.contracts.map((contract) => (
-              <li key={contract.id} className="card row">
+              <li key={contract.id} className="row">
                 <span className="strong">{contract.name}</span>
-                <span className="muted">{contract.rules.filter((rule) => rule.enabled).length} rule(s) in use</span>
+                <span className="muted">{plural(contract.rules.filter((rule) => rule.enabled).length, "rule")} in use</span>
                 <ProvenanceBadge provenance={contract.provenance} />
               </li>
             ))}
           </ul>
         )}
       </section>
-      <section aria-labelledby="activity-heading">
+      <section className="status-wide" aria-labelledby="activity-heading">
         <div className="section-head">
           <h2 id="activity-heading">Recent activity</h2>
           <button type="button" className="button button-quiet" onClick={() => setPaused((value) => !value)}>
@@ -144,11 +150,9 @@ export function Activity({ transport }: { transport: Transport }) {
                   <Icon name={event.severity === "error" ? "cross" : event.severity === "warning" ? "alert" : "info"} />
                   {event.severity}
                 </span>
-                <span className="feed-message">{event.message}</span>
+                <span>{event.message}</span>
                 <ProvenanceBadge provenance={event.provenance} />
-                <time className="muted" dateTime={event.occurredAt}>
-                  {event.occurredAt}
-                </time>
+                <Time value={event.occurredAt} />
               </li>
             ))}
           </ul>

@@ -92,7 +92,9 @@ describe("DecisionDetail", () => {
 
   it("shows the decision time and provenance label", () => {
     const { container } = render(<DecisionDetail decision={allowed} />);
-    expect(container.querySelector(`time[datetime="${allowed.decidedAt}"]`)?.textContent).toBe(allowed.decidedAt);
+    expect(container.querySelector(`time[datetime="${allowed.decidedAt}"]`)?.textContent).toBe(
+      `${allowed.decidedAt.replace("T", " ").replace("Z", "")} UTC`,
+    );
     expect(screen.getByText("Mock data", { selector: ".badge" }).className).toBe("badge badge-mock");
   });
 
