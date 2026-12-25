@@ -17,7 +17,7 @@ mod env;
 mod isolation;
 mod proxy;
 pub use env::{EnvError, ScrubbedEnv, scrub_env};
-pub use isolation::{Isolation, IsolationError, isolated_argv};
+pub use isolation::{Isolation, IsolationError, end_processes, isolated_argv};
 pub use proxy::EgressProxy;
 
 const MAX_RESOURCE_BYTES: usize = 4096;

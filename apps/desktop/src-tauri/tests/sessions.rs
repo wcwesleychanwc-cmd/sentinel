@@ -1125,11 +1125,13 @@ fn a_session_never_starts_when_its_limits_do_not_hold() {
     assert!(rig.seen.scripts.lock().unwrap().is_empty());
 }
 
-/// The default host: real limits, real proxy, real check. Only the agent is a stand-in.
+/// Starts a session with the default host: real limits, real proxy, real check. Only the agent is a stand-in.
 #[cfg(target_os = "macos")]
-#[test]
-fn with_the_real_limits_a_session_is_enforced() {
-    let rig = bare(Options::default());
+fn real_session(agent: &'static str) -> (Rig, AppState, ProtectedSession, PathBuf) {
+    let rig = bare(Options {
+        agent,
+        ..Options::default()
+    });
     let real = Host::default();
     let bin = rig.scratch.0.join("it's bin");
     let (tx, scripts) = std::sync::mpsc::channel();
@@ -1153,8 +1155,77 @@ fn with_the_real_limits_a_session_is_enforced() {
     assert_eq!(session.error, None);
     assert_eq!(session.state, SessionState::Starting);
     assert_eq!(session.enforcement_level, EnforcementStatus::Enforced);
+    let script = scripts.recv().unwrap();
+    (rig, state, session, script)
+}
+
+/// Stop and revoke end what the agent left running, even a program that detached from it completely.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_detached_program_ends_with_the_session() {
+    const DETACH: &str = r#"/usr/bin/perl -MPOSIX -e 'fork and exit; POSIX::setsid(); fork and exit; exec "/bin/sleep", "617.25"'"#;
+    let sleeping = || {
+        let out = Command::new("/usr/bin/pgrep")
+            .args(["-f", "^/bin/sleep 617.25$"])
+            .output()
+            .unwrap();
+        String::from_utf8(out.stdout).unwrap().trim().to_owned()
+    };
+    // Outside the limits: must be left alone.
+    let mut bystander = Command::new("/bin/sleep")
+        .arg("60")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .unwrap();
+    for how in ["stop", "revoke", "quit", "agent exits"] {
+        let agent = if how == "agent exits" {
+            Box::leak(format!("{DETACH}\n/bin/sleep 2").into_boxed_str())
+        } else {
+            Box::leak(format!("{DETACH}\nexec /bin/sleep 30").into_boxed_str())
+        };
+        let (_rig, state, session, script) = real_session(agent);
+        let mut launcher = Command::new(script)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let pid = eventually("it runs", || Some(sleeping()).filter(|p| !p.is_empty()));
+        assert!(alive(&pid));
+        match how {
+            "stop" => drop(
+                state
+                    .stop_session(json!({ "sessionId": session.id }))
+                    .unwrap(),
+            ),
+            "revoke" => drop(
+                state
+                    .revoke_permissions(json!({ "contractId": session.contract_id }))
+                    .unwrap(),
+            ),
+            "quit" => state.shutdown(),
+            _ => {}
+        }
+        eventually("the session ended", || {
+            (state.list_sessions().unwrap()[0].state == SessionState::Stopped).then_some(())
+        });
+        assert_eq!(sleeping(), "", "left running after {how}");
+        assert!(launcher.wait().unwrap().success());
+        state.shutdown();
+    }
+    assert!(bystander.try_wait().unwrap().is_none());
+    bystander.kill().unwrap();
+    bystander.wait().unwrap();
+}
+
+#[cfg(target_os = "macos")]
+#[test]
+fn with_the_real_limits_a_session_is_enforced() {
+    let (rig, state, _, script) = real_session("exec sleep 1");
+    let ws = rig.scratch.workspace();
     // The stand-in writes to the folder first thing, which this contract does not allow.
-    let out = Command::new(scripts.recv().unwrap()).output().unwrap();
+    let out = Command::new(script).output().unwrap();
     assert!(!ws.join("env.txt").exists() && !ws.join("env.part").exists());
     assert!(String::from_utf8_lossy(&out.stderr).contains("not permitted"));
     let ended = eventually("it ended", || {

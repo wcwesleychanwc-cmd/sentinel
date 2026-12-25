@@ -15,7 +15,7 @@ use std::time::{Duration, Instant};
 use sentinel_audit::events::{contract_activated_event, new_id, session_event, warning_event};
 use sentinel_ipc::server::{bind, random_token};
 use sentinel_ipc::{Authorizer, DEFAULT_APPROVAL_WINDOW_SECS, utc_now};
-use sentinel_sandbox::{Isolation, IsolationError, Workspace};
+use sentinel_sandbox::{Isolation, IsolationError, Workspace, end_processes};
 use sentinel_types::{
     ContractStatus, DefaultEffect, EnforcementStatus, ErrorCode, ErrorEnvelope, EventCategory,
     ProtectedSession, Provenance, SecurityContract, SessionState, SetWorkspaceRequest, Severity,
@@ -53,6 +53,8 @@ pub(super) struct Live {
     authorizer: Arc<Authorizer>,
     audit: Arc<AuditStore>,
     folder: PathBuf,
+    /// The agent's temporary folder, resolved. Its limits are recognised by it.
+    temp: PathBuf,
     socket: PathBuf,
     /// The launcher, once it said it is ready.
     control: Option<UnixStream>,
@@ -78,6 +80,14 @@ fn finish(sessions: &Sessions, inner: &mut Inner, end: End) -> Option<ProtectedS
     if let Some(pid) = live.child {
         kill(pid, SIGKILL);
     }
+    // Programs it left behind keep the old limits, so they go with the session.
+    let end = if end_processes(&live.temp) {
+        end
+    } else {
+        End::Failed(unavailable(
+            "Some programs Claude started could not be ended. Log out or restart to end them.",
+        ))
+    };
     let now = utc_now();
     let state = inner.registry.get(&id)?.state;
     let end = match end {
@@ -325,6 +335,28 @@ fn holds(folder: &Path, inner: &Path) -> bool {
         .any(|a| file(a) == Some(target))
 }
 
+/// Starts a program inside the limits and tries to end it the way a stop does.
+fn limits_end(isolate: &Isolate, limits: &Isolation) -> Option<bool> {
+    let argv = isolate(limits, Path::new("/bin/cat"), &[]).ok()?;
+    let (first, rest) = argv.split_first()?;
+    let mut child = Command::new(first)
+        .args(rest)
+        .env_clear()
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .ok()?;
+    // An echo means the limits are on: `cat` only starts after them.
+    let (mut to, mut from) = (child.stdin.take()?, child.stdout.take()?);
+    let running = to.write_all(b"x").is_ok() && from.read_exact(&mut [0]).is_ok();
+    let ended = end_processes(limits.temp_dir);
+    // One that was missed sees the end of its input and succeeds.
+    drop(to);
+    let status = child.wait().ok()?;
+    Some(running && ended && !status.success())
+}
+
 /// Tries what the limits must stop, with a control for each: reading and writing outside, and a direct
 /// connection. A macOS change that weakens the limits is caught here, before the agent starts.
 pub(super) fn limits_hold(isolate: &Isolate, limits: &Isolation) -> bool {
@@ -371,7 +403,8 @@ pub(super) fn limits_hold(isolate: &Isolate, limits: &Isolation) -> bool {
         && connect(limits.proxy_port) == Some(true)
         && read(&outside) == Some(false)
         && write(&outside) == Some(false)
-        && connect(other_port) == Some(false);
+        && connect(other_port) == Some(false)
+        && limits_end(isolate, limits) == Some(true);
     let _ = fs::remove_file(&inside);
     let _ = fs::remove_file(&outside);
     held
@@ -689,6 +722,7 @@ impl AppState {
                 .create(dir)
                 .map_err(io_error)?;
         }
+        let temp = temp.canonicalize().map_err(io_error)?;
         let write = |name: &str, mode: u32, body: &[u8]| {
             let path = folder.join(name);
             OpenOptions::new()
@@ -800,15 +834,15 @@ impl AppState {
             .and_then(|l| l.set_nonblocking(true).map(|()| l))
             .map_err(io_error)?;
         let proxy_url = format!("http://127.0.0.1:{port}");
-        let temp = text(&temp)?;
+        let temp_text = text(&temp)?;
         let env = [
             ("SENTINEL_SOCKET", text(&hook_socket)?),
             ("SENTINEL_SESSION_TOKEN", token.clone()),
             ("HTTPS_PROXY", proxy_url.clone()),
             ("HTTP_PROXY", proxy_url),
             ("NO_PROXY", String::new()),
-            ("TMPDIR", temp.clone()),
-            ("CLAUDE_CODE_TMPDIR", temp),
+            ("TMPDIR", temp_text.clone()),
+            ("CLAUDE_CODE_TMPDIR", temp_text.clone()),
             ("CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC", "1".to_owned()),
             ("DISABLE_AUTOUPDATER", "1".to_owned()),
             ("CLAUDE_CODE_DISABLE_FILE_MENTIONS", "1".to_owned()),
@@ -821,6 +855,7 @@ impl AppState {
             cwd: session.workspace_root.clone(),
             env: env.map(|(n, v)| (n.to_owned(), v)).into(),
             socket: text(socket)?,
+            temp: temp_text,
         };
         let body = serde_json::to_vec(&launch).map_err(|_| internal())?;
         write(LAUNCH_FILE, 0o600, &body)?;
@@ -838,6 +873,7 @@ impl AppState {
                 authorizer: Arc::clone(authorizer),
                 audit: Arc::clone(audit),
                 folder: folder.to_owned(),
+                temp,
                 socket: socket.to_owned(),
                 control: None,
                 child: None,

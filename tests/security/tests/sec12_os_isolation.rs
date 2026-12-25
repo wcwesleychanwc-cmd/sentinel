@@ -13,7 +13,9 @@ use std::process::{Command, Output};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
-use sentinel_sandbox::{EgressProxy, Isolation, IsolationError, Workspace, isolated_argv};
+use sentinel_sandbox::{
+    EgressProxy, Isolation, IsolationError, Workspace, end_processes, isolated_argv,
+};
 use sentinel_types::SecurityContract;
 use serde_json::{Value, json};
 
@@ -211,6 +213,43 @@ fn outside_the_workspace_is_closed() {
     b.cannot("cat link/out.txt");
     b.cannot("echo x > link/out.txt");
     assert!(b.free("/bin/cat", &["link/out.txt"]).status.success());
+}
+
+/// Ending one session's programs finds the detached ones, and touches neither another session nor the rest.
+#[test]
+fn ending_reaches_detached_programs_of_this_session_only() {
+    const DETACH: &str = r#"fork and exit; POSIX::setsid(); fork and exit; print "$$\n"; close STDOUT; close STDERR; exec "/bin/sleep", "60""#;
+    let (one, two) = (Box12::new(&RW), Box12::new(&RW));
+    let args = ["-MPOSIX", "-e", DETACH];
+    let pid = |o: Output| {
+        let pid = String::from_utf8(o.stdout).unwrap().trim().to_owned();
+        assert!(!pid.is_empty(), "{:?}", o.stderr);
+        pid
+    };
+    let alive = |pid: &str| {
+        Command::new("/bin/kill")
+            .args(["-0", pid])
+            .output()
+            .unwrap()
+            .status
+            .success()
+    };
+    let mine = [
+        pid(one.run("/usr/bin/perl", &args)),
+        pid(one.run("/usr/bin/perl", &args)),
+    ];
+    let other = pid(two.run("/usr/bin/perl", &args));
+    let free = pid(one.free("/usr/bin/perl", &args));
+    assert!(mine.iter().chain([&other, &free]).all(|p| alive(p)));
+
+    assert!(end_processes(&one.tmp));
+    assert!(!mine.iter().any(|p| alive(p)), "still running");
+    assert!(alive(&other) && alive(&free), "ended someone else's");
+
+    assert!(end_processes(&two.tmp));
+    assert!(!alive(&other));
+    assert!(alive(&free));
+    Command::new("/bin/kill").arg(&free).status().unwrap();
 }
 
 #[test]
