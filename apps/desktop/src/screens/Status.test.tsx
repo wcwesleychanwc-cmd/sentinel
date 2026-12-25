@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import type { AppStatus, Capability } from "@sentinel/shared-types";
 import { afterEach, describe, expect, it } from "vitest";
 import appStatusFixtures from "../../../../tests/fixtures/AppStatus.json";
@@ -23,6 +23,22 @@ describe("Status", () => {
     expect(screen.queryByText(/protected/i)).toBeNull();
   });
 
+  it("says the computer limits Claude only when real data reports a verified, enforced limit", () => {
+    const status = withCapabilities([{ name: "file_access_control", status: "enforced", verified: true, evidenceRef: "synthetic-ref" }]);
+    const { unmount } = render(<Status status={{ ...status, provenance: "real" }} waiting={undefined} />);
+    expect(screen.getByText(/your computer also limits the files/)).toBeTruthy();
+    unmount();
+
+    for (const other of [
+      { ...status, provenance: "mock" as const },
+      { ...withCapabilities([{ name: "approval_gate", status: "enforced", verified: false }]), provenance: "real" as const },
+    ]) {
+      const view = render(<Status status={other} waiting={undefined} />);
+      expect(screen.queryByText(/your computer also/)).toBeNull();
+      view.unmount();
+    }
+  });
+
   it("shows the backend version and platform", () => {
     render(<Status status={base} waiting={undefined} />);
     expect(screen.getByText(`Backend ${base.backendVersion}, platform ${base.platform}.`)).toBeTruthy();
@@ -38,8 +54,11 @@ describe("Status", () => {
         waiting={undefined}
       />,
     );
-    expect(screen.getByText("approval gate: enforced. Unverified.")).toBeTruthy();
-    expect(screen.getByText("file access control: advisory. Verified.")).toBeTruthy();
+    const cards = within(screen.getByRole("region", { name: "Capabilities" })).getAllByRole("listitem");
+    expect(cards.map((card) => card.textContent)).toEqual([
+      "approval gateenforcedUnverified",
+      "file access controladvisoryVerified",
+    ]);
     expect(screen.queryByText(/protected/i)).toBeNull();
   });
 

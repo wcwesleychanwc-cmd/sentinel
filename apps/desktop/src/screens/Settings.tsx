@@ -1,8 +1,10 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { LocalModelState, LocalModelStatus, Transport } from "@sentinel/shared-types";
 import { errorLine } from "../components/errorLine";
+import { Icon } from "../components/Icon";
 import { useReturnFocus } from "../components/useReturnFocus";
 import { CloudKeys } from "./CloudKeys";
+import { setTheme, THEME_TEXT, THEMES, useTheme } from "../theme";
 
 const DEFAULT_ENDPOINT = "http://127.0.0.1:1234";
 const HINT =
@@ -18,10 +20,12 @@ const UNKNOWN_STATE = "Not ready. The state is not recognised.";
 
 export function Settings({ transport }: { transport: Transport }) {
   return (
-    <>
+    <div className="stack">
+      <Appearance />
       <LocalModel transport={transport} />
       <CloudKeys transport={transport} />
-    </>
+      <Shortcuts />
+    </div>
   );
 }
 
@@ -89,7 +93,7 @@ function LocalModel({ transport }: { transport: Transport }) {
   const modelField = `${idBase}-model`;
 
   return (
-    <section className="editor" aria-labelledby={`${idBase}-heading`}>
+    <section className="editor card" aria-labelledby={`${idBase}-heading`}>
       <h2 id={`${idBase}-heading`}>Local AI model</h2>
       <p className="hint">{HINT}</p>
       <div className="field field-inline">
@@ -144,6 +148,45 @@ function LocalModel({ transport }: { transport: Transport }) {
           {saveError}
         </p>
       )}
+    </section>
+  );
+}
+
+function Appearance() {
+  const theme = useTheme();
+  return (
+    <section className="editor card" aria-labelledby="appearance-heading">
+      <h2 id="appearance-heading">Appearance</h2>
+      <p className="hint">System follows this computer&apos;s setting. Your choice is kept on this computer.</p>
+      <fieldset className="choices">
+        <legend>Theme</legend>
+        {THEMES.map((value) => (
+          <label key={value}>
+            <input type="radio" name="theme" value={value} checked={theme === value} onChange={() => setTheme(value)} />
+            <Icon name={value} />
+            {THEME_TEXT[value]}
+          </label>
+        ))}
+      </fieldset>
+    </section>
+  );
+}
+
+function Shortcuts() {
+  return (
+    <section className="editor card" aria-labelledby="shortcuts-heading">
+      <h2 id="shortcuts-heading">Keyboard shortcuts</h2>
+      <dl className="shortcuts">
+        <dt>
+          <kbd>Ctrl K</kbd> or <kbd>⌘ K</kbd>
+        </dt>
+        <dd>Go to a screen or change the theme</dd>
+        <dt>
+          <kbd>Alt</kbd> and a number
+        </dt>
+        <dd>Open a screen: 1 is the first in the menu</dd>
+      </dl>
+      <p className="hint">No shortcut approves, creates, revokes or clears anything.</p>
     </section>
   );
 }

@@ -90,7 +90,7 @@ describe("Sessions: folder", () => {
     await waitFor(() => expect(input.value).toBe("/ws/demo"));
     expect(
       screen.getByText(
-        "Paste the full path of a folder, such as /Users/you/my-project. Claude can't read or change anything outside it.",
+        "Paste the full path of a folder, such as /Users/you/my-project. Claude works in this folder, within what your contract allows.",
       ),
     ).toBeTruthy();
     await waitFor(() => expect(screen.getByRole("button", { name: "Use this folder" })).toBeTruthy());

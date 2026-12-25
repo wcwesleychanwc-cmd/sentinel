@@ -26,7 +26,7 @@ const EARLIER_LIMIT = 10;
 const NOT_RECORDED = "Not recorded";
 const LIVE_OFF = "Live updates are off. Checking every few seconds.";
 const FOLDER_HINT =
-  "Paste the full path of a folder, such as /Users/you/my-project. Claude can't read or change anything outside it.";
+  "Paste the full path of a folder, such as /Users/you/my-project. Claude works in this folder, within what your contract allows.";
 const FOLDER_CONSEQUENCE =
   "Your current contract is for the old folder. Changing folders starts over with a contract that allows nothing.";
 const START_HINT = "Opens Claude in a Terminal window, inside limits built from your contract.";
@@ -258,14 +258,14 @@ export function Sessions({ transport, onOpenContracts }: { transport: Transport;
   const reason = startBlock();
 
   return (
-    <div className="editor">
+    <div className="stack">
       {alert !== "" && (
         <p role="alert" className="notice-error">
           {alert}
         </p>
       )}
 
-      <section aria-labelledby="folder-heading">
+      <section className="card" aria-labelledby="folder-heading">
         <h2 id="folder-heading">Folder</h2>
         <div className="field">
           <label htmlFor="folder-input">Folder Claude works in</label>
@@ -315,7 +315,7 @@ export function Sessions({ transport, onOpenContracts }: { transport: Transport;
         )}
       </section>
 
-      <section aria-labelledby="contract-heading">
+      <section className="card" aria-labelledby="contract-heading">
         <h2 id="contract-heading">Contract</h2>
         {!setupLoaded ? (
           <p>Loading…</p>
@@ -336,7 +336,7 @@ export function Sessions({ transport, onOpenContracts }: { transport: Transport;
         )}
       </section>
 
-      <section aria-labelledby="session-heading">
+      <section className="card" aria-labelledby="session-heading">
         <h2 id="session-heading">Session</h2>
         {checkError !== "" && <p role="alert" className="notice-error">{checkError}</p>}
         {liveError !== "" && <p role="alert" className="notice-error">{liveError}</p>}
@@ -353,7 +353,7 @@ export function Sessions({ transport, onOpenContracts }: { transport: Transport;
         <div className="toolbar">
           <button
             type="button"
-            className="button"
+            className="button button-primary"
             ref={startRef}
             disabled={reason !== undefined || busy !== undefined}
             onClick={() => void start()}

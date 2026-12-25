@@ -3,6 +3,7 @@ import type { RuleUsage, SecurityContract, Transport } from "@sentinel/shared-ty
 import { ConfirmControl } from "./ConfirmControl";
 import { errorLine } from "./errorLine";
 import { ProvenanceBadge } from "./ProvenanceBadge";
+import { RuleLine } from "./RuleLine";
 import { useReturnFocus } from "./useReturnFocus";
 
 const REMOVE_CONSEQUENCE =
@@ -75,9 +76,7 @@ export function RuleUsageSection({
                 <ul className="rule-list">
                   {unused.map((rule) => (
                     <li key={rule.id}>
-                      <span>
-                        action: <code>{rule.actionKind}</code>, resource: <code>{rule.resource}</code>
-                      </span>
+                      <RuleLine actionKind={rule.actionKind} resource={rule.resource} />
                       {rule.description !== undefined && <span className="muted">{rule.description}</span>}
                     </li>
                   ))}

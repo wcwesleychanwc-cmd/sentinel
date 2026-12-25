@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import type { PolicyDecision, SecurityEvent, Transport } from "@sentinel/shared-types";
+import type { SecurityEvent, Transport } from "@sentinel/shared-types";
 import { DecisionDetail } from "../components/DecisionDetail";
+import { decisionOf } from "../components/decisionOf";
 import { errorLine } from "../components/errorLine";
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
 import { POLL_MS } from "./Approvals";
@@ -46,13 +47,6 @@ const clock = (iso: string): string =>
   new Date(iso).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" });
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
-
-/** The decision a `decision` event carries. `details` is untyped, so a shape DecisionDetail can't render gives nothing. */
-const decisionOf = (event: SecurityEvent): PolicyDecision | undefined => {
-  const decision =
-    event.category === "decision" ? (event.details?.decision as PolicyDecision | null | undefined) : undefined;
-  return Array.isArray(decision?.matchedRuleIds) ? decision : undefined;
-};
 
 const approvalOf = (event: SecurityEvent): { id: string; status: unknown } | undefined => {
   if (event.category !== "approval") return undefined;

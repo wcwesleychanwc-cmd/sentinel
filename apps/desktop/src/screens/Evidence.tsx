@@ -1,9 +1,23 @@
 import { useEffect, useState } from "react";
-import type { EvidenceReport, PolicyDecision, ReportFormat, SecurityEvent, Transport } from "@sentinel/shared-types";
+import type { EventCategory, EvidenceReport, ReportFormat, SecurityEvent, Severity, Transport } from "@sentinel/shared-types";
+import { CopyButton } from "../components/CopyButton";
 import { DecisionDetail } from "../components/DecisionDetail";
+import { decisionOf } from "../components/decisionOf";
 import { errorLine } from "../components/errorLine";
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
 import { useReturnFocus } from "../components/useReturnFocus";
+
+const CATEGORIES: EventCategory[] = [
+  "session",
+  "contract",
+  "decision",
+  "approval",
+  "enforcement",
+  "integration",
+  "local_model",
+  "system",
+];
+const SEVERITIES: Severity[] = ["info", "warning", "error"];
 
 type History =
   | { state: "loading" }
@@ -17,12 +31,6 @@ export function Evidence({ transport }: { transport: Transport }) {
       <EvidenceExport transport={transport} />
     </>
   );
-}
-
-/** The decision a `decision` event carries (INTERFACES.md). `details` is untyped, so a shape DecisionDetail can't render gives nothing. */
-function decisionOf(event: SecurityEvent): PolicyDecision | undefined {
-  const decision = event.category === "decision" ? (event.details?.decision as PolicyDecision | null | undefined) : undefined;
-  return Array.isArray(decision?.matchedRuleIds) ? decision : undefined;
 }
 
 function EventMessage({ event }: { event: SecurityEvent }) {
@@ -43,6 +51,9 @@ function AuditHistory({ transport }: { transport: Transport }) {
   const [moreError, setMoreError] = useState("");
   // Bumped by Refresh to read the first page again.
   const [reloads, setReloads] = useState(0);
+  const [search, setSearch] = useState("");
+  const [category, setCategory] = useState("");
+  const [severity, setSeverity] = useState("");
   const moreRef = useReturnFocus<HTMLButtonElement>(loadingMore);
 
   useEffect(() => {
@@ -79,6 +90,16 @@ function AuditHistory({ transport }: { transport: Transport }) {
     }
   };
 
+  const items = history.state === "ready" ? history.items : [];
+  const wanted = search.trim().toLowerCase();
+  const shown = items.filter(
+    (event) =>
+      (category === "" || event.category === category) &&
+      (severity === "" || event.severity === severity) &&
+      `${event.message} ${event.sessionId ?? ""}`.toLowerCase().includes(wanted),
+  );
+  const filtered = wanted !== "" || category !== "" || severity !== "";
+
   return (
     <section aria-labelledby="audit-heading">
       <h2 id="audit-heading">Audit history</h2>
@@ -86,11 +107,49 @@ function AuditHistory({ transport }: { transport: Transport }) {
         <button type="button" className="button" onClick={() => setReloads((n) => n + 1)}>
           Refresh
         </button>
+        <input
+          type="search"
+          aria-label="Search messages and sessions"
+          placeholder="Search messages and sessions"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+        />
+        <select aria-label="Category" value={category} onChange={(e) => setCategory(e.target.value)}>
+          <option value="">All categories</option>
+          {CATEGORIES.map((value) => (
+            <option key={value}>{value}</option>
+          ))}
+        </select>
+        <select aria-label="Severity" value={severity} onChange={(e) => setSeverity(e.target.value)}>
+          <option value="">All severities</option>
+          {SEVERITIES.map((value) => (
+            <option key={value}>{value}</option>
+          ))}
+        </select>
+        {filtered && (
+          <button
+            type="button"
+            className="button button-quiet"
+            onClick={() => {
+              setSearch("");
+              setCategory("");
+              setSeverity("");
+            }}
+          >
+            Clear filters
+          </button>
+        )}
       </div>
+      {/* Stays mounted, so a screen reader hears each new count. Filters only cover events already loaded. */}
+      <p className="hint" aria-live="polite">
+        {filtered && history.state === "ready"
+          ? `Showing ${shown.length} of ${items.length} loaded events.${history.nextCursor === null ? "" : " Load more to search older ones."}`
+          : ""}
+      </p>
       {history.state === "loading" && <p>Loading…</p>}
       {history.state === "error" && <p role="alert">{history.text}</p>}
       {history.state === "ready" && history.items.length === 0 && <p>No events recorded.</p>}
-      {history.state === "ready" && history.items.length > 0 && (
+      {shown.length > 0 && (
         // Scrolls sideways on its own at narrow widths, so the page does not. Focusable, so a keyboard user can scroll it.
         // oxlint-disable-next-line jsx-a11y/no-noninteractive-tabindex
         <section className="table-scroll" aria-label="Audit events" tabIndex={0}>
@@ -106,7 +165,7 @@ function AuditHistory({ transport }: { transport: Transport }) {
               </tr>
             </thead>
             <tbody>
-              {history.items.map((event) => (
+              {shown.map((event) => (
                 <tr key={event.id}>
                   <td>
                     <time dateTime={event.occurredAt}>{event.occurredAt}</time>
@@ -115,11 +174,20 @@ function AuditHistory({ transport }: { transport: Transport }) {
                     <ProvenanceBadge provenance={event.provenance} />
                   </td>
                   <td>{event.category}</td>
-                  <td>{event.severity}</td>
+                  <td className={`severity-${event.severity}`}>{event.severity}</td>
                   <td>
                     <EventMessage event={event} />
                   </td>
-                  <td className="audit-session">{event.sessionId ?? "None"}</td>
+                  <td className="audit-session">
+                    {event.sessionId === undefined ? (
+                      "None"
+                    ) : (
+                      <>
+                        <code>{event.sessionId}</code>
+                        <CopyButton value={event.sessionId} what="session id" />
+                      </>
+                    )}
+                  </td>
                 </tr>
               ))}
             </tbody>
@@ -173,7 +241,7 @@ function EvidenceExport({ transport }: { transport: Transport }) {
     <section aria-labelledby="export-heading">
       <h2 id="export-heading">Evidence report</h2>
       <p>Covers every session in the audit log. The backend redacts secrets and prompts.</p>
-      <fieldset>
+      <fieldset className="choices">
         <legend>Format</legend>
         {(["markdown", "json"] as const).map((value) => (
           <label key={value}>
@@ -206,7 +274,8 @@ function ReportView({ report }: { report: EvidenceReport }) {
         <time dateTime={report.generatedAt}>{report.generatedAt}</time>, format {report.format}.
       </p>
       <p>{report.outputPath !== undefined ? `Written to ${report.outputPath}` : "No file was written."}</p>
-      <dl>
+      {report.outputPath !== undefined && <CopyButton value={report.outputPath} what="report path" />}
+      <dl className="report-counts">
         <dt>Decisions</dt>
         <dd>{summary.decisionsTotal}</dd>
         <dt>Allowed</dt>

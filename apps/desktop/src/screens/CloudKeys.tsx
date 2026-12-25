@@ -200,7 +200,7 @@ export function CloudKeys({ transport }: { transport: Transport }) {
   }, [transport]);
 
   return (
-    <section className="editor" aria-labelledby={headingId}>
+    <section className="editor card" aria-labelledby={headingId}>
       <h2 id={headingId}>Use an API key instead</h2>
       <p className="hint">{HINT}</p>
       <p className="hint">Not tested with the live services yet.</p>

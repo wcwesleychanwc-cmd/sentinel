@@ -4,6 +4,7 @@ import { BlastRadiusSection, type BlastRadiusEntry } from "../components/BlastRa
 import { ConfirmControl } from "../components/ConfirmControl";
 import { errorLine } from "../components/errorLine";
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
+import { RuleLine } from "../components/RuleLine";
 import { RuleUsageSection } from "../components/RuleUsageSection";
 import { SOURCE_TEXT } from "../contracts/sourceText";
 import { ContractEditor } from "./ContractEditor";
@@ -28,6 +29,7 @@ type Load = { state: "loading" } | { state: "ready"; contracts: SecurityContract
 /** `visible` is false while the section is hidden but kept mounted, so nothing here may take focus then. */
 export function Contracts({ transport, visible = true }: { transport: Transport; visible?: boolean }) {
   const [filter, setFilter] = useState<ContractStatus | "">("");
+  const [search, setSearch] = useState("");
   const [load, setLoad] = useState<Load>({ state: "loading" });
   // The contract or rule id being revoked; every revoke control is disabled while one is in flight.
   const [pendingKey, setPendingKey] = useState<string | undefined>(undefined);
@@ -126,6 +128,7 @@ export function Contracts({ transport, visible = true }: { transport: Transport;
     setBlastRevision((n) => n + 1);
     setNotice(`Created ${contract.name}. Status: ${contract.status}.`);
     setFilter("");
+    setSearch("");
     setReloads((n) => n + 1);
   };
 
@@ -158,6 +161,16 @@ export function Contracts({ transport, visible = true }: { transport: Transport;
     );
   }
 
+  const wanted = search.trim().toLowerCase();
+  const shown =
+    load.state === "ready"
+      ? load.contracts.filter((contract) =>
+          [contract.name, ...contract.rules.flatMap((r) => [r.effect, r.actionKind, r.resource, r.description ?? ""])].some(
+            (text) => text.toLowerCase().includes(wanted),
+          ),
+        )
+      : [];
+
   let body: ReactNode;
   if (load.state === "loading") {
     body = <p>Loading contracts…</p>;
@@ -165,10 +178,12 @@ export function Contracts({ transport, visible = true }: { transport: Transport;
     body = <p role="alert">{load.text}</p>;
   } else if (load.contracts.length === 0) {
     body = <p>{filter === "" ? "No contracts yet." : "No contracts with this status."}</p>;
+  } else if (shown.length === 0) {
+    body = <p>No contract matches your search.</p>;
   } else {
     body = (
       <ul className="contract-list">
-        {load.contracts.map((contract) => (
+        {shown.map((contract) => (
           <li key={contract.id} className="contract">
             <h2>{contract.name}</h2>
             <p className="contract-meta">
@@ -200,10 +215,7 @@ export function Contracts({ transport, visible = true }: { transport: Transport;
             <ul className="rule-list">
               {contract.rules.map((rule: PolicyRule) => (
                 <li key={rule.id}>
-                  <span>
-                    Effect: <code>{rule.effect}</code>, action: <code>{rule.actionKind}</code>, resource:{" "}
-                    <code>{rule.resource}</code>, {rule.enabled ? "enabled" : "disabled"}
-                  </span>
+                  <RuleLine {...rule} />
                   {rule.description !== undefined && <span className="muted">{rule.description}</span>}
                   {/* Only allow rules: revoking a deny or require_approval rule would remove a restriction. */}
                   {contract.status === "active" && rule.enabled && rule.effect === "allow" && (
@@ -250,7 +262,7 @@ export function Contracts({ transport, visible = true }: { transport: Transport;
     <>
       <p>A contract lists what Claude may do. Anything it doesn't allow is denied.</p>
       <div className="toolbar">
-        <button type="button" className="button" ref={newRef} onClick={() => setView("editor")}>
+        <button type="button" className="button button-primary" ref={newRef} onClick={() => setView("editor")}>
           New contract
         </button>
         <button type="button" className="button" ref={draftRef} onClick={() => setView("draft")}>
@@ -274,6 +286,13 @@ export function Contracts({ transport, visible = true }: { transport: Transport;
             </option>
           ))}
         </select>
+        <input
+          type="search"
+          aria-label="Search contracts and rules"
+          placeholder="Search contracts and rules"
+          value={search}
+          onChange={(event) => setSearch(event.target.value)}
+        />
       </div>
       <output className="notice" ref={noticeRef} tabIndex={-1}>
         {notice}

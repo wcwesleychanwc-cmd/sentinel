@@ -4,7 +4,7 @@ Last updated: 2026-12-24. Update this file in every PR that changes project stat
 
 SENTINEL is a working prototype. On macOS it starts Claude Code itself, inside operating system limits built from the contract the user approved, and it checks Claude's tool calls. Those limits were run by hand on macOS 27.2.1 on 2026-12-24. Only the macOS cell in [TESTING.md](TESTING.md) is verified, and that run is not in CI. Linux has the hook only. Windows denies everything. The hook alone is not verified on any platform.
 
-Everything below is on the branch `docs/d1-final` (#96), which holds every open PR except Dependabot's, except where it says otherwise. `develop` is behind it until the merge. The session and Live Lens work is on `feat/d1-live-session` (`aa79e1c`). It is not on `develop` or in #96 yet.
+Everything below is on `develop` (#96, merged on December 24) except the macOS isolation, Sessions, Live Lens, Antigravity and API key work, which is on `feat/d1-live-session`, and the interface refresh, which is #100. That branch includes #100.
 
 ## What works
 
@@ -28,8 +28,8 @@ Everything below is on the branch `docs/d1-final` (#96), which holds every open 
 
 ## What's left before December 27, 9:00 AM Pacific
 
-1. **Reviews.** Developer 2 has approved every open PR except #93, #94 and #96. Their requested changes are made and wait for another look.
-2. **One merge.** #96 goes into `develop`, then `develop` into `main` with a tag. The steps are in the [release checklist](docs/submission.md#release-checklist-december-26-internal).
+1. **Reviews and the merge into `develop`.** Done on December 24 (#96).
+2. **Release.** `develop` goes into `main` with a tag. The steps are in the [release checklist](docs/submission.md#release-checklist-december-26-internal).
 3. **Demo video**, 3 minutes or less, from the [script](demo/demo-script.md).
 4. **Devpost form**, from the [submission text](docs/submission.md).
 
@@ -57,12 +57,13 @@ Platform enforcement status is tracked in the matrix in [TESTING.md](TESTING.md)
 
 ## Interface
 
-[INTERFACES.md](INTERFACES.md) is at v0.6.0. v0.2.0, v0.3.0 and v0.4.0 were merged in #7, #14 and #37. Later wording changes to v0.4.0 are in the open PRs, and v0.5.0 (#93) and v0.6.0 (real sessions, Antigravity) need Developer 2's approval.
+[INTERFACES.md](INTERFACES.md) is at v0.6.0. v0.2.0, v0.3.0 and v0.4.0 were merged in #7, #14 and #37. v0.5.0 was approved and merged in #96. v0.6.0 (real sessions, Antigravity) needs Developer 2's approval.
 
 ## History
 
 A log, not the current state. Each entry describes its branch at the time it was written, so test counts and "in progress" labels can be out of date. Statuses are in [TASKS.md](TASKS.md).
 
+- Interface refresh (`P7-D2-02`, `feat/d2-ui-refresh`, 2026-12-24): light and dark themes with contrast checked by a test, a Status overview read from the audit log (decision counts, active contract, newest events), Ctrl+K and Alt+number navigation, filters on Evidence and Contracts, copy buttons, and a spoken warning before an approval runs out. 346 frontend tests pass on Windows 11 with Node 26.13.1, and every screen was looked at in headless Edge in both themes with mock data. Display only: no decision, command or interface changed.
 - Sessions and Live Lens on macOS (`feat/d1-live-session`, `aa79e1c`, documented on `docs/d1-live`, 2026-12-24): SENTINEL starts Claude Code in a Terminal window inside `sandbox-exec` limits built from the contract, behind an egress filter and a scrubbed environment. A start is refused unless the limits hold on that computer. The Sessions and Live Lens screens are in the app. One manual live run with real Claude Code (2.1.358, Haiku 5.5, synthetic files, contract: read and write the folder, deny `secret.txt`, allow `ls`, `cat` and `curl`, allow `example.com:443`): Read, Write and Edit worked; Read of `secret.txt` was denied by the hook; `cat secret.txt` passed the hook and was stopped by macOS ("Operation not permitted"); `ls ~/Documents` was stopped the same way; `curl` to `example.org` got 403 from the filter; `curl` to `example.com` got 200. This run is recorded here only. No RESULTS file exists for it yet. Known limits are in the [threat model](docs/threat-model/THREAT_MODEL.md) and [SECURITY.md](SECURITY.md).
 
 - Decision details in the audit history (`P3-D2-03`, `feat/d2-decision-detail`): each `decision` event opens to show the backend's effect, reason code, matched rules and evaluator version. A late "Load more" page no longer replaces a newer Refresh, and the outside-content banner is announced by screen readers through a live region. 324 frontend tests pass on Windows. Display only.
