@@ -206,9 +206,16 @@ describe("Approvals countdown", () => {
     await advance(1000);
     expect(within(card).getByText("Time left: 1:59")).toBeTruthy();
 
-    await advance(WINDOW_MS - 1000);
-    expect(within(card).queryByText(/Time left/)).toBeNull();
-    expect(within(card).queryByRole("button")).toBeNull();
+    // Announced at one minute and at 20 seconds, not on every tick.
+    expect(within(card).queryByText(/to answer/)).toBeNull();
+    await advance(WINDOW_MS - 61_000);
+    expect(within(card).getByText("Less than a minute left to answer: Run git status")).toBeTruthy();
+    await advance(40_000);
+    expect(within(card).getByText("Less than 20 seconds left to answer: Run git status")).toBeTruthy();
+
+    await advance(20_000);
+    expect(within(card).queryByText(/Time left|to answer/)).toBeNull();
+    expect(within(card).queryByRole("button", { name: /^(Approve|Deny)/ })).toBeNull();
     expect(within(card).getByText("Expired — the action is denied.")).toBeTruthy();
     expect(within(card).getByText("Expired", { exact: true })).toBeTruthy();
   });

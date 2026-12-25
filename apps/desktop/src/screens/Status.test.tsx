@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, render, screen, within } from "@testing-library/react";
 import type { AppStatus, Capability } from "@sentinel/shared-types";
 import { afterEach, describe, expect, it } from "vitest";
 import appStatusFixtures from "../../../../tests/fixtures/AppStatus.json";
@@ -38,8 +38,11 @@ describe("Status", () => {
         waiting={undefined}
       />,
     );
-    expect(screen.getByText("approval gate: enforced. Unverified.")).toBeTruthy();
-    expect(screen.getByText("file access control: advisory. Verified.")).toBeTruthy();
+    const cards = within(screen.getByRole("region", { name: "Capabilities" })).getAllByRole("listitem");
+    expect(cards.map((card) => card.textContent)).toEqual([
+      "approval gateenforcedUnverified",
+      "file access controladvisoryVerified",
+    ]);
     expect(screen.queryByText(/protected/i)).toBeNull();
   });
 

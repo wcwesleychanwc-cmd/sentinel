@@ -11,6 +11,7 @@ import { BlastRadiusSection, type BlastRadiusEntry } from "../components/BlastRa
 import { ConfirmControl } from "../components/ConfirmControl";
 import { errorLine } from "../components/errorLine";
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
+import { RuleLine } from "../components/RuleLine";
 import { REPLACE_CONSEQUENCE } from "../contracts/consequence";
 import { acceptProposal, generateProposal } from "../contracts/proposal";
 import { SOURCE_TEXT } from "../contracts/sourceText";
@@ -416,10 +417,7 @@ export function DraftContract({
             <ul className="rule-list">
               {proposal.rules.map((rule: PolicyRule) => (
                 <li key={rule.id}>
-                  <span>
-                    Effect: <code>{rule.effect}</code>, action: <code>{rule.actionKind}</code>, resource:{" "}
-                    <code>{rule.resource}</code>, {rule.enabled ? "enabled" : "disabled"}
-                  </span>
+                  <RuleLine {...rule} />
                   {rule.description !== undefined && <span className="muted">{rule.description}</span>}
                 </li>
               ))}

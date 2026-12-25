@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { ApprovalRequest, ApprovalStatus, Transport } from "@sentinel/shared-types";
+import { CopyButton } from "../components/CopyButton";
 import { errorLine } from "../components/errorLine";
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
 
@@ -52,16 +53,23 @@ function ApprovalCard({
   const left = Date.parse(approval.expiresAt) - clock;
   const open = isOpen(approval, clock);
   const lapsed = approval.status === "pending" && left <= 0;
+  const windowMs = Date.parse(approval.expiresAt) - Date.parse(approval.requestedAt);
+  // Said twice at most, not on every tick (DESIGN.md).
+  const warning = !open || left > 60_000 ? "" : left > 20_000 ? "Less than a minute left" : "Less than 20 seconds left";
 
   return (
     <li className="contract approval">
       <h3>{approval.summary}</h3>
+      <span className="sr-only" aria-live="polite">
+        {warning === "" ? "" : `${warning} to answer: ${approval.summary}`}
+      </span>
       <p className="contract-meta">
         <span className="status">{lapsed ? "Expired" : STATUS_TEXT[approval.status]}</span>{" "}
         <ProvenanceBadge provenance={approval.provenance} />
       </p>
       <p className="muted">
         Session <code>{approval.sessionId}</code>, action <code>{approval.actionId}</code>
+        <CopyButton value={approval.actionId} what="action id" />
       </p>
       <p className="muted">
         Requested <time dateTime={approval.requestedAt}>{approval.requestedAt}</time>. Expires{" "}
@@ -75,7 +83,10 @@ function ApprovalCard({
       </p>
       {open && (
         <>
-          <p>{`Time left: ${formatLeft(left)}`}</p>
+          <p className="countdown">{`Time left: ${formatLeft(left)}`}</p>
+          <div className="time-bar" aria-hidden="true">
+            <span style={{ width: `${Math.min(100, (left / windowMs) * 100)}%` }} />
+          </div>
           <div className="editor-actions">
             <button
               type="button"

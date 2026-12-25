@@ -163,6 +163,19 @@ describe("Contracts list", () => {
     await waitFor(() => expect(transport.listContracts).toHaveBeenLastCalledWith({ status: "active" }));
   });
 
+  it("searches names and rules in the list, without asking the backend again", async () => {
+    const transport = fakeTransport();
+    await renderContracts(transport);
+    const search = screen.getByLabelText("Search contracts and rules");
+    const names = () => screen.queryAllByRole("heading", { level: 2 }).map((h) => h.textContent);
+    fireEvent.change(search, { target: { value: "READ THE PROJECT" } });
+    expect(names()).toEqual([active.name]);
+    fireEvent.change(search, { target: { value: "nothing like this" } });
+    expect(names()).toEqual([]);
+    expect(screen.getByText("No contract matches your search.")).toBeTruthy();
+    expect(transport.listContracts).toHaveBeenCalledTimes(1);
+  });
+
   it("creating a contract resets the status filter to All, so the new contract is not hidden", async () => {
     const agent: Agent = {
       id: "agt_test",

@@ -104,6 +104,24 @@ describe("Evidence: audit history", () => {
     await expectNoAxeViolations(container);
   });
 
+  it("filters the loaded events, says how many are shown, and clears", async () => {
+    const items = [event(1, "Blocked a write"), { ...event(2, "Session active"), category: "session", severity: "info" }];
+    render(<Evidence transport={stub({ getAuditHistory: vi.fn().mockResolvedValue({ items, nextCursor: "c1" }) })} />);
+    await screen.findByText("Session active");
+    fireEvent.change(screen.getByLabelText("Search messages and sessions"), { target: { value: "WRITE" } });
+    expect(rows()).toEqual([expect.stringContaining("Blocked a write")]);
+    expect(screen.getByText("Showing 1 of 2 loaded events. Load more to search older ones.")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Category"), { target: { value: "session" } });
+    expect(screen.queryByRole("table")).toBeNull();
+    // Nothing matching is not the same as an empty log.
+    expect(screen.queryByText("No events recorded.")).toBeNull();
+    expect(screen.getByRole("button", { name: "Load more" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(rows()).toHaveLength(2);
+    fireEvent.change(screen.getByLabelText("Severity"), { target: { value: "info" } });
+    expect(rows()).toEqual([expect.stringContaining("Session active")]);
+  });
+
   it("puts the table in a keyboard-focusable scroll region with a name, and gives the buttons the button class", async () => {
     render(<Evidence transport={new MockTransport()} />);
     const region = await screen.findByRole("region", { name: "Audit events" });
