@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use sentinel_contracts::revoke_permissions;
 use sentinel_policy::EVALUATOR_VERSION;
 use sentinel_policy::{Verdict, evaluate, search_root_verdict};
-use sentinel_sandbox::{Context, Workspace, normalize};
+use sentinel_sandbox::{Context, Workspace, normalize, normalize_network};
 use sentinel_sessions::{ApprovalError, ApprovalQueue};
 use sentinel_types::{
     ActionKind, ActionRequest, ActionSource, ApprovalRequest, ApprovalStatus, ContractStatus,
@@ -384,6 +384,39 @@ impl Authorizer {
     /// The current contract. `None` only if the lock is poisoned.
     pub fn contract(&self) -> Option<SecurityContract> {
         self.snapshot().map(|l| l.contract.clone())
+    }
+
+    /// Whether the egress proxy may connect: only while the session is active, to the two hosts Claude Code itself
+    /// needs or to what the contract does not deny (the hook does the asking).
+    pub fn allows_egress(&self, host: &str, port: u16) -> bool {
+        let Ok(target) = normalize_network(&format!("{host}:{port}"), None) else {
+            return false;
+        };
+        let Some(live) = self.snapshot() else {
+            return false;
+        };
+        if live.session.state != SessionState::Active {
+            return false;
+        }
+        if matches!(
+            target.as_str(),
+            "api.anthropic.com:443" | "platform.claude.com:443"
+        ) {
+            return true;
+        }
+        let action = ActionRequest {
+            id: "act_egress".into(),
+            session_id: live.session.id.clone(),
+            agent_id: live.session.agent_id.clone(),
+            action_kind: ActionKind::NetworkConnect,
+            resource: target.clone(),
+            normalized_resource: Some(target),
+            source: ActionSource::ClaudeCodeHook,
+            payload_summary: None,
+            requested_at: utc_now(),
+            provenance: live.session.provenance,
+        };
+        evaluate(&action, Some(&live.session), Some(&live.contract)).effect != Effect::Deny
     }
 
     /// The current session. `None` only if the lock is poisoned.
@@ -942,6 +975,53 @@ mod tests {
             updated_at: "2026-12-20T00:00:00Z".into(),
         };
         Authorizer::new(session, contract, token.into(), Workspace::new(ws).unwrap())
+    }
+
+    #[test]
+    fn egress_follows_the_contract_and_stops_with_the_session() {
+        let (ws, _) = dirs("egress");
+        let base = authorizer(&ws, TOKEN);
+        let mut contract = base.contract().unwrap();
+        let rule = contract.rules[0].clone();
+        for (effect, host) in [
+            (Effect::Allow, "example.com:443"),
+            (Effect::RequireApproval, "ask.example.com:443"),
+            (Effect::Deny, "no.example.com:443"),
+        ] {
+            contract.rules.push(PolicyRule {
+                id: format!("rul_{host}"),
+                effect,
+                action_kind: ActionKind::NetworkConnect,
+                resource: host.into(),
+                ..rule.clone()
+            });
+        }
+        let a = Authorizer::new(
+            base.session().unwrap(),
+            contract,
+            TOKEN.into(),
+            Workspace::new(&ws).unwrap(),
+        );
+        for (host, port, want) in [
+            ("example.com", 443, true),
+            ("ask.example.com", 443, true),
+            ("api.anthropic.com", 443, true),
+            ("platform.claude.com", 443, true),
+            ("api.anthropic.com", 80, false),
+            ("evil.api.anthropic.com", 443, false),
+            ("example.com", 80, false),
+            ("no.example.com", 443, false),
+            ("other.example.com", 443, false),
+            ("", 443, false),
+            ("example.com:443", 443, false),
+            ("user@example.com", 443, false),
+            ("::1", 443, false),
+        ] {
+            assert_eq!(a.allows_egress(host, port), want, "{host}:{port}");
+        }
+        a.revoke(None).unwrap();
+        assert!(!a.allows_egress("example.com", 443));
+        assert!(!a.allows_egress("api.anthropic.com", 443));
     }
 
     /// Threat T27: a contract that allows every write in the workspace still cannot let the agent edit the
