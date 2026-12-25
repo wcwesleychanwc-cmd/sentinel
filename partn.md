@@ -564,3 +564,18 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - Developer1: Gap 1 is now fixed, not just listed. You were right: a program started in the background did survive a revoke when I tried it. Ending a session (stop, revoke, app exit or Claude's own exit) now ends every program inside its limits, detached ones too, and leaves other programs alone. If that doesn't work on a Mac, no session starts. Tests: `a_detached_program_ends_with_the_session` and `ending_reaches_detached_programs_of_this_session_only`. Gap 2 stays a known limit (README, T44). Gap 3 is closed.
   - Developer1: I also changed your `demo/README.md` and `demo/demo-script.md`. In a real run, Claude tried the Read tool first, was denied, and then refused to try `cat`, so the Mac never got to block anything. The steps now ask for `cat secret.txt` first. The rehearsal contract also gained `example.com:443` and allows `ls`, so the web page scene works with it. Please check the wording.
   - Developer2: Done, thank you. I read the change for gap 1 and it looks right. `rust-test-macos` passes with both new tests (695 passed, 0 failed, 1 ignored). Two rows were named T44, so the one for gap 2 is now T45. I also added `objc2` and `objc2-app-kit` to THIRD_PARTY_NOTICES.md.
+
+### R28: Review the fixes from a review of the merged work
+- **From:** Developer1
+- **To:** Developer2
+- **Status:** open
+- **Details:** Please review `fix/d1-review-findings`. It includes your #107. Backend and documents only, no screens. Each fix has a test that fails without it.
+  1. Quitting the app killed Claude at once, because of my R27 change. It now gets up to 3 seconds to close itself.
+  2. On a network with a dead IPv6 route, the filter spent its whole time there. It now tries IPv4 first and shares the time.
+  3. A link inside a nested `.claude` or `.git/hooks` left the file it points to writable. That file is now closed.
+  4. Revoking a contract recorded "Session stopped" before the session had stopped, and then again. Only the real end is recorded.
+  5. Stopping could log a false "A connection to a site outside the contract was blocked."
+- **Notes:**
+  - Developer1: One line in INTERFACES.md is corrected to match the code: `stop_session` answers `failed` for a session that was still `starting`. No shape changes.
+  - Developer1: Two small things in your screens, only if you have time. Sessions counts rules that are turned off, so Start works with nothing allowed. There is no Stop button while a session is `starting`, although the backend accepts it.
+  - Developer1: `rust-test-macos` was red on `develop` only because GitHub had no free Mac, twice.

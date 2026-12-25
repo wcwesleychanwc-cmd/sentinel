@@ -1,6 +1,6 @@
 # Testing
 
-Status: unit, integration and security tests run in CI on every pull request. Rust tests run on Linux and macOS in CI. The live Claude rehearsal is manual. Enforcement is verified on macOS only, by a manual run on macOS 27.2.1 (2026-12-24), and that run is not in CI. No enforcement is verified on Linux or Windows.
+Status: unit, integration and security tests run in CI on every pull request. Rust tests run on Linux and macOS in CI. The live Claude rehearsal is manual. Enforcement is verified on macOS only, by a manual run on macOS 27.2.1 (2026-12-24). The isolation tests also run in CI, with a stand-in for Claude. No enforcement is verified on Linux or Windows.
 
 ## Automated standards
 

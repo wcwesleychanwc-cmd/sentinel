@@ -29,7 +29,7 @@ Minimum tests per enforced platform: a write outside the workspace fails, a dire
 
 ## macOS (built, 2026-12-24)
 
-**Status:** built in `crates/sentinel-sandbox/src/isolation.rs` (the profile) and `proxy.rs` (the network filter), and started by `apps/desktop/src-tauri/src/sessions/live.rs`. Checked by hand on macOS 27.2.1 with Claude Code 2.1.358, and by SEC-12 (`tests/security/tests/sec12_os_isolation.rs`, macOS only). **Not in CI.** Apple marks `sandbox-exec` deprecated, so re-test on each macOS release.
+**Status:** built in `crates/sentinel-sandbox/src/isolation.rs` (the profile) and `proxy.rs` (the network filter), and started by `apps/desktop/src-tauri/src/sessions/live.rs`. Checked by hand on macOS 27.2.1 with Claude Code 2.1.358, and by SEC-12 (`tests/security/tests/sec12_os_isolation.rs`, macOS only). SEC-12 also runs in CI (`rust-test-macos`). Apple marks `sandbox-exec` deprecated, so re-test on each macOS release.
 
 What it does, for a session that SENTINEL starts:
 

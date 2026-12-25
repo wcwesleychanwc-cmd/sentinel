@@ -16,6 +16,8 @@ Developer 2 reviewed it on Windows (R26). The folder picker had no Tauri permiss
 
 Ending a session on macOS now also ends the programs Claude left running, detached ones too (R27 in [partn.md](partn.md)). Tests run it with real limits and a stand-in for Claude, for stop, revoke, app exit and Claude's own exit.
 
+A review of the merged work (R28) led to five fixes: quitting the app lets Claude close itself before it is ended, a dead IPv6 route no longer uses up the network filter's time, files that a nested `.claude` or `.git` links to are closed, a revoke records the end of a session once, and the end of a session is no longer logged as a blocked site.
+
 ## What works
 
 - **Sessions on macOS.** SENTINEL starts Claude Code in a Terminal window, inside limits built from the contract: files, network, processes and environment. Before each start it tries the limits on that computer, and does not start Claude if any of them fails. Verified locally on macOS 27.2.1 (2026-12-24), tests in [TESTING.md](TESTING.md). Known limits are in the [threat model](docs/threat-model/THREAT_MODEL.md).
