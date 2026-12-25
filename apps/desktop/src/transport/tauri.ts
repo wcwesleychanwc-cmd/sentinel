@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 import type {
   AiAccountStatus,
   ListAiAccountsRequest,
@@ -10,6 +10,7 @@ import type {
   CreateContractRequest,
   ErrorCode,
   ErrorEnvelope,
+  EventEnvelope,
   EvidenceReport,
   ExportEvidenceReportRequest,
   GetAppStatusRequest,
@@ -17,15 +18,22 @@ import type {
   GenerateProposedContractRequest,
   GetAuditHistoryResponse,
   GetLocalModelStatusRequest,
+  GetWorkspaceRequest,
   ListAgentsRequest,
   ListApprovalsRequest,
   ListContractsRequest,
+  ListSessionsRequest,
   LocalModelStatus,
   PermissionGraph,
+  ProtectedSession,
   ResolveApprovalRequest,
   RevokePermissionsRequest,
   RevokePermissionsResponse,
   SecurityContract,
+  SetWorkspaceRequest,
+  StartSessionRequest,
+  StopSessionRequest,
+  SubscribeEventsRequest,
   ClearOutsideContentLockRequest,
   DrillReport,
   GetOutsideContentLockRequest,
@@ -39,6 +47,7 @@ import type {
   ValidateContractRequest,
   ValidateContractResponse,
   ValidationError,
+  WorkspaceStatus,
 } from "@sentinel/shared-types";
 
 const CODES: ReadonlySet<string> = new Set<ErrorCode>([
@@ -95,7 +104,7 @@ const notYet = (): Promise<never> =>
     message: "Not available in this build yet.",
   } satisfies ErrorEnvelope);
 
-/** The Tauri shell backs status, approvals, audit history, evidence export, contracts, proposals, the local model, the safety drill, the outside-content lock and rule usage; every other operation is unavailable. */
+/** The Tauri shell backs status, approvals, audit history, evidence export, contracts, proposals, the local model, the safety drill, the outside-content lock, rule usage, the workspace, sessions and the event stream; cloud models, agent registration and cloud keys are unavailable. */
 export class TauriTransport implements Transport {
   getAppStatus(_req: GetAppStatusRequest): Promise<AppStatus> {
     return call("get_app_status");
@@ -162,14 +171,48 @@ export class TauriTransport implements Transport {
     return call("get_rule_usage", { request: req });
   }
 
+  getWorkspace(_req: GetWorkspaceRequest): Promise<WorkspaceStatus> {
+    return call("get_workspace");
+  }
+  setWorkspace(req: SetWorkspaceRequest): Promise<WorkspaceStatus> {
+    return call("set_workspace", { request: req });
+  }
+  listSessions(_req: ListSessionsRequest): Promise<ProtectedSession[]> {
+    return call("list_sessions");
+  }
+  startSession(req: StartSessionRequest): Promise<ProtectedSession> {
+    return call("start_session", { request: req });
+  }
+  stopSession(req: StopSessionRequest): Promise<ProtectedSession> {
+    return call("stop_session", { request: req });
+  }
+
+  // The handler checks `open` on every message, so nothing is delivered once the stop function has run.
+  async subscribeEvents(
+    req: SubscribeEventsRequest,
+    onEvent: (event: EventEnvelope) => void,
+  ): Promise<() => void> {
+    let open = true;
+    const channel = new Channel<EventEnvelope>((event) => {
+      if (open) onEvent(event);
+    });
+    let id: number;
+    try {
+      id = await call<number>("subscribe_events", { request: req, channel });
+    } catch (error) {
+      open = false;
+      throw error;
+    }
+    return () => {
+      if (!open) return;
+      open = false;
+      // The stream is already closed here, so a failed unsubscribe changes nothing the user can see.
+      void call("unsubscribe_events", { id }).catch(() => undefined);
+    };
+  }
+
   registerAgent = notYet;
-  getWorkspace = notYet;
-  setWorkspace = notYet;
-  listSessions = notYet;
-  startSession = notYet;
-  stopSession = notYet;
   configureCloudModel = notYet;
   getCloudModelStatus = notYet;
   clearCloudKey = notYet;
-  subscribeEvents = notYet;
 }
