@@ -28,6 +28,16 @@ use crate::state::{attributed, internal, loaded_agent, parse};
 use crate::{AppState, AuditStore, build_authorizer, envelope};
 
 const SIGKILL: i32 = 9;
+/// The tools Claude Code asks about by itself. A tool missing here is asked about twice, never allowed.
+const OWN_PROMPTS_OFF: [&str; 7] = [
+    "Bash",
+    "Edit",
+    "NotebookEdit",
+    "Read",
+    "WebFetch",
+    "WebSearch",
+    "Write",
+];
 /// The hook's own settings timeout, above the approval window (integrations/claude-code/README.md).
 const HOOK_TIMEOUT_SECS: u32 = 150;
 /// After a stop, longer than the launcher's own grace: then the app ends the agent itself.
@@ -332,6 +342,16 @@ impl AppState {
                 "Choose a project folder, not the whole disk, your home folder or a folder above it.",
             );
         }
+        // Keys, sign-ins and settings live here (`~/.ssh`, `~/.claude`, `~/Library`).
+        if let Ok(rest) = folder.strip_prefix(home.canonicalize().map_err(|_| internal())?)
+            && let Some(first) = rest.components().next()
+            && (first.as_os_str().as_encoded_bytes().starts_with(b".")
+                || first.as_os_str().eq_ignore_ascii_case("Library"))
+        {
+            return refuse(
+                "That folder holds settings or keys of your other programs. Choose a project folder.",
+            );
+        }
         for own in [self.audit()?.data_dir(), &self.host.runtime_dir()?] {
             if holds(folder, own) || holds(own, folder) {
                 return refuse(
@@ -631,6 +651,9 @@ impl AppState {
         };
         let settings = json!({
             "disableAllHooks": false,
+            // The hook has answered before Claude Code would ask, so its own question would only repeat it.
+            // A deny from the hook wins over these.
+            "permissions": { "allow": OWN_PROMPTS_OFF },
             "hooks": { "PreToolUse": [{ "matcher": "*", "hooks": [{
                 "type": "command",
                 "command": quoted(&text(&hook)?),

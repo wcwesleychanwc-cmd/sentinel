@@ -240,6 +240,24 @@ fn only_listed_paths_open() {
     b.cannot("rm made");
     b.cannot("mv made moved");
 
+    // Read and write together let a program save by renaming over the old file, but not remove a folder or link.
+    let b = Box12::new(&[("allow", "file_read", "**"), ("allow", "file_write", "**")]);
+    symlink("ok.txt", b.ws.join("link")).unwrap();
+    std::fs::create_dir(b.ws.join("empty")).unwrap();
+    b.can("echo new > ok.tmp && mv -f ok.tmp ok.txt && grep -q new ok.txt");
+    b.cannot("mv sub sub2");
+    b.cannot("rmdir empty");
+    b.cannot("rm link");
+
+    // A file that may be written but not read cannot be moved to where it can be read.
+    let b = Box12::new(&[
+        ("allow", "file_read", "sub/**"),
+        ("allow", "file_write", "**"),
+    ]);
+    b.can("echo x >> ok.txt");
+    b.cannot(&format!("mv {0}/ok.txt {0}/sub/taken", b.ws.display()));
+    assert!(!b.ws.join("sub/taken").exists());
+
     // Approval opens a path (the hook asks); a disabled rule and a rule outside the workspace open nothing.
     let mut b = Box12::new(&[
         ("require_approval", "file_read", "s*/*.txt"),

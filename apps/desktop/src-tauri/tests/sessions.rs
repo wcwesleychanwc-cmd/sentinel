@@ -362,6 +362,14 @@ fn a_session_starts_runs_and_stops_without_leaking_its_token() {
     let settings: Value =
         serde_json::from_slice(&fs::read(folder.join("settings.json")).unwrap()).unwrap();
     assert_eq!(settings["disableAllHooks"], false);
+    // No Claude Code question on top of SENTINEL's: tool names only, never a mode that skips the hook.
+    assert!(
+        settings["permissions"]["allow"]
+            .as_array()
+            .unwrap()
+            .contains(&json!("Bash"))
+    );
+    assert_eq!(settings["permissions"].as_object().unwrap().len(), 1);
     let hook = &settings["hooks"]["PreToolUse"][0];
     assert_eq!(hook["matcher"], "*");
     assert_eq!(hook["hooks"][0]["timeout"], 150);
@@ -865,6 +873,20 @@ fn folders_the_agent_must_not_get_are_refused_and_nothing_changes() {
         dir.join("missing"),
         PathBuf::from("relative"),
     ];
+    // Settings and keys of other programs. Only the ones this computer has can be tried.
+    refused.extend(
+        [
+            ".ssh",
+            ".claude",
+            ".config",
+            ".cargo",
+            "Library",
+            "Library/Keychains",
+        ]
+        .map(|n| home.join(n))
+        .into_iter()
+        .filter(|p| p.is_dir()),
+    );
     // macOS: other spellings of the same folders.
     let data_volume = Path::new("/System/Volumes/Data").join(home.strip_prefix("/").unwrap());
     let shouting = PathBuf::from(home.to_str().unwrap().to_uppercase());

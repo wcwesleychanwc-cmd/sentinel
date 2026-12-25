@@ -141,7 +141,9 @@ mod macos {
     (literal "/private/var/db/xcode_select_link") (subpath "/private/var/select"))
 "#;
 
-    /// Write without unlink, which only a delete rule gives.
+    /// Write without unlink. Unlink comes with a write rule only for ordinary files that may also be read:
+    /// programs save by renaming a new file over the old one, and keeping its name does not protect a file that
+    /// may be emptied. One that may not be read could be moved to where it can. The rest needs a delete rule.
     const WRITE: &str = "file-write-create file-write-data file-write-mode file-write-flags \
                          file-write-times file-write-xattr";
 
@@ -520,16 +522,29 @@ mod macos {
         if contract.status == ContractStatus::Active {
             let open = file_rules(&contract.rules)
                 .filter(|r| r.contract_id == contract.id && r.effect != Effect::Deny);
-            let mut deletes = Vec::new();
+            let (mut deletes, mut reads, mut writes) = (Vec::new(), String::new(), Vec::new());
             for rule in open {
                 let Some(filter) = opened(rule, root)? else {
                     continue;
                 };
                 match rule.action_kind {
-                    ActionKind::FileRead => p.allow("file-read*", &filter),
-                    ActionKind::FileWrite => p.allow(WRITE, &filter),
+                    ActionKind::FileRead => {
+                        p.allow("file-read*", &filter);
+                        reads.push_str(&filter);
+                    }
+                    ActionKind::FileWrite => {
+                        p.allow(WRITE, &filter);
+                        writes.push(filter);
+                    }
                     _ => deletes.push(filter),
                 }
+            }
+            if !reads.is_empty() {
+                deletes.extend(writes.iter().map(|filter| {
+                    format!(
+                        "(require-all {filter} (require-any {reads}) (vnode-type REGULAR-FILE))"
+                    )
+                }));
             }
             for filter in deletes {
                 p.allow("file-write-unlink", &filter);

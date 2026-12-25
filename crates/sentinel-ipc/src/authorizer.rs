@@ -907,11 +907,6 @@ impl Authorizer {
         self.wake.notify_all();
         Ok(())
     }
-
-    // replaced on merge
-    pub fn allows_egress(&self, _host: &str, _port: u16) -> bool {
-        false
-    }
 }
 
 fn pending(queue: &ApprovalQueue) -> Vec<&ApprovalRequest> {
