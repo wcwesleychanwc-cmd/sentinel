@@ -289,6 +289,7 @@ describe("App: sections keep their work", () => {
       listContracts: vi.fn(async () => []),
       listAgents: vi.fn(async () => [agent]),
       listAiAccounts: vi.fn(async () => []),
+      getCloudModelStatus: vi.fn(async () => []),
       getLocalModelStatus: vi.fn(async () => mockStatus.localModel),
       ...extra,
     });

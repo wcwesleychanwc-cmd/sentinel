@@ -1,0 +1,24 @@
+[package]
+name = "sentinel-cloud-models"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+# Trust comes from the operating system's certificate store (`rustls-native-certs`). reqwest is not
+# used: its rustls features bring `webpki-root-certs`, whose licence is not on the allow list.
+rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
+rustls-native-certs = "0.8.5"
+sentinel-contracts = { path = "../../crates/sentinel-contracts" }
+sentinel-ollama = { path = "../ollama" }
+sentinel-types = { path = "../../crates/sentinel-types" }
+serde_json.workspace = true
+ureq = { version = "3.6.0", default-features = false, features = ["rustls-no-provider"] }
+zeroize = "1.9.2"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3.6.3", default-features = false, features = ["apple-native"] }
+
+[target.'cfg(windows)'.dependencies]
+keyring = { version = "3.6.3", default-features = false, features = ["windows-native"] }

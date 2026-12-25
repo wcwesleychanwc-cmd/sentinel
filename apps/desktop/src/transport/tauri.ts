@@ -6,6 +6,9 @@ import type {
   AppStatus,
   ApprovalRequest,
   CalculatePermissionDiffRequest,
+  ClearCloudKeyRequest,
+  CloudModelStatus,
+  ConfigureCloudModelRequest,
   ConfigureLocalModelRequest,
   CreateContractRequest,
   ErrorCode,
@@ -14,6 +17,7 @@ import type {
   EvidenceReport,
   ExportEvidenceReportRequest,
   GetAppStatusRequest,
+  GetCloudModelStatusRequest,
   GetAuditHistoryRequest,
   GenerateProposedContractRequest,
   GetAuditHistoryResponse,
@@ -104,7 +108,7 @@ const notYet = (): Promise<never> =>
     message: "Not available in this build yet.",
   } satisfies ErrorEnvelope);
 
-/** The Tauri shell backs status, approvals, audit history, evidence export, contracts, proposals, the local model, the safety drill, the outside-content lock, rule usage, the workspace, sessions and the event stream; cloud models, agent registration and cloud keys are unavailable. */
+/** The Tauri shell backs status, approvals, audit history, evidence export, contracts, proposals, the local model, cloud models and their keys, the safety drill, the outside-content lock, rule usage, the workspace, sessions and the event stream; agent registration is unavailable. */
 export class TauriTransport implements Transport {
   getAppStatus(_req: GetAppStatusRequest): Promise<AppStatus> {
     return call("get_app_status");
@@ -153,6 +157,16 @@ export class TauriTransport implements Transport {
 
   listAiAccounts(_req: ListAiAccountsRequest): Promise<AiAccountStatus[]> {
     return call("list_ai_accounts");
+  }
+
+  configureCloudModel(req: ConfigureCloudModelRequest): Promise<CloudModelStatus> {
+    return call("configure_cloud_model", { request: req });
+  }
+  getCloudModelStatus(_req: GetCloudModelStatusRequest): Promise<CloudModelStatus[]> {
+    return call("get_cloud_model_status");
+  }
+  clearCloudKey(req: ClearCloudKeyRequest): Promise<CloudModelStatus> {
+    return call("clear_cloud_key", { request: req });
   }
 
   runSafetyDrill(_req: RunSafetyDrillRequest): Promise<DrillReport> {
@@ -212,7 +226,4 @@ export class TauriTransport implements Transport {
   }
 
   registerAgent = notYet;
-  configureCloudModel = notYet;
-  getCloudModelStatus = notYet;
-  clearCloudKey = notYet;
 }

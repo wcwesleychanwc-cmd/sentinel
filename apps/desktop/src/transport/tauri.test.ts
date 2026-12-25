@@ -99,6 +99,12 @@ describe("TauriTransport", () => {
       ["list_agents", () => t.listAgents({}), undefined],
       ["get_local_model_status", () => t.getLocalModelStatus({}), undefined],
       ["list_ai_accounts", () => t.listAiAccounts({}), undefined],
+      ["get_cloud_model_status", () => t.getCloudModelStatus({}), undefined],
+      [
+        "clear_cloud_key",
+        () => t.clearCloudKey({ provider: "openai" }),
+        { request: { provider: "openai" } },
+      ],
       ["run_safety_drill", () => t.runSafetyDrill({}), undefined],
       [
         "tighten_contract",
@@ -121,6 +127,11 @@ describe("TauriTransport", () => {
     withRequest("generate_proposed_contract", t.generateProposedContract, { agentId: "agt_1", intent: "i" });
     withRequest("calculate_permission_diff", t.calculatePermissionDiff, { targetContractId: "ctr_1" });
     withRequest("configure_local_model", t.configureLocalModel, { enabled: true });
+    withRequest("configure_cloud_model", t.configureCloudModel, {
+      provider: "gemini",
+      enabled: false,
+      consentToSendIntent: false,
+    });
     for (const [command, run, args] of cases) {
       invoke.mockReset();
       invoke.mockResolvedValue({ command });
@@ -226,6 +237,9 @@ describe("TauriTransport", () => {
       "configureLocalModel",
       "getLocalModelStatus",
       "listAiAccounts",
+      "configureCloudModel",
+      "getCloudModelStatus",
+      "clearCloudKey",
       "runSafetyDrill",
       "tightenContract",
       "getOutsideContentLock",
@@ -241,7 +255,7 @@ describe("TauriTransport", () => {
     const names = (Object.getOwnPropertyNames(transport) as (keyof Transport)[]).filter(
       (n) => !real.includes(n),
     );
-    expect(names).toHaveLength(4);
+    expect(names).toHaveLength(1);
     for (const name of names) {
       const method = transport[name] as unknown as (...args: unknown[]) => Promise<unknown>;
       const error = await method({}, () => {}).catch((e: unknown) => e);

@@ -1,20 +1,22 @@
-//! Agents, contract creation, proposals, the permission diff and the local model settings. A proposal is
+//! Agents, contract creation, proposals, the permission diff and the model settings. A proposal is
 //! advisory and changes nothing: only `create_contract` with `userConfirmed` changes what the hook is judged by.
 
 use std::collections::VecDeque;
 use std::sync::{Mutex, TryLockError};
 
 use sentinel_audit::events::{contract_activated_event, new_id, session_started_event};
+use sentinel_cloud_models::{CloudModels, KeyStore};
 use sentinel_contracts::{MAX_INTENT_CHARS, check_create_contract, propose_from_template};
 use sentinel_ipc::simulated_session;
 use sentinel_ipc::utc_now;
 use sentinel_ollama::{Dialect, Server, is_loopback_endpoint};
 use sentinel_types::{
     Agent, AiAccountProvider, AiAccountStatus, CalculatePermissionDiffRequest,
-    ConfigureLocalModelRequest, ContractStatus, CreateContractRequest, DefaultEffect, ErrorCode,
-    ErrorEnvelope, GenerateProposedContractRequest, LocalModelState, LocalModelStatus,
-    PermissionGraph, PolicyRule, ProposalSource, Provenance, SecurityContract,
-    ValidateContractRequest, ValidateContractResponse,
+    ClearCloudKeyRequest, CloudModelStatus, ConfigureCloudModelRequest, ConfigureLocalModelRequest,
+    ContractStatus, CreateContractRequest, DefaultEffect, ErrorCode, ErrorEnvelope,
+    GenerateProposedContractRequest, LocalModelState, LocalModelStatus, PermissionGraph,
+    PolicyRule, ProposalSource, Provenance, SecurityContract, ValidateContractRequest,
+    ValidateContractResponse,
 };
 use serde_json::Value;
 
@@ -27,11 +29,12 @@ const MAX_MODEL_NAME_CHARS: usize = 200;
 /// Proposals remembered so the diff can find them. The oldest is dropped.
 const PROPOSAL_LIMIT: usize = 20;
 
-/// In memory only: proposals and local model settings are lost on exit.
+/// In memory only: proposals and model settings are lost on exit. Cloud keys are in the keychain.
 #[derive(Default)]
 pub(crate) struct Ai {
     proposals: Mutex<VecDeque<SecurityContract>>,
     local_model: Mutex<LocalModel>,
+    cloud: CloudModels,
     /// Held while a proposal is generated. Only ever `try_lock`ed, so nothing waits on it.
     generating: Mutex<()>,
 }
@@ -208,11 +211,15 @@ impl AppState {
             ProposalSource::Codex => {
                 sentinel_ai_accounts::propose(AiAccountProvider::Codex, &req, root, &mut ids, &now)
             }
-            // No cloud provider can be configured in this build, so none has consent.
-            ProposalSource::CloudModel => Err(envelope(
-                ErrorCode::ApprovalRequired,
-                "No consent to send the intent to this provider.",
-            )),
+            ProposalSource::Antigravity => sentinel_ai_accounts::propose(
+                AiAccountProvider::Antigravity,
+                &req,
+                root,
+                &mut ids,
+                &now,
+            ),
+            // Never the default and never a fallback. Without consent nothing is read or sent.
+            ProposalSource::CloudModel => self.ai.cloud.propose(&req, root, &mut ids, &now),
         }?;
         let mut proposals = self.ai.proposals.lock().map_err(|_| internal())?;
         if proposals.len() >= PROPOSAL_LIMIT {
@@ -364,14 +371,43 @@ impl AppState {
         self.check_local_model(updated)
     }
 
-    /// Whether Claude Code and Codex are installed and signed in. Runs each tool's own status command.
+    /// Whether Claude Code, Codex and Antigravity are installed and signed in. Runs each tool's own status command.
     pub fn list_ai_accounts(&self) -> Result<Vec<AiAccountStatus>, ErrorEnvelope> {
         let authorizer = self.authorizer()?;
         let root = authorizer.workspace_root();
         let now = utc_now();
-        Ok([AiAccountProvider::ClaudeCode, AiAccountProvider::Codex]
-            .map(|provider| sentinel_ai_accounts::status(provider, root, &now))
-            .into())
+        Ok([
+            AiAccountProvider::ClaudeCode,
+            AiAccountProvider::Codex,
+            AiAccountProvider::Antigravity,
+        ]
+        .map(|provider| sentinel_ai_accounts::status(provider, root, &now))
+        .into())
+    }
+
+    /// Keeps cloud keys somewhere else than the system keychain, for tests.
+    pub fn with_cloud_key_store(mut self, store: Box<dyn KeyStore>) -> Self {
+        self.ai.cloud = CloudModels::new(store);
+        self
+    }
+
+    /// The key in the request is stored in the keychain and never returned or recorded.
+    pub fn configure_cloud_model(&self, request: Value) -> Result<CloudModelStatus, ErrorEnvelope> {
+        self.authorizer()?;
+        let req: ConfigureCloudModelRequest = parse(request)?;
+        self.ai.cloud.configure(req, &utc_now())
+    }
+
+    /// Asks each enabled provider whether its key works. A disabled one is not contacted.
+    pub fn get_cloud_model_status(&self) -> Result<Vec<CloudModelStatus>, ErrorEnvelope> {
+        self.authorizer()?;
+        Ok(self.ai.cloud.statuses(&utc_now()))
+    }
+
+    pub fn clear_cloud_key(&self, request: Value) -> Result<CloudModelStatus, ErrorEnvelope> {
+        self.authorizer()?;
+        let req: ClearCloudKeyRequest = parse(request)?;
+        self.ai.cloud.clear_key(req.provider, &utc_now())
     }
 
     pub fn get_local_model_status(&self) -> Result<LocalModelStatus, ErrorEnvelope> {

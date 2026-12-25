@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "The main window may call the approval, audit, contract, local model, AI account, safety, session and event commands and nothing else. No plugins.",
+  "description": "The main window may call the approval, audit, contract, local model, AI account, cloud model, safety, session and event commands and nothing else. No plugins.",
   "windows": ["main"],
   "permissions": [
     "allow-get-app-status",
@@ -19,6 +19,9 @@
     "allow-configure-local-model",
     "allow-get-local-model-status",
     "allow-list-ai-accounts",
+    "allow-configure-cloud-model",
+    "allow-get-cloud-model-status",
+    "allow-clear-cloud-key",
     "allow-run-safety-drill",
     "allow-tighten-contract",
     "allow-get-outside-content-lock",

@@ -352,6 +352,7 @@ main {
 }
 
 .field input[type="text"],
+.field input[type="password"],
 .field select,
 .field textarea {
   font: inherit;

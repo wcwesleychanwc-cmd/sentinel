@@ -24,6 +24,8 @@ pub enum ProposalSource {
     ClaudeCode,
     /// The user's own signed-in Codex tool.
     Codex,
+    /// The user's own signed-in Google Antigravity tool (`agy`).
+    Antigravity,
 }
 
 /// Invariant: the only accepted value is `"deny"`.

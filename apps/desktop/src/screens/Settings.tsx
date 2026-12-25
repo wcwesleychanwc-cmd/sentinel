@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { LocalModelState, LocalModelStatus, Transport } from "@sentinel/shared-types";
 import { errorLine } from "../components/errorLine";
 import { useReturnFocus } from "../components/useReturnFocus";
+import { CloudKeys } from "./CloudKeys";
 
 const DEFAULT_ENDPOINT = "http://127.0.0.1:1234";
 const HINT =
@@ -15,8 +16,17 @@ const STATE_TEXT: Record<LocalModelState, string> = {
 };
 const UNKNOWN_STATE = "Not ready. The state is not recognised.";
 
-/** Turns the local model on or off. The backend checks the server and reports its state; this screen only shows it. */
 export function Settings({ transport }: { transport: Transport }) {
+  return (
+    <>
+      <LocalModel transport={transport} />
+      <CloudKeys transport={transport} />
+    </>
+  );
+}
+
+/** Turns the local model on or off. The backend checks the server and reports its state; this screen only shows it. */
+function LocalModel({ transport }: { transport: Transport }) {
   const idBase = useId();
   const [enabled, setEnabled] = useState(false);
   const [endpoint, setEndpoint] = useState(DEFAULT_ENDPOINT);

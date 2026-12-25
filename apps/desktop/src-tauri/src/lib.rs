@@ -22,10 +22,10 @@ pub use state::{AUDIT_FILE, AppState, AuditStore, EVIDENCE_DIR, HISTORY_LIMIT, e
 use std::sync::Arc;
 
 use sentinel_types::{
-    Agent, AiAccountStatus, AppStatus, ApprovalRequest, DrillReport, ErrorEnvelope, EventEnvelope,
-    EvidenceReport, GetAuditHistoryResponse, LocalModelStatus, OutsideContentLock, PermissionGraph,
-    ProtectedSession, RevokePermissionsResponse, RuleUsage, SecurityContract,
-    TightenContractResponse, ValidateContractResponse, WorkspaceStatus,
+    Agent, AiAccountStatus, AppStatus, ApprovalRequest, CloudModelStatus, DrillReport,
+    ErrorEnvelope, EventEnvelope, EvidenceReport, GetAuditHistoryResponse, LocalModelStatus,
+    OutsideContentLock, PermissionGraph, ProtectedSession, RevokePermissionsResponse, RuleUsage,
+    SecurityContract, TightenContractResponse, ValidateContractResponse, WorkspaceStatus,
 };
 use serde_json::Value;
 use tauri::{Manager, RunEvent};
@@ -245,6 +245,29 @@ async fn list_ai_accounts(
     off_main(&state, AppState::list_ai_accounts).await
 }
 
+#[tauri::command]
+async fn configure_cloud_model(
+    state: tauri::State<'_, Arc<AppState>>,
+    request: Value,
+) -> Result<CloudModelStatus, ErrorEnvelope> {
+    off_main(&state, move |s| s.configure_cloud_model(request)).await
+}
+
+#[tauri::command]
+async fn get_cloud_model_status(
+    state: tauri::State<'_, Arc<AppState>>,
+) -> Result<Vec<CloudModelStatus>, ErrorEnvelope> {
+    off_main(&state, AppState::get_cloud_model_status).await
+}
+
+#[tauri::command]
+async fn clear_cloud_key(
+    state: tauri::State<'_, Arc<AppState>>,
+    request: Value,
+) -> Result<CloudModelStatus, ErrorEnvelope> {
+    off_main(&state, move |s| s.clear_cloud_key(request)).await
+}
+
 /// `SENTINEL_DATA_DIR` if set (tests, demos), else the OS app data directory. Never inside the repository.
 fn data_dir(app: &tauri::App) -> Option<std::path::PathBuf> {
     std::env::var_os("SENTINEL_DATA_DIR")
@@ -270,6 +293,9 @@ pub fn run() {
             configure_local_model,
             get_local_model_status,
             list_ai_accounts,
+            configure_cloud_model,
+            get_cloud_model_status,
+            clear_cloud_key,
             run_safety_drill,
             tighten_contract,
             get_outside_content_lock,

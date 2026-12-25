@@ -70,6 +70,7 @@ describe("MockTransport", () => {
     expect(accounts.map((a) => [a.provider, a.state, a.provenance])).toEqual([
       ["claude_code", "signed_out", "mock"],
       ["codex", "signed_out", "mock"],
+      ["antigravity", "signed_out", "mock"],
     ]);
   });
 

@@ -486,6 +486,7 @@ describe("Contract draft with AI", () => {
   const draftFakes: Partial<Transport> = {
     listAgents: vi.fn(async (): Promise<Agent[]> => [draftAgent]),
     listAiAccounts: vi.fn(async (): Promise<AiAccountStatus[]> => []),
+    getCloudModelStatus: vi.fn(async () => []),
     getLocalModelStatus: vi.fn(
       async (): Promise<LocalModelStatus> => ({
         provider: "ollama",

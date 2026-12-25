@@ -2,6 +2,8 @@ import { useEffect, useId, useRef, useState } from "react";
 import type {
   Agent,
   AiAccountStatus,
+  CloudModelStatus,
+  CloudProvider,
   LocalModelStatus,
   PolicyRule,
   SecurityContract,
@@ -11,18 +13,29 @@ import { BlastRadiusSection, type BlastRadiusEntry } from "../components/BlastRa
 import { ConfirmControl } from "../components/ConfirmControl";
 import { errorLine } from "../components/errorLine";
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
+import { COMPANY } from "../contracts/company";
 import { REPLACE_CONSEQUENCE } from "../contracts/consequence";
 import { acceptProposal, generateProposal } from "../contracts/proposal";
 import { SOURCE_TEXT } from "../contracts/sourceText";
 
-type Engine = "claude_code" | "codex" | "local_model" | "template";
-const ENGINES: { id: Engine; label: string }[] = [
+type Account = "claude_code" | "codex" | "antigravity";
+type Engine = Account | `cloud:${CloudProvider}` | "local_model" | "template";
+const ACCOUNT_NAME: Record<Account, string> = {
+  claude_code: "Claude Code",
+  codex: "Codex",
+  antigravity: "Google Antigravity",
+};
+// The signed-in tools come first: they are the main way. API keys, when turned on, go between them and these.
+const ACCOUNTS: { id: Engine; label: string }[] = [
   { id: "claude_code", label: "Claude Code" },
   { id: "codex", label: "Codex" },
+  { id: "antigravity", label: "Google Antigravity (not tested yet)" },
+];
+const OTHERS: { id: Engine; label: string }[] = [
   { id: "local_model", label: "Local model" },
   { id: "template", label: "Built-in template (no AI)" },
 ];
-// Only the account engines send the task and workspace path to a provider, so only they ask for consent.
+// The account engines send the task and workspace path, so they ask for consent here. API keys ask in Settings.
 const CONSENT: Partial<Record<Engine, { label: string; hint: string }>> = {
   claude_code: {
     label: "Send this task description and the workspace path to Anthropic (Claude Code)",
@@ -31,6 +44,10 @@ const CONSENT: Partial<Record<Engine, { label: string; hint: string }>> = {
   codex: {
     label: "Send this task description and the workspace path to OpenAI (Codex)",
     hint: "Asked for every draft. Codex also sends your own global AGENTS.md.",
+  },
+  antigravity: {
+    label: "Send this task description and the workspace path to Google (Google Antigravity)",
+    hint: "Asked for every draft. Antigravity keeps its own record of the conversation, and your own Antigravity hooks and plugins still run.",
   },
 };
 const CHECK_FAILED = "Could not check. Try again.";
@@ -46,7 +63,12 @@ type Readiness = { state: "checking" | "ready" | "blocked"; text: string };
 type AgentsLoad = { state: "loading" } | { state: "ready"; agents: Agent[] } | { state: "error"; text: string };
 
 /** Fail closed: only "ready" can be chosen. Unknown states and failed checks are blocked and say why. */
-function readiness(engine: Engine, accounts: Probe<AiAccountStatus[]>, local: Probe<LocalModelStatus>): Readiness {
+function readiness(
+  engine: Engine,
+  accounts: Probe<AiAccountStatus[]>,
+  local: Probe<LocalModelStatus>,
+  cloud: Probe<CloudModelStatus[]>,
+): Readiness {
   if (engine === "template") return { state: "ready", text: "Makes a simple starting point without AI." };
   if (engine === "local_model") {
     if (local.state === "loading") return { state: "checking", text: "Checking…" };
@@ -59,15 +81,30 @@ function readiness(engine: Engine, accounts: Probe<AiAccountStatus[]>, local: Pr
         : "Ready. Runs on this computer.",
     };
   }
+  if (engine.startsWith("cloud:")) {
+    if (cloud.state === "loading") return { state: "checking", text: "Checking…" };
+    const status = cloud.state === "done" ? cloud.value.find((s) => `cloud:${s.provider}` === engine) : undefined;
+    if (status?.state === "ready") {
+      return {
+        state: "ready",
+        text: `Ready. Sends the task description to ${COMPANY[status.provider]} with your API key and may cost money.`,
+      };
+    }
+    if (status?.state === "unreachable") return { state: "blocked", text: "The provider could not be reached." };
+    return { state: "blocked", text: "The key was refused or could not be checked. Go to Settings." };
+  }
   if (accounts.state === "loading") return { state: "checking", text: "Checking…" };
   if (accounts.state === "failed") return { state: "blocked", text: CHECK_FAILED };
-  const name = engine === "claude_code" ? "Claude Code" : "Codex";
+  const name = ACCOUNT_NAME[engine as Account];
   switch (accounts.value.find((account) => account.provider === engine)?.state) {
     case "ready":
       return { state: "ready", text: "Ready. Uses your existing sign-in." };
     case "signed_out":
       return { state: "blocked", text: `Not signed in. Sign in inside ${name}, then check again.` };
     case "not_installed":
+      if (engine === "antigravity") {
+        return { state: "blocked", text: "Not installed. Install the agy command line tool and sign in, then check again." };
+      }
       return { state: "blocked", text: `Not installed. Install and sign in to ${name}, then check again.` };
     default:
       return { state: "blocked", text: CHECK_FAILED };
@@ -97,6 +134,7 @@ export function DraftContract({
   const [task, setTask] = useState("");
   const [accounts, setAccounts] = useState<Probe<AiAccountStatus[]>>({ state: "loading" });
   const [local, setLocal] = useState<Probe<LocalModelStatus>>({ state: "loading" });
+  const [cloud, setCloud] = useState<Probe<CloudModelStatus[]>>({ state: "loading" });
   const [round, setRound] = useState(0);
   const [selected, setSelected] = useState<Engine | null>(null);
   const [consented, setConsented] = useState(false);
@@ -163,6 +201,22 @@ export function DraftContract({
     };
   }, [transport, round, visible]);
 
+  useEffect(() => {
+    if (!visible) return;
+    let active = true;
+    transport.getCloudModelStatus({}).then(
+      (list) => {
+        if (active) setCloud({ state: "done", value: list });
+      },
+      () => {
+        if (active) setCloud({ state: "failed" });
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [transport, round, visible]);
+
   // Consent is asked again for each engine, so it never carries over from another choice.
   const choose = (engine: Engine | null): void => {
     setSelected(engine);
@@ -172,13 +226,26 @@ export function DraftContract({
   const checkAgain = (): void => {
     setAccounts({ state: "loading" });
     setLocal({ state: "loading" });
+    setCloud({ state: "loading" });
     setRound((n) => n + 1);
   };
 
-  const selectedReadiness = selected === null ? undefined : readiness(selected, accounts, local);
+  const selectedReadiness = selected === null ? undefined : readiness(selected, accounts, local, cloud);
   const engineReady = selectedReadiness?.state === "ready";
   // A re-check can make the chosen engine unusable. Drop it during render, so it is never left ticked.
   if (selectedReadiness?.state === "blocked") choose(null);
+
+  // Listed only when the user saved a key and turned the provider on.
+  const apiKeys: { id: Engine; label: string }[] =
+    cloud.state === "done"
+      ? cloud.value
+          .filter((s) => s.keyConfigured && s.consentedAt !== undefined && s.state !== "disabled")
+          .map((s) => ({
+            id: `cloud:${s.provider}`,
+            label: `API key: ${COMPANY[s.provider]} (not tested with the live service yet)`,
+          }))
+      : [];
+  const engines = [...ACCOUNTS, ...apiKeys, ...OTHERS];
 
   const consentText = selected === null ? undefined : CONSENT[selected];
   const canDraft =
@@ -200,7 +267,9 @@ export function DraftContract({
     const result = await generateProposal(transport, {
       agentId,
       intent: task,
-      engine: selected,
+      ...(selected.startsWith("cloud:")
+        ? { engine: "cloud_model", cloudProvider: selected.slice("cloud:".length) as CloudProvider }
+        : { engine: selected as Account | "local_model" | "template" }),
       consentToSendIntent: consentText !== undefined && consented,
     });
     draftingRef.current = false;
@@ -306,8 +375,8 @@ export function DraftContract({
 
       <fieldset className="rule">
         <legend>Who drafts it</legend>
-        {ENGINES.map(({ id, label }) => {
-          const status = readiness(id, accounts, local);
+        {engines.map(({ id, label }) => {
+          const status = readiness(id, accounts, local, cloud);
           const engineField = `${idBase}-engine-${id}`;
           const statusId = `${engineField}-status`;
           return (
@@ -331,6 +400,7 @@ export function DraftContract({
             </div>
           );
         })}
+        {cloud.state === "failed" && <p className="hint">API keys could not be checked.</p>}
       </fieldset>
       <div className="editor-actions">
         <button type="button" className="button" disabled={drafting} onClick={checkAgain}>
