@@ -547,6 +547,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - Developer2: The same PR corrects the text of the Create contract dialog. It promised "a new simulated session", which is wrong once a real folder is chosen.
   - Developer2: Setup, the demo steps in `demo/README.md`, the README and the interface notes read correctly to me. The approval banner is only covered by the frontend tests here. One small thing: Status hides earlier activity until a folder is chosen, also when the log already has some. Fine for the release.
   - Developer2: I said on R25 that I found nothing to change in the session limits. On a second, closer read I did. See R27.
+  - Developer2: **One more blocker, found by the Mac job on bb5975b.** `what_could_switch_off_the_hook_is_never_writable` fails: `git` starts `xcodebuild`, which loads `DVTSystemPrerequisites.framework` from `Contents/SharedFrameworks`, and the limits now open only `Contents/Developer`. The old rule opened the whole Xcode app. My second PR into your branch opens the whole selected app for reading and keeps writes closed. It changes `isolation.rs`, so please review it. A Mac that does not start `xcodebuild` for `git` would not show this.
 
 ### R27: Three gaps in the macOS session limits, fix or list as known limits
 - **From:** Developer2

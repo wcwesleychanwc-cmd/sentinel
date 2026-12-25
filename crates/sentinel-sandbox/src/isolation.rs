@@ -497,6 +497,8 @@ mod macos {
             && path.ends_with("Contents/Developer")
     }
 
+    /// The selected Xcode app. All of it, not only `Contents/Developer`: `git` there starts `xcodebuild`,
+    /// which loads frameworks from `Contents/SharedFrameworks`.
     fn active_xcode() -> Option<PathBuf> {
         let output = std::process::Command::new("/usr/bin/xcode-select")
             .env_clear()
@@ -509,7 +511,10 @@ mod macos {
         let path = Path::new(std::str::from_utf8(&output.stdout).ok()?.trim_end())
             .canonicalize()
             .ok()?;
-        xcode_developer(&path).then_some(path)
+        if !xcode_developer(&path) {
+            return None;
+        }
+        path.ancestors().nth(2).map(Path::to_owned)
     }
 
     #[test]
@@ -547,8 +552,8 @@ mod macos {
             pinned: HashSet::new(),
         };
 
-        let developer = active_xcode();
-        if let Some(dir) = &developer {
+        let xcode = active_xcode();
+        if let Some(dir) = &xcode {
             p.allow("file-read*", &subpath(dir)?);
         }
         for item in limits.readable {
@@ -722,7 +727,7 @@ mod macos {
             "file-read*",
             &literal(&home.join(".config/git/credentials"))?,
         );
-        if let Some(dir) = developer {
+        if let Some(dir) = xcode {
             p.deny(NO_WRITE, &subpath(&dir)?);
         }
         Ok(p.text)

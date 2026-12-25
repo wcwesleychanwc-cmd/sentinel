@@ -8,7 +8,7 @@ Everything below is on `develop` (#96, merged on December 24) except the macOS i
 
 ## Demo review (P8-D1-03)
 
-The review branch incorporates #103. The app now renews the agent binding on folder changes and stops managed sessions on file permission changes. The macOS profile reads the selected Xcode developer directory under Applications. CI uses the runner’s selection.
+The review branch incorporates #103. The app now renews the agent binding on folder changes and stops managed sessions on file permission changes. The macOS profile reads the selected Xcode app under Applications. CI uses the runner’s selection.
 
 The production frontend ran against Rust command handlers in a headless browser with synthetic requests and a simulated session. The drill went from six allowed scenarios to zero. An outside-content event held ls for approval and the report exported. This did not exercise the native picker, Terminal or a live account. See [rehearsal](demo/README.md).
 
