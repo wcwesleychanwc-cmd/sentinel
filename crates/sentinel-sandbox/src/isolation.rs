@@ -13,7 +13,7 @@
 //! - shortcut: Seatbelt's `localhost` includes this machine's own network addresses, so another program listening
 //!   on the proxy's port number on one of them is reachable.
 //! - shortcut: the limits are fixed when the agent starts. Revoking the contract closes the network (the proxy
-//!   asks again) and the hook, not files already opened. Upgrade by ending the agent on revoke.
+//!   asks again) and the hook, not files already opened, so the app ends the session (`end_processes`).
 //! - shortcut: certificate services run outside the limits and may fetch URLs named in a certificate.
 
 use std::ffi::OsString;
@@ -96,12 +96,27 @@ pub fn isolated_argv(
     Err(IsolationError::UnsupportedPlatform)
 }
 
+/// Ends every process that runs inside the limits built with this `temp_dir`, detached ones too, and says whether
+/// none is left. `temp_dir` must be the resolved path, and different for every session.
+#[cfg(target_os = "macos")]
+pub fn end_processes(temp_dir: &Path) -> bool {
+    macos::end_processes(temp_dir)
+}
+
+/// No other platform starts a process inside limits, so there is nothing to end.
+#[cfg(not(target_os = "macos"))]
+pub fn end_processes(_temp_dir: &Path) -> bool {
+    true
+}
+
 #[cfg(target_os = "macos")]
 mod macos {
     use std::collections::HashSet;
+    use std::ffi::{CString, c_char, c_int, c_void};
     use std::fmt::Write as _;
     use std::fs;
     use std::path::{Path, PathBuf};
+    use std::time::{Duration, Instant};
 
     use sentinel_policy::pattern::{matches_folded, valid_rule_pattern};
     use sentinel_types::{ActionKind, ContractStatus, Effect, PolicyRule};
@@ -136,7 +151,7 @@ mod macos {
 (allow file-read* (literal "/")
     (subpath "/usr") (subpath "/bin") (subpath "/sbin") (subpath "/System/Library") (subpath "/System/Cryptexes")
     (subpath "/System/Volumes/Preboot/Cryptexes") (subpath "/Library/Apple") (subpath "/Library/Developer")
-    (subpath "/Library/Keychains") (subpath "/Library/Preferences") (subpath "/Applications/Xcode.app")
+    (subpath "/Library/Keychains") (subpath "/Library/Preferences")
     (subpath "/opt/homebrew") (subpath "/private/etc") (subpath "/private/var/db/timezone")
     (literal "/private/var/db/xcode_select_link") (subpath "/private/var/select"))
 "#;
@@ -178,6 +193,70 @@ mod macos {
         r"\.[mM][cC][pP]\.[jJ][sS][oO][nN](/.*)?",
         r"\.[gG][iI][tT](/([hH][oO][oO][kK][sS]|[mM][oO][dD][uU][lL][eE][sS]|[wW][oO][rR][kK][tT][rR][eE][eE][sS]|[cC][oO][mM][mM][oO][nN][dD][iI][rR]|[cC][oO][nN][fF][iI][gG][^/]*)(/.*)?)?",
     ];
+
+    unsafe extern "C" {
+        fn proc_listpids(kind: u32, info: u32, buffer: *mut c_void, size: c_int) -> c_int;
+        // Not in Apple's public headers. It is how a process's limits can be asked about from outside.
+        fn sandbox_check(pid: c_int, operation: *const c_char, filter: c_int, ...) -> c_int;
+        safe fn kill(pid: c_int, signal: c_int) -> c_int;
+    }
+
+    /// A service name that only this session's limits allow. Nothing registers it. Every process inherits its
+    /// parent's limits and cannot drop them, so the name finds the ones that detached.
+    fn mark(temp: &Path) -> Result<String, IsolationError> {
+        Ok(format!("sentinel.session.{}", utf8(temp)?))
+    }
+
+    fn pids() -> Vec<c_int> {
+        const PROC_ALL_PIDS: u32 = 1;
+        let mut pids = vec![0; 1 << 16];
+        let size = c_int::try_from(size_of_val(pids.as_slice())).unwrap_or(0);
+        // SAFETY: the buffer is writable for `size` bytes, and the call returns how many it filled.
+        let filled = unsafe { proc_listpids(PROC_ALL_PIDS, 0, pids.as_mut_ptr().cast(), size) };
+        pids.truncate(usize::try_from(filled).unwrap_or(0) / size_of::<c_int>());
+        // 0 and negative ids mean whole process groups to `kill`.
+        pids.retain(|p| *p > 1);
+        pids
+    }
+
+    pub(super) fn end_processes(temp: &Path) -> bool {
+        const NAME: c_int = 2;
+        const NO_REPORT: c_int = 0x4000_0000;
+        const SIGKILL: c_int = 9;
+        let Ok(name) = mark(temp) else { return false };
+        // Processes with no limits, or loose ones, allow every name. Only this session's allow one and not both.
+        let (Ok(ours), Ok(other)) = (CString::new(name.clone()), CString::new(name + ".other"))
+        else {
+            return false;
+        };
+        let answer = |pid: c_int, name: &CString| {
+            // SAFETY: both strings end in NUL and outlive the call, and a name filter takes one string.
+            unsafe {
+                sandbox_check(
+                    pid,
+                    c"mach-lookup".as_ptr(),
+                    NAME | NO_REPORT,
+                    name.as_ptr(),
+                )
+            }
+        };
+        let deadline = Instant::now() + Duration::from_secs(2);
+        // Again until none is left: one may have started another during the pass.
+        loop {
+            let all = pids();
+            let mut left = false;
+            for &pid in &all {
+                if answer(pid, &ours) == 0 && answer(pid, &other) == 1 {
+                    left = true;
+                    kill(pid, SIGKILL);
+                }
+            }
+            if !left || Instant::now() > deadline {
+                return !left && !all.is_empty();
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
 
     fn utf8(path: &Path) -> Result<&str, IsolationError> {
         path.to_str()
@@ -483,6 +562,56 @@ mod macos {
         Ok(())
     }
 
+    // xcode-select can also point at an arbitrary directory. Only trust a
+    // canonical Xcode bundle directly under /Applications, including CI versions.
+    fn xcode_bundle(path: &Path) -> Option<&Path> {
+        // xcrun also loads SharedFrameworks beside Developer. Scope both
+        // read access and the write denial to the selected bundle only.
+        let bundle = path.parent()?.parent()?;
+        (bundle.parent() == Some(Path::new("/Applications"))
+            && bundle
+                .file_name()
+                .and_then(|v| v.to_str())
+                .is_some_and(|v| v.starts_with("Xcode") && v.ends_with(".app"))
+            && path.ends_with("Contents/Developer"))
+        .then_some(bundle)
+    }
+
+    fn active_xcode() -> Option<PathBuf> {
+        let output = std::process::Command::new("/usr/bin/xcode-select")
+            .env_clear()
+            .arg("-p")
+            .output()
+            .ok()?;
+        if !output.status.success() {
+            return None;
+        }
+        let path = Path::new(std::str::from_utf8(&output.stdout).ok()?.trim_end())
+            .canonicalize()
+            .ok()?;
+        xcode_bundle(&path).map(Path::to_path_buf)
+    }
+
+    #[test]
+    fn only_selected_xcode_layout_is_eligible() {
+        for name in ["Xcode", "Xcode_26.6"] {
+            let app = PathBuf::from(format!("/Applications/{name}.app"));
+            let selected = app.join("Contents/Developer");
+            let allowed = xcode_bundle(&selected).unwrap();
+            assert_eq!(allowed, app);
+            assert!(app.join("Contents/SharedFrameworks").starts_with(allowed));
+            assert!(!Path::new("/Applications/Other.app").starts_with(allowed));
+        }
+        for path in [
+            "/Applications",
+            "/Users/me/Xcode.app/Contents/Developer",
+            "/Applications/Xcode.app/Contents",
+            "/Applications/Other.app/Contents/Developer",
+        ] {
+            assert!(xcode_bundle(Path::new(path)).is_none());
+        }
+    }
+
     pub(super) fn profile(limits: &Isolation) -> Result<String, IsolationError> {
         let canonical = |p: &Path| {
             utf8(p)?;
@@ -500,7 +629,15 @@ mod macos {
             text: HEADER.to_owned(),
             pinned: HashSet::new(),
         };
+        p.allow(
+            "mach-lookup",
+            &format!("(global-name {})", quote(&mark(&temp)?)),
+        );
 
+        let xcode = active_xcode();
+        if let Some(dir) = &xcode {
+            p.allow("file-read*", &subpath(dir)?);
+        }
         for item in limits.readable {
             let target = canonical(item)?;
             let filter = if target.is_dir() { subpath } else { literal };
@@ -672,6 +809,9 @@ mod macos {
             "file-read*",
             &literal(&home.join(".config/git/credentials"))?,
         );
+        if let Some(dir) = xcode {
+            p.deny(NO_WRITE, &subpath(&dir)?);
+        }
         Ok(p.text)
     }
 }

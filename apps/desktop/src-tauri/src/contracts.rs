@@ -155,9 +155,13 @@ impl AppState {
         &self,
         request: Value,
     ) -> Result<SecurityContract, ErrorEnvelope> {
-        let authorizer = self.authorizer()?;
         let req: GenerateProposedContractRequest = parse(request)?;
-        self.known_agent(&req.agent_id)?;
+        let authorizer = {
+            let _changes = self.changes.lock().map_err(|_| internal())?;
+            let current = self.authorizer()?;
+            self.known_agent(&req.agent_id)?;
+            current
+        };
         if req.cloud_provider.is_some() != (req.engine == Some(ProposalSource::CloudModel)) {
             return Err(envelope(
                 ErrorCode::InvalidArgument,
@@ -221,6 +225,8 @@ impl AppState {
             // Never the default and never a fallback. Without consent nothing is read or sent.
             ProposalSource::CloudModel => self.ai.cloud.propose(&req, root, &mut ids, &now),
         }?;
+        let _changes = self.changes.lock().map_err(|_| internal())?;
+        self.known_agent(&req.agent_id)?;
         let mut proposals = self.ai.proposals.lock().map_err(|_| internal())?;
         if proposals.len() >= PROPOSAL_LIMIT {
             proposals.pop_front();
@@ -264,9 +270,8 @@ impl AppState {
         let audit = self.audit()?;
         let req: CreateContractRequest = parse(request)?;
         check_create_contract(&req)?;
-        self.known_agent(&req.agent_id)?;
-
         let _changes = self.changes.lock().map_err(|_| internal())?;
+        self.known_agent(&req.agent_id)?;
         if self.sessions.is_running() {
             return Err(envelope(ErrorCode::Conflict, "Stop the session first."));
         }

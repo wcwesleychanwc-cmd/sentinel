@@ -19,7 +19,7 @@ describe("Status", () => {
   it("says what SENTINEL does and that nothing is verified protection yet", () => {
     render(<Status status={base} />);
     expect(screen.getByText("SENTINEL asks you before risky actions. Nothing here is verified protection yet.")).toBeTruthy();
-    expect(screen.getByText(/^Start with the Safety drill\./)).toBeTruthy();
+    expect(screen.getByText(/^The Safety drill checks an existing contract/)).toBeTruthy();
     expect(screen.queryByText(/protected/i)).toBeNull();
   });
 
@@ -40,6 +40,17 @@ describe("Status", () => {
       expect(screen.queryByText(/your computer also/)).toBeNull();
       view.unmount();
     }
+  });
+
+  it("distinguishes a simulated session from verified platform capabilities", () => {
+    const status = withCapabilities([
+      { name: "file_access_control", status: "enforced", verified: true, evidenceRef: "fixture" },
+      { name: "network_egress_control", status: "enforced", verified: true, evidenceRef: "fixture" },
+    ]);
+    render(<Status status={{ ...status, provenance: "real" }} simulated hasFolder />);
+    expect(screen.getByText(/Operating system limits are off/)).toBeTruthy();
+    expect(screen.queryByText(/Claude is running with operating system limits/)).toBeNull();
+    expect(screen.queryByText(/your computer also limits/)).toBeNull();
   });
 
   it("shows the backend version and platform", () => {

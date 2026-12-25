@@ -66,7 +66,7 @@ const active: SecurityContract = {
 
 const WHOLE_CONSEQUENCE =
   "All rules stop allowing actions from the next request, and every active session using this contract is stopped. This cannot be undone here.";
-const RULE_CONSEQUENCE = "This rule stops applying from the next request. Sessions keep running.";
+const RULE_CONSEQUENCE = "File permission changes stop the session. Other changes apply from the next request.";
 
 const fakeTransport = (overrides: Partial<Transport> = {}): Transport =>
   ({
@@ -658,7 +658,7 @@ describe("Contract unused rules", () => {
     const dialog = await openDialog("Remove 1 unused rule…");
     expect(
       within(dialog).getByText(
-        "These rules stop allowing actions from the next request. Claude may be blocked if it needs one later. This can't be undone here.",
+        "Removing file access stops the session. Other changes apply from the next request. This can't be undone here.",
       ),
     ).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));

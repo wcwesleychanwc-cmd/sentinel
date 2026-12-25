@@ -76,10 +76,10 @@ function SessionCard({ session }: { session: ProtectedSession }) {
   );
 }
 
-type Busy = "folder" | "start" | "stop";
+type Busy = "browse" | "folder" | "start" | "stop";
 
 /** Sets the folder, starts and stops the session, and shows the sessions the backend lists. The backend decides every change. */
-export function Sessions({ transport, onOpenContracts }: { transport: Transport; onOpenContracts: () => void }) {
+export function Sessions({ transport, onOpenContracts, onFolderChanged }: { transport: Transport; onFolderChanged?: () => void; onOpenContracts: () => void }) {
   const [root, setRoot] = useState<string | undefined>(undefined);
   // The folder as typed. It starts as the folder the backend reports.
   const [draft, setDraft] = useState("");
@@ -130,10 +130,8 @@ export function Sessions({ transport, onOpenContracts }: { transport: Transport;
     let active = true;
     const loadSetup = async (): Promise<void> => {
       try {
-        const [workspace, found] = await Promise.all([
-          transport.getWorkspace({}),
-          transport.listContracts({ status: "active" }),
-        ]);
+        const workspace = await transport.getWorkspace({});
+        const found = workspace.workspaceRoot === undefined ? [] : await transport.listContracts({ status: "active" });
         if (!active) return;
         setRoot(workspace.workspaceRoot);
         setDraft(workspace.workspaceRoot ?? "");
@@ -197,12 +195,27 @@ export function Sessions({ transport, onOpenContracts }: { transport: Transport;
     };
   }, [transport, applySession]);
 
+  const browse = async () => {
+    setBusy("browse");
+    setAlert("");
+    try {
+      const { invoke } = await import("@tauri-apps/api/core");
+      const folder = await invoke<string | null>("choose_folder");
+      if (mounted.current && folder) setDraft(folder);
+    } catch {
+      if (mounted.current) setAlert("Could not open the folder picker. Paste the full path instead.");
+    } finally {
+      if (mounted.current) setBusy(undefined);
+    }
+  };
+
   const useFolder = async (path: string): Promise<void> => {
     setBusy("folder");
     setAlert("");
     setFolderSaved(false);
     try {
       await transport.setWorkspace({ workspaceRoot: path });
+      onFolderChanged?.();
       if (!mounted.current) return;
       setFolderSaved(true);
       setFolderRevision((n) => n + 1);
@@ -285,6 +298,9 @@ export function Sessions({ transport, onOpenContracts }: { transport: Transport;
         </p>
         {open && <p className="hint">Stop the session before you change folders.</p>}
         <div className="toolbar">
+          {"__TAURI_INTERNALS__" in window && /Mac/.test(navigator.platform) && (
+            <button type="button" className="button" disabled={folderDisabled} onClick={() => void browse()}>Browse…</button>
+          )}
           {root !== undefined && typed !== root && hasRules ? (
             <ConfirmControl
               label="Use this folder…"

@@ -1,6 +1,6 @@
 # Testing
 
-Status: unit, integration and security tests run in CI on every pull request. The Rust tests run on Linux in CI and on macOS by hand. Enforcement is verified on macOS only, by a manual run on macOS 27.2.1 (2026-12-24), and that run is not in CI. No enforcement is verified on Linux or Windows.
+Status: unit, integration and security tests run in CI on every pull request. Rust tests run on Linux and macOS in CI. The live Claude rehearsal is manual. Enforcement is verified on macOS only, by a manual run on macOS 27.2.1 (2026-12-24), and that run is not in CI. No enforcement is verified on Linux or Windows.
 
 ## Automated standards
 
@@ -46,7 +46,7 @@ The SEC tests live in the `sentinel-security-tests` crate (`tests/security`) and
 | SEC-09 | `sec09_mock_isolation.rs` (the wire types reject a mock or simulated `enforced`/`verified: true` claim, and `verified: true` without `evidenceRef`) | `crates/sentinel-core/tests/status.rs`, `wire.rs` |
 | SEC-10 | `sec10_ui_cannot_decide.rs` | `crates/sentinel-types/tests/wire.rs` |
 | SEC-11 | `sec11_outside_content.rs` | `crates/sentinel-ipc/src/authorizer.rs` (`outside_content_lock_*`), `apps/desktop/src-tauri/tests/safety.rs` |
-| SEC-12 | `sec12_os_isolation.rs` (macOS only: real programs run under `sandbox-exec`, and each refusal has a control) | `apps/desktop/src-tauri/tests/sessions.rs` (`with_the_real_limits_a_session_is_enforced` is macOS only; the others use a stand-in agent, not Claude), `crates/sentinel-sandbox/src/isolation.rs` |
+| SEC-12 | `sec12_os_isolation.rs` (macOS only: real programs run under `sandbox-exec`, and each refusal has a control) | `apps/desktop/src-tauri/tests/sessions.rs` (`with_the_real_limits_a_session_is_enforced` and `a_detached_program_ends_with_the_session` are macOS only; the others use a stand-in agent, not Claude), `crates/sentinel-sandbox/src/isolation.rs` |
 
 Ignored tests are listed, not hidden: `cargo test -p sentinel-security-tests -- --ignored` runs them. On Linux and Windows the SEC-05 swap test is still a known gap, as its ignore reason says. Set `SENTINEL_TEST_HOOK_BIN` to point the suite at a different hook binary (used to check that the suite catches a hook that exits 0).
 
@@ -56,7 +56,7 @@ A cell changes from Unverified to a result only when a linked test run proves it
 
 | Platform | Build | Unit tests | Enforcement verified |
 |----------|-------|------------|----------------------|
-| macOS | [Builds in CI](https://github.com/wcwesleychanwc-cmd/sentinel/actions/runs/51197099248) | Pass locally, not in CI | Verified locally on macOS 27.2.1 (2026-12-24): files, network, processes, environment. Not in CI yet. Tests: [sec12_os_isolation.rs](tests/security/tests/sec12_os_isolation.rs), [sessions.rs](apps/desktop/src-tauri/tests/sessions.rs) |
+| macOS | [Builds in CI](https://github.com/wcwesleychanwc-cmd/sentinel/actions/runs/51197099248) | Pass locally. See `rust-test-macos` for the current CI result | Verified locally on macOS 27.2.1 (2026-12-24): files, network, processes, environment. The live run is manual. Tests: [sec12_os_isolation.rs](tests/security/tests/sec12_os_isolation.rs), [sessions.rs](apps/desktop/src-tauri/tests/sessions.rs) |
 | Linux | [Builds in CI](https://github.com/wcwesleychanwc-cmd/sentinel/actions/runs/51197099248) | Pass in CI (`ci-rust`) | Unverified |
 | Windows native | [Builds in CI](https://github.com/wcwesleychanwc-cmd/sentinel/actions/runs/51197099248) | Unverified | Unverified. The hook denies everything |
 | Windows WSL2 | Unverified | Unverified | Unverified |

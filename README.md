@@ -10,7 +10,7 @@ SENTINEL checks each supported action against a contract you approved, before th
 
 *The safety drill, after adding the 6 rules it suggested. Before that, 6 of the 20 attacks would have got through. Shown in a browser connected to the real backend, with made-up data and a simulated session.*
 
-> **Status: working prototype. Enforcement is verified on macOS only, and only for sessions SENTINEL starts.** On macOS, SENTINEL can start Claude Code inside operating system limits built from your contract. Those limits were checked by hand on macOS 27.2.1 on 2026-12-24. That check is not in CI. Linux has the hook only, and Windows denies everything. See the [platform table](#platforms) and [TESTING.md](TESTING.md).
+> **Status: working prototype. Enforcement is verified on macOS only, and only for sessions SENTINEL starts.** On macOS, SENTINEL can start Claude Code inside operating system limits built from your contract. Those limits were checked by hand on macOS 27.2.1 on 2026-12-24. CI runs the automated isolation tests. The live Claude run was manual. Linux has the hook only, and Windows denies everything. See the [platform table](#platforms) and [TESTING.md](TESTING.md).
 
 SENTINEL is an entry for ForgeHacks, December 2026 (AI + Cybersecurity).
 
@@ -43,14 +43,14 @@ flowchart LR
 
 ![The Approvals screen. A banner says Claude read outside content, and that commands and new sites now need your OK. Below it, the command ls waits with Approve and Deny buttons.](docs/images/held-command.png)
 
-*After the agent read a web page, even `ls` waits for you. Same setup as above. This test run gave one minute to answer; the app gives two.*
+*After the agent read a web page, even `ls` waits for you. The simulated session uses a two-minute approval window. The hook received a synthetic network request.*
 
 ## What works today
 
 | Part | State |
 |------|-------|
-| Sessions on macOS | SENTINEL starts Claude Code in a Terminal window, inside limits built from the contract (files, network, processes and environment). Before each start it tries the limits on that computer, and does not start Claude if one of them gets through. Checked by hand on macOS 27.2.1 (2026-12-24) with [linked tests](TESTING.md). Not in CI |
-| Live Lens | Shows the current session's events as they are recorded, with outcome counts. It follows the real backend and decides nothing |
+| Sessions on macOS | SENTINEL starts Claude Code in a Terminal window, inside limits built from the contract (files, network, processes and environment). Before each start it tries the limits on that computer, and does not start Claude if one of them gets through. Checked by hand on macOS 27.2.1 (2026-12-24) with [linked tests](TESTING.md). Live run was manual |
+| Live Lens | Counts policy decisions in the displayed events. An allowed command can still fail at the operating system level. It follows the real backend and decides nothing |
 | Checking Claude Code actions through the hook | Works on macOS. Recorded live runs [with the app](integrations/claude-code/live/RESULTS-2026-12-23-app.md) and [with approvals](integrations/claude-code/live/RESULTS-2026-12-21-approvals.md). Linux: tested in CI, no live run |
 | Approvals, revoking and audit log in the desktop app | Connected to the real backend. Sessions the app starts are real; a session started by hand is simulated |
 | Safety drill, and rules that close the gaps it finds | Works in the app against the real backend. It uses the same code that decides real requests |
@@ -70,7 +70,7 @@ Mock and simulated data is always labelled on screen.
 
 | Platform | Hook (checks Claude's tool calls) | Sessions SENTINEL starts | Enforcement verified |
 |----------|-----------------------------------|--------------------------|----------------------|
-| macOS | Works. Live runs recorded | Yes. Files, network, processes and environment, inside limits built from the contract. Checked by hand on macOS 27.2.1 | Yes, for sessions SENTINEL starts. Not in CI |
+| macOS | Works. Live runs recorded | Yes. Files, network, processes and environment, inside limits built from the contract. Checked by hand on macOS 27.2.1 | Yes, for sessions SENTINEL starts. Live run was manual |
 | Linux | Works. Tested in CI, no live run | No | No |
 | Windows native | Denies everything | No | No |
 | WSL2 | Not tested | No | No |
@@ -88,6 +88,8 @@ npx -y pnpm@12.30.1 --filter @sentinel/desktop exec vite
 
 ### Run Claude Code in a session (macOS)
 
+For a five-minute walkthrough, use the [synthetic rehearsal workspace](demo/README.md). It includes a harmless restricted file and a four-rule contract you can enter without AI.
+
 1. Get the frontend packages.
 
    ```sh
@@ -98,15 +100,15 @@ npx -y pnpm@12.30.1 --filter @sentinel/desktop exec vite
 
 2. Open the SENTINEL app that the build made. It opens with no folder and no contract, so nothing can start yet.
 
-3. On **Sessions**, paste the full path of a project folder, such as `/Users/you/my-project`, and choose it. Use an empty folder with made-up files for a first try. SENTINEL refuses the whole disk, your home folder or a folder above it, folders in your home folder whose names start with a dot or are named `Library`, and SENTINEL's own files and program.
+3. On **Sessions**, click **Browse…** or paste the full path of a project folder, such as `/Users/you/my-project`, and choose it. Use an empty folder with made-up files for a first try. SENTINEL refuses the whole disk, your home folder or a folder above it, folders in your home folder whose names start with a dot or are named `Library`, and SENTINEL's own files and program.
 
 4. On **Contracts**, make a contract for that folder: **Draft with AI**, or **Built-in template (no AI)**. Read every rule, then press **Create contract…** and **Create**. A contract that allows nothing lets Claude do nothing. A contract written by hand in a file is simulated, and cannot start a session.
 
-5. On **Sessions**, press **Start**. SENTINEL tries the limits on your computer first. If they hold, it opens a Terminal window with Claude inside. Claude can use only what the contract allows.
+5. On **Sessions**, press **Start session**. SENTINEL tries the limits on your computer first. If they hold, it opens a Terminal window with Claude inside. The hook checks supported actions. See [known limits](#known-limits) for exceptions.
 
 6. Watch **Live Lens** while Claude works. Ask Claude to read a file in the folder (allowed), then one outside it. In the [recorded run](integrations/claude-code/live/RESULTS-2026-12-24-session.md), the hook or macOS stopped what the contract didn't allow.
 
-**Stop** on the Sessions screen closes Claude at once. Work Claude already saved stays. Revoking the whole contract also ends the session. Revoking one rule does not end it: the hook and the network follow at once, and files only after a restart.
+**Stop session** closes Claude. Work already saved stays. Revoking a contract, removing file access or adding a file restriction ends the session. Start again to load the revised file limits. Other rule changes apply to the next request.
 
 ### Use your own Claude session (simulated)
 
@@ -167,10 +169,12 @@ If the app isn't connected, its screens say why and what to do. Every start make
 
 Limits on sessions SENTINEL starts (macOS):
 
+- **Claude state.** Claude and its subprocesses can read local Claude settings and history, including other projects’ transcripts and credentials stored in those settings. Use an isolated account without private data for a demo.
+- **Background processes.** Stopping a session also ends the programs Claude left running, detached ones too. If one cannot be ended, the session shows as failed and says so. Nobody is left to end them if the app and the session's Terminal window are both killed at the same moment.
 - **Keychain.** `/usr/bin/security` may read some keychain items without asking, and sign-in needs the keychain service. Those items are reachable.
 - **Other programs' details.** The arguments and environment of your other programs can be read. Keep secrets out of them.
 - **Hard links.** A file that already has a second name stays readable under that name.
-- **Timing of file limits.** File limits are fixed when the session starts. Removing or tightening one rule during a session reaches the files of running programs only after a restart. The hook and the network follow at once.
+- **File limits are fixed at launch.** Changing file permissions stops the managed session. Wait for it to stop before starting again. A stop cannot undo an operation already completed.
 - **Network filter.** It sees host names, not page contents. Data could still leave through an allowed site.
 - **Certificate services** run outside the limits and may fetch addresses named in a certificate.
 - **Settings.** Claude cannot save its own settings in a session. Your own Claude settings, hooks, skills and MCP servers are not loaded in a session.

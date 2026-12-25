@@ -15,6 +15,8 @@ pub(crate) struct Launch {
     /// Set in the agent's environment on top of the scrubbed one.
     pub env: Vec<(String, String)>,
     pub socket: String,
+    /// The agent's temporary folder, resolved. Its limits are recognised by it.
+    pub temp: String,
 }
 
 #[cfg(unix)]
@@ -141,7 +143,12 @@ fn run(folder: OsString) -> Result<String, &'static str> {
         }
         std::thread::sleep(Duration::from_millis(50));
     };
+    // Also when the app is gone and nobody else can.
+    let ended = sentinel_sandbox::end_processes(std::path::Path::new(&launch.temp));
     let _ = app.write_all(b"exit\n");
+    if !ended {
+        say("SENTINEL: some programs Claude started could not be ended.");
+    }
     Ok(if force_at.is_some() {
         "SENTINEL stopped it".to_owned()
     } else {

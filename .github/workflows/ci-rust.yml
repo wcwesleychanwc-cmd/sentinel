@@ -77,8 +77,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2
-      # The runner's Xcode is /Applications/Xcode_<version>.app, which the limits keep closed, so git could not start.
-      - name: Use the Command Line Tools
-        run: sudo xcode-select --switch /Library/Developer/CommandLineTools
+      - name: Show selected developer tools for the isolation tests
+        run: xcode-select -p
       - name: Unit, integration and isolation tests
         run: cargo test --workspace --no-fail-fast

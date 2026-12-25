@@ -30,6 +30,38 @@ use sentinel_types::{
 use serde_json::Value;
 use tauri::{Manager, RunEvent};
 
+/// Synchronous Tauri commands run on the main thread required by AppKit.
+/// This only suggests a path. set_workspace separately validates and applies it.
+#[tauri::command]
+fn choose_folder() -> Result<Option<String>, ErrorEnvelope> {
+    #[cfg(target_os = "macos")]
+    {
+        use objc2::MainThreadMarker;
+        use objc2_app_kit::{NSModalResponseCancel, NSModalResponseOK, NSOpenPanel};
+        let panel = NSOpenPanel::openPanel(MainThreadMarker::new().ok_or_else(state::internal)?);
+        panel.setCanChooseDirectories(true);
+        panel.setCanChooseFiles(false);
+        panel.setAllowsMultipleSelection(false);
+        let response = panel.runModal();
+        if response == NSModalResponseCancel {
+            return Ok(None);
+        }
+        if response != NSModalResponseOK {
+            return Err(state::internal());
+        }
+        let path = panel
+            .URL()
+            .and_then(|url| url.path())
+            .ok_or_else(state::internal)?;
+        Ok(Some(path.to_string()))
+    }
+    #[cfg(not(target_os = "macos"))]
+    Err(envelope(
+        sentinel_types::ErrorCode::UnsupportedPlatform,
+        "Paste a folder path on this platform.",
+    ))
+}
+
 #[tauri::command]
 fn get_app_status(state: tauri::State<'_, Arc<AppState>>) -> AppStatus {
     state.get_app_status()
@@ -279,6 +311,7 @@ pub fn run() {
     let app = tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
             get_app_status,
+            choose_folder,
             list_approvals,
             resolve_approval,
             get_audit_history,
@@ -332,4 +365,35 @@ pub fn run() {
             server.take(); // the handle drops here; on non-Unix it is a unit struct, so no drop() (clippy::drop_non_drop)
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    /// Tauri rejects a registered command that has no permission, and only at run time.
+    #[test]
+    fn every_registered_command_is_permitted() {
+        let between = |text: &'static str, start: &str, end: &str| {
+            let rest = text.split_once(start).unwrap().1;
+            rest.split_once(end).unwrap().0
+        };
+        let names = |list: &str| -> BTreeSet<String> {
+            list.split(',')
+                .map(|name| name.trim().trim_matches('"').replace('-', "_"))
+                .filter(|name| !name.is_empty())
+                .collect()
+        };
+        let handlers = names(between(include_str!("lib.rs"), "generate_handler![", "]"));
+        let manifest = names(between(include_str!("../build.rs"), "commands = &[", "]"));
+        let allowed = names(between(
+            include_str!("../capabilities/default.json"),
+            "\"permissions\": [",
+            "]",
+        ));
+        assert!(handlers.contains("choose_folder"));
+        assert_eq!(handlers, manifest);
+        let expected: BTreeSet<_> = handlers.iter().map(|n| format!("allow_{n}")).collect();
+        assert_eq!(allowed, expected);
+    }
 }

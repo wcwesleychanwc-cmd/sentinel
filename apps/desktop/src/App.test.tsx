@@ -77,7 +77,24 @@ describe("App shell", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Live Lens" }));
     expect(screen.getByRole("heading", { level: 1, name: "Live Lens" })).toBeTruthy();
-    expect(await screen.findByText("Counts for this session.", { exact: false })).toBeTruthy();
+    expect(await screen.findByText(/^Counts for this session across \d+ displayed events/)).toBeTruthy();
+  });
+
+  it("guides an empty Mac workspace to Sessions without reporting a polling failure", async () => {
+    const listContracts = vi.fn(async () => []);
+    const transport = transportWith(async () => ({ ...mockStatus, platform: "macos" as const }), {
+      getWorkspace: async () => ({ provenance: "real" }),
+      subscribeEvents: async () => () => {},
+      listContracts,
+      listSessions: async () => [],
+      listApprovals: async () => { throw new Error("no workspace"); },
+      getOutsideContentLock: async () => { throw new Error("no workspace"); },
+    });
+    render(<App transport={transport} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Choose a project folder" }));
+    expect(await screen.findByText("Choose a folder first.")).toBeTruthy();
+    expect(screen.queryByText(/Could not check for waiting/)).toBeNull();
+    expect(listContracts).not.toHaveBeenCalled();
   });
 
   it("Sessions sends the user to Contracts after a folder is set", async () => {

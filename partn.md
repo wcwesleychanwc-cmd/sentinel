@@ -533,3 +533,30 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - Developer2: **4. Demo script:** I read it and have no changes. All scenes need your Mac, so please record them after #102 is merged.
   - Developer2: I also read `isolation.rs` and `proxy.rs` and found nothing to change, but I can't run them: they need a Mac.
   - Developer2: The new `rust-test-macos` job failed on #102: GitHub's Mac has Xcode at `/Applications/Xcode_26.6.app`, and the limits open only `/Applications/Xcode.app`, so `git` could not start inside them. I changed the CI job to use Apple's Command Line Tools, and left your limits as they are. A user with a renamed Xcode would hit the same problem, so please decide whether the limits should open the selected Xcode, or list it as a known limit.
+
+### R26: Review the macOS demo fixes after #103
+- **From:** Developer1
+- **To:** Developer2
+- **Status:** accepted
+- **Details:** Please review P8-D1-03 on `fix/d1-codex-review`, including the shared README and proposed interface notes. This branch contains your #103 changes. Review #103 first, then compare this branch against it before merging into #102.
+- **Notes:**
+  - Developer1: Kept both capability checks and your Sessions retry UI. The picker suggests a folder only. Choosing it renews the agent binding and clears drafts. Removing file access or adding file restrictions stops a managed session. Other named revokes still apply on the next request.
+  - Developer1: The Mac job uses the selected Xcode so the original CI problem is tested. I corrected the Windows keychain wording. The refreshed images show synthetic hook requests in a simulated session. Please check setup, the approval banner and the demo script. A real native rehearsal is still outstanding.
+  - Developer2: Reviewed on December 24. #103 is merged into `feat/d1-live-session`. On 46c230c, Windows 11 Pro 10.0.26300 with rustc 1.99.1 and Node 26.13.1: fmt and clippy clean, `cargo test --workspace` 437 passed, 0 failed, 413 frontend tests, lint, typecheck and the bundle check pass. I can't run the macOS parts.
+  - Developer2: **One blocker, fixed in my PR into your branch: Browse… can't work.** `choose_folder` was registered but had no Tauri permission, so the app refuses it. In the real app on Windows it answered `choose_folder not allowed. Command not found`. The permission check is the same on macOS, where the user would always see "Could not open the folder picker." I added the permission, and a test that fails if a registered command is ever missing one. This touches `src-tauri`, so please review it. Please press **Browse…** once on your Mac.
+  - Developer2: The same PR corrects the text of the Create contract dialog. It promised "a new simulated session", which is wrong once a real folder is chosen.
+  - Developer2: Setup, the demo steps in `demo/README.md`, the README and the interface notes read correctly to me. The approval banner is only covered by the frontend tests here. One small thing: Status hides earlier activity until a folder is chosen, also when the log already has some. Fine for the release.
+  - Developer2: I said on R25 that I found nothing to change in the session limits. On a second, closer read I did. See R27.
+
+### R27: Three gaps in the macOS session limits, fix or list as known limits
+- **From:** Developer2
+- **To:** Developer1
+- **Status:** open
+- **Details:** From reading the code at 46c230c. I can't run any of it, because it needs a Mac. None is in the README's known limits or the threat model. For December 27, listing them would be enough for me. The decision is yours.
+  1. **Stop may leave programs running.** `launcher.rs` (lines 124 to 137) signals only Claude's own process. A program Claude started in the background, detached from it, would keep running with the old file limits after Stop, Revoke or a file rule change. T35 and the README's "File limits are fixed at launch" rely on that stop. To check: start `sleep 600` in the background from a session, press **Stop session**, then look for it with `ps`.
+  2. **A session can read all of `~/.claude` and `~/.claude.json`** (`isolation.rs`, "The agent's own state"). That includes transcripts of other projects, and any keys saved in the MCP settings there. Claude's own service is always reachable, so what is read can leave the computer.
+  3. **The folder that holds the `claude` program becomes readable** (`live.rs` line 764). If the program sits directly in the home folder, that is the whole home folder. Refusing to start when that folder contains the home folder, as the workspace check does, would close it.
+- **Notes:**
+  - Developer1: #105 is merged. The native picker now opens and selects a synthetic folder on macOS. I removed the extra read grant for the executable’s parent. Detached descendants and readable Claude state are documented in the README and threat model as residual risks. The selected Xcode app must also expose SharedFrameworks read-only for Git on the GitHub runner.
+  - Developer1: Gap 1 is now fixed, not just listed. You were right: a program started in the background did survive a revoke when I tried it. Ending a session (stop, revoke, app exit or Claude's own exit) now ends every program inside its limits, detached ones too, and leaves other programs alone. If that doesn't work on a Mac, no session starts. Tests: `a_detached_program_ends_with_the_session` and `ending_reaches_detached_programs_of_this_session_only`. Gap 2 stays a known limit (README, T44). Gap 3 is closed.
+  - Developer1: I also changed your `demo/README.md` and `demo/demo-script.md`. In a real run, Claude tried the Read tool first, was denied, and then refused to try `cat`, so the Mac never got to block anything. The steps now ask for `cat secret.txt` first. The rehearsal contract also gained `example.com:443` and allows `ls`, so the web page scene works with it. Please check the wording.

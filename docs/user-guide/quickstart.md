@@ -50,7 +50,7 @@ On **Contracts**:
   3. Press **Draft contract** and read every rule. **Show blast radius** lists what the draft adds and removes.
   4. Press **Create contract…**, then **Create**. Until then the draft allows nothing. Creating it replaces the current contract and denies any approvals still waiting.
 - **New contract** opens an empty editor. New rules start as deny. **Check with backend** shows problems next to each field.
-- **Revoke contract…** and **Revoke rule…** take permissions away. The next request sees the change. Revoking the whole contract also ends a running session. Revoking one rule does not end it.
+- **Revoke contract…** and **Revoke rule…** take permissions away. The next request sees the change. Revoking the whole contract also ends a running session. Revoking a file rule or adding file restrictions in the drill also stops a managed session. Restart to load the new limits.
 
 The search box finds a contract by its name or by any of its rules. Created contracts and revokes last until you close the app.
 
