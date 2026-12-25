@@ -136,7 +136,7 @@ mod macos {
 (allow file-read* (literal "/")
     (subpath "/usr") (subpath "/bin") (subpath "/sbin") (subpath "/System/Library") (subpath "/System/Cryptexes")
     (subpath "/System/Volumes/Preboot/Cryptexes") (subpath "/Library/Apple") (subpath "/Library/Developer")
-    (subpath "/Library/Keychains") (subpath "/Library/Preferences") (subpath "/Applications/Xcode.app")
+    (subpath "/Library/Keychains") (subpath "/Library/Preferences")
     (subpath "/opt/homebrew") (subpath "/private/etc") (subpath "/private/var/db/timezone")
     (literal "/private/var/db/xcode_select_link") (subpath "/private/var/select"))
 "#;
@@ -483,6 +483,52 @@ mod macos {
         Ok(())
     }
 
+    // xcode-select can also point at an arbitrary directory. Only trust a
+    // canonical Xcode bundle directly under /Applications, including CI versions.
+    fn xcode_developer(path: &Path) -> bool {
+        let Some(bundle) = path.parent().and_then(Path::parent) else {
+            return false;
+        };
+        bundle.parent() == Some(Path::new("/Applications"))
+            && bundle
+                .file_name()
+                .and_then(|v| v.to_str())
+                .is_some_and(|v| v.starts_with("Xcode") && v.ends_with(".app"))
+            && path.ends_with("Contents/Developer")
+    }
+
+    fn active_xcode() -> Option<PathBuf> {
+        let output = std::process::Command::new("/usr/bin/xcode-select")
+            .env_clear()
+            .arg("-p")
+            .output()
+            .ok()?;
+        if !output.status.success() {
+            return None;
+        }
+        let path = Path::new(std::str::from_utf8(&output.stdout).ok()?.trim_end())
+            .canonicalize()
+            .ok()?;
+        xcode_developer(&path).then_some(path)
+    }
+
+    #[test]
+    fn only_selected_xcode_layout_is_eligible() {
+        for name in ["Xcode", "Xcode_26.6"] {
+            assert!(xcode_developer(Path::new(&format!(
+                "/Applications/{name}.app/Contents/Developer"
+            ))));
+        }
+        for path in [
+            "/Applications",
+            "/Users/me/Xcode.app/Contents/Developer",
+            "/Applications/Xcode.app/Contents",
+            "/Applications/Other.app/Contents/Developer",
+        ] {
+            assert!(!xcode_developer(Path::new(path)));
+        }
+    }
+
     pub(super) fn profile(limits: &Isolation) -> Result<String, IsolationError> {
         let canonical = |p: &Path| {
             utf8(p)?;
@@ -501,6 +547,10 @@ mod macos {
             pinned: HashSet::new(),
         };
 
+        let developer = active_xcode();
+        if let Some(dir) = &developer {
+            p.allow("file-read*", &subpath(dir)?);
+        }
         for item in limits.readable {
             let target = canonical(item)?;
             let filter = if target.is_dir() { subpath } else { literal };
@@ -672,6 +722,9 @@ mod macos {
             "file-read*",
             &literal(&home.join(".config/git/credentials"))?,
         );
+        if let Some(dir) = developer {
+            p.deny(NO_WRITE, &subpath(&dir)?);
+        }
         Ok(p.text)
     }
 }
