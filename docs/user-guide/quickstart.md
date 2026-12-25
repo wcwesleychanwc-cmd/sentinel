@@ -15,7 +15,7 @@ Open the printed URL. A banner says "Demo mode: mock data. This is not real prot
 
 The menu on the left has six screens: **Status**, **Contracts**, **Safety drill**, **Approvals**, **Evidence** and **Settings**.
 
-**Status** is the overview: how many actions were blocked, allowed or held for you, the active contract, and the newest events. It updates by itself, and **Pause updates** stops that.
+**Status** is the overview: how many actions were blocked, allowed or approved by you, the active contract, and the newest events. It updates by itself, and **Pause updates** stops that.
 
 The app has a light and a dark theme. It follows your computer until you pick one with the button at the top right or in **Settings**.
 

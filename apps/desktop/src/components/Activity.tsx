@@ -12,22 +12,27 @@ const SHOWN = 8;
 // The backend's largest page (INTERFACES.md), so the counts cover as much as one request can.
 const LIMIT = 200;
 
-type Kind = "deny" | "allow" | "require_approval";
+type Kind = "deny" | "allow" | "approved";
 // Neutral sits between red and amber, so the two are never side by side in the bar.
 const KINDS: { effect: Kind; label: string }[] = [
   { effect: "deny", label: "Blocked" },
   { effect: "allow", label: "Allowed" },
-  { effect: "require_approval", label: "Asked you" },
+  { effect: "approved", label: "Approved by you" },
 ];
 
-/** An effect this app does not know counts as blocked, the same way DecisionDetail reads it. */
+/**
+ * The log holds only final decisions: an action you approved is an `allow` with an approval id, and one you denied or
+ * let expire is a `deny`. Any other effect counts as blocked, the same way DecisionDetail reads it.
+ */
 const effectOf = (event: SecurityEvent): Kind | undefined => {
   const decision = decisionOf(event);
   if (decision === undefined) return undefined;
-  return KINDS.find((kind) => kind.effect === decision.effect)?.effect ?? "deny";
+  if (decision.effect !== "allow") return "deny";
+  return decision.approvalId === undefined ? "allow" : "approved";
 };
 
-type Loaded = { events: SecurityEvent[]; more: boolean; contracts: SecurityContract[] };
+// `contracts` is the error text when only the contracts could not be read: the log is still worth showing.
+type Loaded = { events: SecurityEvent[]; more: boolean; contracts: SecurityContract[] | string };
 
 /** Counts and lists the audit log's newest page, and names the active contract. Reads only. */
 export function Activity({ transport }: { transport: Transport }) {
@@ -45,7 +50,7 @@ export function Activity({ transport }: { transport: Transport }) {
       try {
         const [page, contracts] = await Promise.all([
           transport.getAuditHistory({ limit: LIMIT }),
-          transport.listContracts({ status: "active" }),
+          transport.listContracts({ status: "active" }).catch(errorLine),
         ]);
         if (!active) return;
         setLoaded({ events: page.items, more: page.nextCursor !== null, contracts });
@@ -115,7 +120,9 @@ export function Activity({ transport }: { transport: Transport }) {
       </section>
       <section className="card" aria-labelledby="active-heading">
         <h2 id="active-heading">Active contract</h2>
-        {loaded.contracts.length === 0 ? (
+        {typeof loaded.contracts === "string" ? (
+          <p className="notice-error">{loaded.contracts}</p>
+        ) : loaded.contracts.length === 0 ? (
           <p>None. Without one, every action is denied.</p>
         ) : (
           <ul className="plain-list">
