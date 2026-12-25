@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { AppStatus, OutsideContentLock, Transport } from "@sentinel/shared-types";
 import { CommandPalette } from "./components/CommandPalette";
 import { ConfirmControl } from "./components/ConfirmControl";
@@ -20,6 +20,8 @@ type Section = (typeof SECTIONS)[number];
 type Load = { state: "loading" } | { state: "ready"; status: AppStatus } | { state: "error"; code: string };
 
 const DEMO_TITLE = "SENTINEL (DEMO: mock data)";
+// ⌘ on a Mac, Ctrl elsewhere. Both keys work on every system; this is only the label.
+const PALETTE_KEY = /Mac/.test(navigator.platform) ? "⌘ K" : "Ctrl K";
 const MOCK_BANNER = "Demo mode: mock data. This is not real protection.";
 
 const errorCode = (err: unknown): string =>
@@ -70,11 +72,9 @@ export function App({ transport: injected }: { transport?: Transport }) {
   const status = load.state === "ready" ? load.status : undefined;
   const showMock = isMockMode() || (status !== undefined && status.provenance !== "real");
 
-  // The count is in the window title too, so a waiting action shows while another window is in front.
   useEffect(() => {
-    const title = showMock ? DEMO_TITLE : "SENTINEL";
-    document.title = section !== "Approvals" && waiting ? `(${waiting}) ${title}` : title;
-  }, [showMock, section, waiting]);
+    document.title = showMock ? DEMO_TITLE : "SENTINEL";
+  }, [showMock]);
 
   // The Approvals screen polls for itself, so the count is only needed for the other sections.
   useEffect(() => {
@@ -156,18 +156,20 @@ export function App({ transport: injected }: { transport?: Transport }) {
     wasClearing.current = clearing;
   }, [clearing, lock]);
 
-  const select = (name: Section) => {
+  // A new screen starts at its top. The banners above the heading must not be left scrolled out of view.
+  const select = useCallback((name: Section): void => {
     if (name === "Contracts") setContractsOpened(true);
     setSection(name);
-    headingRef.current?.focus();
-  };
+    headingRef.current?.focus({ preventScroll: true });
+    document.documentElement.scrollTop = 0;
+  }, []);
 
   // The palette holds focus while it is open, so the heading takes it only after the palette has closed.
   const focusAfterPalette = useRef(false);
   useEffect(() => {
     if (paletteOpen || !focusAfterPalette.current) return;
     focusAfterPalette.current = false;
-    headingRef.current?.focus();
+    headingRef.current?.focus({ preventScroll: true });
   }, [paletteOpen]);
 
   useEffect(() => {
@@ -184,13 +186,11 @@ export function App({ transport: injected }: { transport?: Transport }) {
       const name = SECTIONS[Number(/^Digit([1-9])$/.exec(event.code)?.[1]) - 1];
       if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || typing || name === undefined) return;
       event.preventDefault();
-      if (name === "Contracts") setContractsOpened(true);
-      setSection(name);
-      headingRef.current?.focus();
+      select(name);
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [select]);
 
   // The Approvals screen lists requests itself, so the count is hidden there rather than shown stale.
   const waitingCount = section === "Approvals" ? undefined : waiting;
@@ -232,18 +232,11 @@ export function App({ transport: injected }: { transport?: Transport }) {
         </span>
         {load.state === "loading" && <span className="muted">Loading…</span>}
         {load.state === "error" && <p role="alert">Error: {load.code}</p>}
-        {status !== undefined && (
-          <>
-            <ProvenanceBadge provenance={status.provenance} />
-            <span className="muted header-meta">
-              Backend {status.backendVersion}, platform {status.platform}
-            </span>
-          </>
-        )}
+        {status !== undefined && <ProvenanceBadge provenance={status.provenance} />}
         <div className="header-actions">
           <button type="button" className="button palette-trigger" onClick={() => setPaletteOpen(true)}>
             <Icon name="search" />
-            Go to… <kbd>Ctrl K</kbd>
+            Go to… <kbd>{PALETTE_KEY}</kbd>
           </button>
           <button
             type="button"
@@ -276,7 +269,13 @@ export function App({ transport: injected }: { transport?: Transport }) {
                   onClick={() => select(name)}
                 >
                   <Icon name={name} />
-                  {name === "Approvals" && waitingCount !== undefined ? `Approvals (${waitingCount})` : name}
+                  {name}
+                  {name === "Approvals" && waitingCount !== undefined && (
+                    <>
+                      {" "}
+                      <span className={waitingCount > 0 ? "nav-count nav-count-waiting" : "nav-count"}>({waitingCount})</span>
+                    </>
+                  )}
                 </button>
               </li>
             ))}
@@ -323,7 +322,6 @@ export function App({ transport: injected }: { transport?: Transport }) {
             (status !== undefined ? (
               <Status
                 status={status}
-                waiting={waiting}
                 transport={transport}
                 onOpenDrill={() => select("Safety drill")}
               />

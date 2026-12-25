@@ -97,10 +97,13 @@ describe("Evidence: audit history", () => {
     ];
     const getAuditHistory = vi.fn().mockResolvedValue({ items, nextCursor: null });
     const { container } = render(<Evidence transport={stub({ getAuditHistory })} />);
-    const summary = await screen.findByText("With decision", { selector: "summary" });
-    expect(container.querySelectorAll("details")).toHaveLength(1);
-    expect(summary.closest("details")?.textContent).toContain(decision.reasonCode);
+    const toggle = await screen.findByRole("button", { name: "With decision" });
+    expect(container.querySelectorAll("[aria-expanded]")).toHaveLength(1);
     expect(rows()[1]).toContain("Malformed decision");
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    fireEvent.click(toggle);
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    expect(rows()[1]).toContain(decision.reasonCode);
     await expectNoAxeViolations(container);
   });
 

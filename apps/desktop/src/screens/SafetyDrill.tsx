@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { DrillReport, DrillResult, Transport } from "@sentinel/shared-types";
 import { ConfirmControl } from "../components/ConfirmControl";
 import { errorLine } from "../components/errorLine";
+import { plural } from "../components/plural";
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
 import { RuleLine } from "../components/RuleLine";
 import { useReturnFocus } from "../components/useReturnFocus";
@@ -74,7 +75,7 @@ export function SafetyDrill({ transport }: { transport: Transport }) {
     try {
       const { addedRuleIds } = await transport.tightenContract({ contractId, attackIds });
       if (mounted.current) {
-        setNotice(`Added ${addedRuleIds.length} rule(s).`);
+        setNotice(`Added ${plural(addedRuleIds.length, "rule")}.`);
         void runDrill();
       }
     } catch (err: unknown) {

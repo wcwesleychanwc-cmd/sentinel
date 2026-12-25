@@ -1,5 +1,8 @@
-import { useState } from "react";
+import { useId, useState } from "react";
 import { Button, Dialog, DialogTrigger, Heading, Modal } from "react-aria-components";
+
+// The safe answer has the focus first, so Enter never confirms by accident.
+const focusCancel = (button: HTMLButtonElement | null): void => button?.focus();
 
 /**
  * A button that opens an alert dialog. onConfirm runs only after the dialog's confirm button is pressed,
@@ -30,6 +33,7 @@ export function ConfirmControl({
   onConfirm: () => Promise<void>;
 }) {
   const [open, setOpen] = useState(false);
+  const consequenceId = useId();
   const tone = danger ? "danger-button" : "button";
   return (
     <DialogTrigger isOpen={open} onOpenChange={setOpen}>
@@ -37,19 +41,19 @@ export function ConfirmControl({
         {busy ? busyLabel : label}
       </Button>
       <Modal className="modal" isDismissable={!busy} isKeyboardDismissDisabled={busy}>
-        <Dialog role="alertdialog" className="dialog">
+        <Dialog role="alertdialog" className="dialog" aria-describedby={consequenceId}>
           {({ close }) => (
             <>
               <Heading slot="title" level={2}>
                 {title}
               </Heading>
-              <p>{consequence}</p>
+              <p id={consequenceId}>{consequence}</p>
               <div className="dialog-actions">
-                <Button className="button" onPress={close} isDisabled={busy}>
+                <Button className="button" ref={focusCancel} onPress={close} isDisabled={busy}>
                   Cancel
                 </Button>
                 <Button
-                  className={tone}
+                  className={danger ? "danger-button" : "button button-primary"}
                   isDisabled={busy}
                   onPress={async () => {
                     await onConfirm();

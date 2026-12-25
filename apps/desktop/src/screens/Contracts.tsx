@@ -6,6 +6,8 @@ import { errorLine } from "../components/errorLine";
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
 import { RuleLine } from "../components/RuleLine";
 import { RuleUsageSection } from "../components/RuleUsageSection";
+import { plural } from "../components/plural";
+import { Time } from "../components/Time";
 import { SOURCE_TEXT } from "../contracts/sourceText";
 import { ContractEditor } from "./ContractEditor";
 import { DraftContract } from "./DraftContract";
@@ -109,7 +111,7 @@ export function Contracts({ transport, visible = true }: { transport: Transport;
       blastCache.clear();
       setBlastRevision((n) => n + 1);
       setNotice(
-        `Revoked ${response.revokedRuleIds.length} rule(s) of ${response.contract.name}. Status: ${response.contract.status}.`,
+        `Revoked ${plural(response.revokedRuleIds.length, "rule")} of ${response.contract.name}. Status: ${response.contract.status}.`,
       );
     } catch (err) {
       setAlert(errorLine(err));
@@ -185,7 +187,23 @@ export function Contracts({ transport, visible = true }: { transport: Transport;
       <ul className="contract-list">
         {shown.map((contract) => (
           <li key={contract.id} className="contract">
-            <h2>{contract.name}</h2>
+            <div className="contract-head">
+              <h2>{contract.name}</h2>
+              {contract.status === "active" && (
+                <ConfirmControl
+                  label="Revoke contract…"
+                  busyLabel="Revoking…"
+                  name={`Revoke contract ${contract.name}`}
+                  title={`Revoke contract ${contract.name}?`}
+                  consequence={WHOLE_CONSEQUENCE}
+                  confirmLabel="Revoke"
+                  busy={pendingKey === contract.id}
+                  disabled={pendingKey !== undefined}
+                  danger
+                  onConfirm={() => revoke(contract)}
+                />
+              )}
+            </div>
             <p className="contract-meta">
               <span className={contract.status === "proposed" ? "status status-proposed" : "status"}>
                 {STATUS_TEXT[contract.status]}
@@ -196,22 +214,8 @@ export function Contracts({ transport, visible = true }: { transport: Transport;
               )}
             </p>
             <p className="muted">
-              {contract.rules.length} rule(s). Updated <time dateTime={contract.updatedAt}>{contract.updatedAt}</time>
+              {plural(contract.rules.length, "rule")}. Updated <Time value={contract.updatedAt} />
             </p>
-            {contract.status === "active" && (
-              <ConfirmControl
-                label="Revoke contract…"
-                busyLabel="Revoking…"
-                name={`Revoke contract ${contract.name}`}
-                title={`Revoke contract ${contract.name}?`}
-                consequence={WHOLE_CONSEQUENCE}
-                confirmLabel="Revoke"
-                busy={pendingKey === contract.id}
-                disabled={pendingKey !== undefined}
-                danger
-                onConfirm={() => revoke(contract)}
-              />
-            )}
             <ul className="rule-list">
               {contract.rules.map((rule: PolicyRule) => (
                 <li key={rule.id}>
@@ -235,23 +239,25 @@ export function Contracts({ transport, visible = true }: { transport: Transport;
                 </li>
               ))}
             </ul>
-            {contract.status === "active" && (
-              // Keyed on the revision and updatedAt, so a usage result from before a change is dropped, not shown.
-              <RuleUsageSection
-                key={`${blastRevision}-${contract.updatedAt}`}
+            <div className="contract-tools">
+              {contract.status === "active" && (
+                // Keyed on the revision and updatedAt, so a usage result from before a change is dropped, not shown.
+                <RuleUsageSection
+                  key={`${blastRevision}-${contract.updatedAt}`}
+                  transport={transport}
+                  contract={contract}
+                  busy={pendingKey === BULK_REVOKE_KEY}
+                  disabled={pendingKey !== undefined}
+                  onRemove={(ruleIds) => revoke(contract, ruleIds, BULK_REVOKE_KEY)}
+                />
+              )}
+              <BlastRadiusSection
                 transport={transport}
                 contract={contract}
-                busy={pendingKey === BULK_REVOKE_KEY}
-                disabled={pendingKey !== undefined}
-                onRemove={(ruleIds) => revoke(contract, ruleIds, BULK_REVOKE_KEY)}
+                cache={blastCache}
+                revision={blastRevision}
               />
-            )}
-            <BlastRadiusSection
-              transport={transport}
-              contract={contract}
-              cache={blastCache}
-              revision={blastRevision}
-            />
+            </div>
           </li>
         ))}
       </ul>

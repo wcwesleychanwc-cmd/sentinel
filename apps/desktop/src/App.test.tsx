@@ -76,6 +76,13 @@ describe("App shell", () => {
     expect(document.activeElement).toBe(heading);
   });
 
+  it("starts a new section at its top, not at the last one's scroll position", async () => {
+    render(<App transport={mockTransport} />);
+    document.documentElement.scrollTop = 400;
+    fireEvent.click(await screen.findByRole("button", { name: "Approvals" }));
+    expect(document.documentElement.scrollTop).toBe(0);
+  });
+
   it("shows the mock banner and the demo title for mock provenance", async () => {
     render(<App transport={mockTransport} />);
     await screen.findByText("Mock data", { selector: ".badge" });
@@ -464,6 +471,8 @@ describe("App: outside-content lock banner", () => {
     fireEvent.click(screen.getByRole("button", { name: "Clear…" }));
     const dialog = await screen.findByRole("alertdialog");
     expect(within(dialog).getByText("Clear the outside-content lock?")).toBeTruthy();
+    expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Cancel" }));
+    expect(dialog.getAttribute("aria-describedby")).toBeTruthy();
     expect(
       within(dialog).getByText(
         "Web pages can hide instructions meant to trick Claude. Clear this only if you trust what it read, or after you started a new Claude session.",

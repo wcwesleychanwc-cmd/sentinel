@@ -619,7 +619,7 @@ describe("Draft with AI: suggestion", () => {
     await draftWithClaude();
 
     const card = suggestionCard("AI suggestion: Drafted contract");
-    expect(within(card).getByText("This draft has no rules, so everything would be denied.")).toBeTruthy();
+    expect(within(card).getByText("Next: this draft has no rules, so creating it would deny everything.")).toBeTruthy();
     expect(card.querySelector(".rule-list")).toBeNull();
   });
 

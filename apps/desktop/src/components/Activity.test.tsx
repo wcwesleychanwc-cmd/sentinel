@@ -53,7 +53,7 @@ describe("Activity", () => {
 
   it("says when the counts do not cover the whole log", async () => {
     render(<Activity transport={fake(async () => page([event(1, "allow")], "c1"))} />);
-    expect(await screen.findByText(/^Counted from the newest 1 events\./)).toBeTruthy();
+    expect(await screen.findByText(/^Counted from the newest 1 event\./)).toBeTruthy();
   });
 
   it("a failed check says so and marks the numbers as old; the next good one clears it", async () => {

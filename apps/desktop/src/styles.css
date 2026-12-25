@@ -87,10 +87,6 @@ kbd {
   color: var(--text-secondary);
 }
 
-summary {
-  cursor: pointer;
-}
-
 :focus-visible {
   outline: 2px solid var(--focus-ring);
   outline-offset: 2px;
@@ -143,10 +139,6 @@ h1:focus-visible {
 
 .stack h2 {
   margin-top: 0;
-}
-
-.stack > p {
-  margin: 0;
 }
 
 /* Shell */
@@ -211,10 +203,6 @@ h1:focus-visible {
   height: 20px;
 }
 
-.header-meta {
-  font-size: 12px;
-}
-
 .header-actions {
   display: flex;
   align-items: center;
@@ -267,6 +255,16 @@ h1:focus-visible {
   font-weight: 600;
   /* Not colour alone: the current screen also has a bar. */
   box-shadow: inset 2px 0 0 var(--text-primary);
+}
+
+.nav-count {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+
+.nav-count-waiting {
+  color: var(--amber-approval);
+  font-weight: 600;
 }
 
 main {
@@ -326,6 +324,11 @@ main:focus-visible {
 
 .danger-button:hover:not(:disabled) {
   background: var(--surface-raised);
+}
+
+/* A list can hold many of these, so the red frame shows only for the one in use. */
+.rule-list .danger-button:not(:hover, :focus-visible) {
+  border-color: transparent;
 }
 
 /* Filled only where pressing it acts at once. */
@@ -450,8 +453,7 @@ input[type="radio"] {
 /* Cards */
 .card,
 .contract,
-.approval,
-.tile {
+.approval {
   padding: 16px;
   border: 1px solid var(--border);
   border-radius: 8px;
@@ -463,20 +465,20 @@ input[type="radio"] {
   margin-bottom: 0;
 }
 
-.intro p {
-  margin-bottom: 8px;
+.plain-list li + li {
+  margin-top: 8px;
 }
 
-.card-list,
+.plain-list,
 .contract-list,
 .rule-list,
+.capabilities,
 .feed {
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
-.card-list,
 .contract-list {
   display: flex;
   flex-direction: column;
@@ -490,22 +492,8 @@ input[type="radio"] {
   gap: 8px 12px;
 }
 
-.capabilities {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: 12px;
-  margin-bottom: 12px;
-}
-
-.capabilities .card {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
-}
-
-.capabilities .strong::first-letter {
-  text-transform: uppercase;
+.row p {
+  margin: 0;
 }
 
 .section-head {
@@ -521,25 +509,83 @@ input[type="radio"] {
 }
 
 /* Status: decision counts and the activity feed */
-.tiles {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  margin: 0 0 12px;
+.intro {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-bottom: 24px;
 }
 
-.tile dt {
+.intro p {
+  margin: 0;
+}
+
+.status-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  gap: 32px 16px;
+}
+
+/* The Loading and error lines also take the whole width. */
+.status-wide,
+.status-grid > p {
+  grid-column: 1 / -1;
+}
+
+.status-grid > p {
+  margin: 0;
+}
+
+.status-grid h2 {
+  margin-top: 0;
+}
+
+.figures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 48px;
+  margin: 0 0 16px;
+}
+
+.figures dt {
   display: flex;
   align-items: center;
   gap: 8px;
   color: var(--text-secondary);
 }
 
-.tile dd {
-  margin: 4px 0 0;
+.figures dd {
+  margin: 0;
   font-size: 32px;
   font-weight: 600;
   line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+
+.capabilities {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  column-gap: 32px;
+  margin-bottom: 12px;
+}
+
+.capabilities li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 104px;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border);
+}
+
+.capabilities .tag {
+  justify-self: end;
+}
+
+.capability-name::first-letter {
+  text-transform: uppercase;
 }
 
 .swatch {
@@ -590,7 +636,10 @@ input[type="radio"] {
 }
 
 .feed time {
+  min-width: 168px;
+  color: var(--text-secondary);
   font-size: 12px;
+  text-align: right;
 }
 
 .feed-severity {
@@ -675,6 +724,33 @@ input[type="radio"] {
 .approval h3 {
   margin: 0 0 8px;
   font-size: 16px;
+}
+
+.contract-head {
+  margin-bottom: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.contract-head h2 {
+  margin: 0;
+}
+
+/* Closed tools share one line. An open one takes the whole width. */
+.contract-tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.blast-section:has(> [aria-expanded="true"]),
+.rule-usage:not(:has(> .button)),
+.rule-usage:has(> [role="alert"]) {
+  flex: 1 0 100%;
 }
 
 .contract-meta {
@@ -899,6 +975,11 @@ input[type="radio"] {
   max-width: 720px;
 }
 
+/* Buttons keep their own width in the column. */
+.editor > :is(.button, .danger-button) {
+  align-self: flex-start;
+}
+
 .editor h2,
 .editor p {
   margin: 0;
@@ -906,6 +987,25 @@ input[type="radio"] {
 
 .editor h3 {
   margin: 8px 0 0;
+}
+
+/* A drafted contract uses the spacing of the form it sits in. */
+.editor > .contract {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.editor > .contract > h3 {
+  margin: 0;
+}
+
+.editor > .contract > .button {
+  align-self: flex-start;
+}
+
+.drill > h2 {
+  margin-top: 16px;
 }
 
 .field {
@@ -981,11 +1081,6 @@ input[type="radio"] {
 }
 
 /* Blast radius and unused rules */
-.blast-section,
-.rule-usage {
-  margin-top: 12px;
-}
-
 .blast-panel {
   margin-top: 8px;
 }
@@ -1037,13 +1132,17 @@ input[type="radio"] {
 .audit-table th,
 .audit-table td {
   padding: 8px 12px;
-  border-bottom: 1px solid var(--border);
   text-align: left;
   vertical-align: top;
 }
 
-.audit-table tbody tr:last-child td {
-  border-bottom: 0;
+.audit-table td {
+  border-top: 1px solid var(--border);
+}
+
+.audit-table .audit-detail td {
+  padding-left: 32px;
+  border-top: 0;
 }
 
 .audit-table th {
@@ -1061,9 +1160,61 @@ input[type="radio"] {
   white-space: nowrap;
 }
 
+/* Fixed widths, so the columns stay still when filters or an opened decision change the rows. */
+.table-scroll .audit-table {
+  min-width: 800px;
+  table-layout: fixed;
+}
+
+.table-scroll th:nth-child(1) {
+  width: 184px;
+}
+
+.table-scroll th:nth-child(2),
+.table-scroll th:nth-child(3) {
+  width: 108px;
+}
+
+.table-scroll th:nth-child(4) {
+  width: 84px;
+}
+
+.table-scroll th:nth-child(6) {
+  width: 152px;
+}
+
+/* A message that opens its decision: plain text with a marker that turns. */
+.disclosure {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.disclosure::before {
+  content: "\25B8";
+  display: inline-block;
+  width: 16px;
+  color: var(--text-secondary);
+}
+
+.disclosure[aria-expanded="true"]::before {
+  content: "\25BE";
+}
+
+.disclosure:hover {
+  text-decoration: underline;
+}
+
 .audit-session {
-  min-width: 10rem;
   overflow-wrap: anywhere;
+}
+
+.report .row {
+  margin-bottom: 12px;
 }
 
 .report {
@@ -1134,20 +1285,40 @@ main,
 }
 
 @media (max-width: 860px) {
-  .header-meta {
-    display: none;
-  }
-
   .feed li {
     grid-template-columns: 88px minmax(0, 1fr) auto;
   }
 
   .feed time {
     grid-column: 2;
+    text-align: left;
+  }
+
+  .status-grid {
+    grid-template-columns: minmax(0, 1fr);
   }
 }
 
 @media (max-width: 640px) {
+  /* The header wraps here, so it scrolls away instead of covering a focused control. */
+  .app-header {
+    position: static;
+    padding: 8px 16px;
+  }
+
+  /* No keyboard to use it with, or no room for it. */
+  .palette-trigger kbd {
+    display: none;
+  }
+
+  .nav-count {
+    margin-left: 0;
+  }
+
+  .capabilities {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .body {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1175,5 +1346,27 @@ main,
     transition: none !important;
     animation: none !important;
     scroll-behavior: auto !important;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .modal[data-entering] {
+    animation: fade-in 150ms ease-out;
+  }
+
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
+  }
+}
+
+/* Windows contrast themes drop background colours, and these marks are drawn with nothing else. */
+@media (forced-colors: active) {
+  .swatch,
+  .split-bar span,
+  .drill-marks span,
+  .time-bar span {
+    forced-color-adjust: none;
   }
 }
