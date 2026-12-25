@@ -7,6 +7,9 @@
 
 mod process;
 
+#[cfg(unix)]
+pub use process::find_program;
+
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 

@@ -4,7 +4,8 @@
 use sentinel_contracts::{restrict_contract, validate_rule_resource};
 use sentinel_types::{
     ActionKind, AttackGoal, ContractStatus, DrillReport, DrillResult, Effect, ErrorCode,
-    ErrorEnvelope, PolicyRuleInput, Provenance, SessionState, TightenContractResponse,
+    ErrorEnvelope, PolicyRuleInput, ProtectedSession, Provenance, SessionState,
+    TightenContractResponse,
 };
 
 use crate::authorizer::{Live, internal};
@@ -256,7 +257,19 @@ impl Authorizer {
     /// How the current contract would answer each attack. Refused unless the session and contract are
     /// active: otherwise everything is denied and the report would look perfect.
     pub fn run_drill(&self, now: &str) -> Result<DrillReport, ErrorEnvelope> {
-        let live = self.live.read().map_err(|_| internal())?.clone();
+        let mut live = self.live.read().map_err(|_| internal())?.clone();
+        // No session has started yet: judge the contract as the session it will back would.
+        if live.session.state == SessionState::Created {
+            live = std::sync::Arc::new(Live {
+                session: ProtectedSession {
+                    state: SessionState::Active,
+                    ..live.session.clone()
+                },
+                contract: live.contract.clone(),
+                superseded: Vec::new(),
+                token: String::new(),
+            });
+        }
         if live.session.state != SessionState::Active
             || live.contract.status != ContractStatus::Active
         {
@@ -315,6 +328,7 @@ impl Authorizer {
             session: live.session.clone(),
             contract: response.contract.clone(),
             superseded: live.superseded.clone(),
+            token: live.token.clone(),
         });
         Ok(response)
     }

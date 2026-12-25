@@ -1,6 +1,8 @@
 //! Finding and running the provider tools.
 
 #[cfg(unix)]
+pub use unix::find_program;
+#[cfg(unix)]
 pub(crate) use unix::{draft, state};
 #[cfg(not(unix))]
 pub(crate) use unsupported::{draft, state};
@@ -280,6 +282,12 @@ mod unix {
             AiAccountProvider::Codex => "codex",
         };
         find(name, &search_dirs(workspace), workspace.map(Path::new))
+    }
+
+    /// An installed program by name, never one inside the workspace (the agent can write there).
+    pub fn find_program(name: &str, workspace: &Path) -> Option<PathBuf> {
+        let dirs = search_dirs(workspace.to_str());
+        find(name, &dirs, Some(workspace))
     }
 
     fn search_dirs(workspace: Option<&str>) -> Vec<PathBuf> {

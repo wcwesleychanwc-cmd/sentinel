@@ -1,20 +1,31 @@
 //! Thin Tauri shell for SENTINEL. It hosts the hook server and exposes the backend commands to the
-//! webview. Simulated session; nothing here enforces or protects anything.
+//! webview. An environment start has a simulated session; `start_session` runs Claude Code.
 
 mod contracts;
+mod events;
+mod launcher;
+mod sessions;
 mod startup;
 mod state;
 
+pub use events::Sink;
+pub use launcher::run_session;
+#[cfg(unix)]
+pub use sentinel_ipc::server::Slot;
+pub use sessions::{Host, SESSION_LIMIT};
+/// What the hook server answers with. No server exists on this platform.
+#[cfg(not(unix))]
+pub type Slot = std::sync::Arc<std::sync::RwLock<Option<std::sync::Arc<sentinel_ipc::Authorizer>>>>;
 pub use startup::*;
 pub use state::{AUDIT_FILE, AppState, AuditStore, EVIDENCE_DIR, HISTORY_LIMIT, envelope};
 
 use std::sync::Arc;
 
 use sentinel_types::{
-    Agent, AiAccountStatus, AppStatus, ApprovalRequest, DrillReport, ErrorEnvelope, EvidenceReport,
-    GetAuditHistoryResponse, LocalModelStatus, OutsideContentLock, PermissionGraph,
-    RevokePermissionsResponse, RuleUsage, SecurityContract, TightenContractResponse,
-    ValidateContractResponse,
+    Agent, AiAccountStatus, AppStatus, ApprovalRequest, DrillReport, ErrorEnvelope, EventEnvelope,
+    EvidenceReport, GetAuditHistoryResponse, LocalModelStatus, OutsideContentLock, PermissionGraph,
+    ProtectedSession, RevokePermissionsResponse, RuleUsage, SecurityContract,
+    TightenContractResponse, ValidateContractResponse, WorkspaceStatus,
 };
 use serde_json::Value;
 use tauri::{Manager, RunEvent};
@@ -108,6 +119,59 @@ async fn get_rule_usage(
     request: Value,
 ) -> Result<RuleUsage, ErrorEnvelope> {
     off_main(&state, move |s| s.get_rule_usage(request)).await
+}
+
+#[tauri::command]
+fn get_workspace(state: tauri::State<'_, Arc<AppState>>) -> Result<WorkspaceStatus, ErrorEnvelope> {
+    state.get_workspace()
+}
+
+#[tauri::command]
+async fn set_workspace(
+    state: tauri::State<'_, Arc<AppState>>,
+    request: Value,
+) -> Result<WorkspaceStatus, ErrorEnvelope> {
+    off_main(&state, move |s| s.set_workspace(request)).await
+}
+
+#[tauri::command]
+async fn list_sessions(
+    state: tauri::State<'_, Arc<AppState>>,
+) -> Result<Vec<ProtectedSession>, ErrorEnvelope> {
+    off_main(&state, AppState::list_sessions).await
+}
+
+#[tauri::command]
+async fn start_session(
+    state: tauri::State<'_, Arc<AppState>>,
+    request: Value,
+) -> Result<ProtectedSession, ErrorEnvelope> {
+    off_main(&state, move |s| s.start_session(request)).await
+}
+
+#[tauri::command]
+async fn stop_session(
+    state: tauri::State<'_, Arc<AppState>>,
+    request: Value,
+) -> Result<ProtectedSession, ErrorEnvelope> {
+    off_main(&state, move |s| s.stop_session(request)).await
+}
+
+#[tauri::command]
+fn subscribe_events(
+    state: tauri::State<'_, Arc<AppState>>,
+    request: Value,
+    channel: tauri::ipc::Channel<EventEnvelope>,
+) -> Result<u32, ErrorEnvelope> {
+    state.subscribe_events(
+        request,
+        Box::new(move |e| channel.send(e.clone()).map_err(|_| ())),
+    )
+}
+
+#[tauri::command]
+fn unsubscribe_events(state: tauri::State<'_, Arc<AppState>>, id: u32) {
+    state.unsubscribe_events(id);
 }
 
 /// Runs `f` on a blocking thread: sync commands run on the main thread, and these wait on the network
@@ -210,7 +274,14 @@ pub fn run() {
             tighten_contract,
             get_outside_content_lock,
             clear_outside_content_lock,
-            get_rule_usage
+            get_rule_usage,
+            get_workspace,
+            set_workspace,
+            list_sessions,
+            start_session,
+            stop_session,
+            subscribe_events,
+            unsubscribe_events
         ])
         .build(tauri::generate_context!())
         .expect("failed to build the SENTINEL desktop app");
@@ -225,11 +296,13 @@ pub fn run() {
             )
         }
     };
-    app.manage(Arc::new(state));
+    let state = Arc::new(state);
+    app.manage(Arc::clone(&state));
     app.run(move |_, event| {
         // Dropping the handle removes the socket and token file. A killed process leaves them behind;
         // the next start replaces them.
         if matches!(event, RunEvent::Exit) {
+            state.shutdown();
             server.take(); // the handle drops here; on non-Unix it is a unit struct, so no drop() (clippy::drop_non_drop)
         }
     });

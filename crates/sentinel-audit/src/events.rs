@@ -277,3 +277,28 @@ pub fn session_started_event(
         provenance: session.provenance,
     }
 }
+
+/// category `session`. A real session started, stopped or failed. `message` must be a constant.
+/// `details` is `{ "sessionId", "contractId", "state" }`.
+pub fn session_event(
+    session: &sentinel_types::ProtectedSession,
+    message: &'static str,
+    severity: Severity,
+    occurred_at: &str,
+) -> SecurityEvent {
+    SecurityEvent {
+        id: new_id("evt_"),
+        occurred_at: occurred_at.to_owned(),
+        category: EventCategory::Session,
+        severity,
+        session_id: Some(session.id.clone()),
+        decision_id: None,
+        message: message.to_owned(),
+        details: object(json!({
+            "sessionId": session.id,
+            "contractId": session.contract_id,
+            "state": plain(session.state),
+        })),
+        provenance: session.provenance,
+    }
+}
