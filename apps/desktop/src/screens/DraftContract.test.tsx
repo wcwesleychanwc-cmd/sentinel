@@ -682,7 +682,7 @@ describe("Draft with AI: create", () => {
     const dialog = await openCreate();
     expect(
       within(dialog).getByText(
-        "This replaces the agent's current contract, starts a new simulated session under these rules, and denies any approvals still waiting. Check every rule first: the draft may be wrong.",
+        "This replaces the agent's current contract and denies any approvals still waiting. Check every rule first: the draft may be wrong.",
       ),
     ).toBeTruthy();
   });

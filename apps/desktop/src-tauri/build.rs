@@ -6,6 +6,7 @@ fn main() {
     let _ = std::fs::create_dir_all("../dist");
     // Only the app's own commands get permissions; see capabilities/default.json.
     let commands = &[
+        "choose_folder",
         "get_app_status",
         "list_approvals",
         "resolve_approval",

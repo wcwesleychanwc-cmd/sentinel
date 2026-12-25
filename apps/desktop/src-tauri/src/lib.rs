@@ -370,3 +370,34 @@ pub fn run() {
         }
     });
 }
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    /// Tauri rejects a registered command that has no permission, and only at run time.
+    #[test]
+    fn every_registered_command_is_permitted() {
+        let between = |text: &'static str, start: &str, end: &str| {
+            let rest = text.split_once(start).unwrap().1;
+            rest.split_once(end).unwrap().0
+        };
+        let names = |list: &str| -> BTreeSet<String> {
+            list.split(',')
+                .map(|name| name.trim().trim_matches('"').replace('-', "_"))
+                .filter(|name| !name.is_empty())
+                .collect()
+        };
+        let handlers = names(between(include_str!("lib.rs"), "generate_handler![", "]"));
+        let manifest = names(between(include_str!("../build.rs"), "commands = &[", "]"));
+        let allowed = names(between(
+            include_str!("../capabilities/default.json"),
+            "\"permissions\": [",
+            "]",
+        ));
+        assert!(handlers.contains("choose_folder"));
+        assert_eq!(handlers, manifest);
+        let expected: BTreeSet<_> = handlers.iter().map(|n| format!("allow_{n}")).collect();
+        assert_eq!(allowed, expected);
+    }
+}
