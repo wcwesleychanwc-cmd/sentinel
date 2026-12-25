@@ -28,6 +28,7 @@ Every dependency is listed here before it is added. Licences are verified before
 | react-aria-components (npm) | 1.23.0 | Apache-2.0 | npm | #56 (`P2-D2-03`). Dialog, trigger and modal for the revoke confirmation. Licence checked in `P0-D2-03` |
 | tauri | 2.13.1 | Apache-2.0 OR MIT | crates.io | #69 (`P3-D1-03`). Desktop shell `apps/desktop/src-tauri`, no plugins. Pinned with `=` |
 | tauri-build | 2.8.1 | Apache-2.0 OR MIT | crates.io | #69 (`P3-D1-03`). Build script and app-command permissions. Pinned with `=` |
+| objc2, objc2-app-kit | 0.6.5, 0.3.2 | MIT; Zlib OR Apache-2.0 OR MIT | crates.io | #104 (`P8-D1-03`). The macOS folder picker. Built on macOS only. Pinned with `=` |
 | @tauri-apps/api (npm) | 2.13.0 | Apache-2.0 OR MIT | npm | #69 (`P3-D1-03`). `invoke` for the Tauri transport only |
 | @tauri-apps/cli (npm, dev) | 2.13.1 | Apache-2.0 OR MIT | npm | #69 (`P3-D1-03`). `tauri dev` and `tauri build`. Dev only |
 | keyring | 3.6.3 | MIT OR Apache-2.0 | crates.io | `P6-D1-04`. Cloud API keys in the macOS keychain and Windows Credential Manager. Not built on Linux |
