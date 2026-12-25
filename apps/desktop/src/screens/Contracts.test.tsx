@@ -108,7 +108,9 @@ describe("Contracts list", () => {
     expect(screen.getByText("Simulated", { selector: ".badge" }).className).toBe("badge badge-mock");
     expect(screen.getByText("Mock data", { selector: ".badge" }).className).toBe("badge badge-mock");
     expect(screen.getByText("Source: Template")).toBeTruthy();
-    expect(document.querySelector('time[datetime="2026-12-01T10:00:00Z"]')?.textContent).toBe("2026-12-01T10:00:00Z");
+    expect(document.querySelector('time[datetime="2026-12-01T10:00:00Z"]')?.textContent).toBe(
+      new Date("2026-12-01T10:00:00Z").toLocaleString(undefined, { dateStyle: "medium", timeStyle: "medium" }),
+    );
   });
 
   it("says a proposed contract is not authorized and never calls it active", async () => {
@@ -150,7 +152,7 @@ describe("Contracts list", () => {
     const dialog = await openDialog("Revoke contract Older contract");
     fireEvent.click(within(dialog).getByRole("button", { name: "Revoke" }));
 
-    expect(await screen.findByText("Revoked 1 rule(s) of Older contract. Status: revoked.")).toBeTruthy();
+    expect(await screen.findByText("Revoked 1 rule of Older contract. Status: revoked.")).toBeTruthy();
     expect(screen.queryByRole("heading", { level: 2, name: "Older contract" })).toBeNull();
   });
 
@@ -259,7 +261,7 @@ describe("Contract revoke", () => {
     const dialog = await openDialog("Revoke contract Older contract");
     fireEvent.click(within(dialog).getByRole("button", { name: "Revoke" }));
 
-    expect(await screen.findByText("Revoked 1 rule(s) of Older contract. Status: revoked.")).toBeTruthy();
+    expect(await screen.findByText("Revoked 1 rule of Older contract. Status: revoked.")).toBeTruthy();
     expect(transport.revokePermissions).toHaveBeenCalledTimes(1);
     expect(transport.revokePermissions).toHaveBeenCalledWith({ contractId: "ctr_active" });
     const card = screen.getByRole("heading", { level: 2, name: "Older contract" }).closest("li") as HTMLElement;
@@ -282,7 +284,7 @@ describe("Contract revoke", () => {
     expect(within(dialog).getByText(RULE_CONSEQUENCE)).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Revoke" }));
 
-    expect(await screen.findByText("Revoked 1 rule(s) of Older contract. Status: active.")).toBeTruthy();
+    expect(await screen.findByText("Revoked 1 rule of Older contract. Status: active.")).toBeTruthy();
     expect(transport.revokePermissions).toHaveBeenCalledWith({ contractId: "ctr_active", ruleIds: ["rul_one"] });
   });
 
@@ -332,11 +334,11 @@ describe("Contract revoke", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Revoke" }));
 
     expect(await within(dialog).findByRole("button", { name: "Revoking…" })).toHaveProperty("disabled", true);
-    expect(within(dialog).getByRole("button", { name: "Cancel" })).toHaveProperty("disabled", true);
+    expect(within(dialog).getByRole("button", { name: "Cancel" }).getAttribute("aria-disabled")).toBe("true");
     expect(screen.getByRole("status", { hidden: true }).textContent).toBe("");
 
     resolveRevoke(revokedCopy(active, ["rul_one"]));
-    expect(await screen.findByText("Revoked 1 rule(s) of Older contract. Status: revoked.")).toBeTruthy();
+    expect(await screen.findByText("Revoked 1 rule of Older contract. Status: revoked.")).toBeTruthy();
   });
 
   it("passes an axe check on the loaded list and with the dialog open", async () => {
@@ -448,7 +450,7 @@ describe("Contract blast radius", () => {
 
     const dialog = await openDialog("Revoke contract Older contract");
     fireEvent.click(within(dialog).getByRole("button", { name: "Revoke" }));
-    await screen.findByText("Revoked 1 rule(s) of Older contract. Status: revoked.");
+    await screen.findByText("Revoked 1 rule of Older contract. Status: revoked.");
 
     await waitFor(() => expect(transport.calculatePermissionDiff).toHaveBeenCalledTimes(2));
   });
@@ -641,7 +643,7 @@ describe("Contract unused rules", () => {
     expect(items[0].textContent).toContain("action: file_read, resource: /ws/src/rul_unused/**");
     expect(items[0].textContent).toContain("Read the notes");
     expect(usageBox.textContent).not.toContain("rul_off");
-    expect(within(card).getByRole("button", { name: "Remove 1 unused rule(s)…" })).toBeTruthy();
+    expect(within(card).getByRole("button", { name: "Remove 1 unused rule…" })).toBeTruthy();
   });
 
   it("removes only the unused enabled allow rule in one revoke call, then drops the usage result", async () => {
@@ -653,7 +655,7 @@ describe("Contract unused rules", () => {
     fireEvent.click(within(card).getByRole("button", { name: "Find unused rules" }));
     await within(card).findByText("You allowed 2 things. Claude used 1 of them in 5 allowed actions.");
 
-    const dialog = await openDialog("Remove 1 unused rule(s)…");
+    const dialog = await openDialog("Remove 1 unused rule…");
     expect(
       within(dialog).getByText(
         "These rules stop allowing actions from the next request. Claude may be blocked if it needs one later. This can't be undone here.",
@@ -661,7 +663,7 @@ describe("Contract unused rules", () => {
     ).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
 
-    expect(await screen.findByText("Revoked 1 rule(s) of Older contract. Status: active.")).toBeTruthy();
+    expect(await screen.findByText("Revoked 1 rule of Older contract. Status: active.")).toBeTruthy();
     expect(transport.revokePermissions).toHaveBeenCalledTimes(1);
     expect(transport.revokePermissions).toHaveBeenCalledWith({ contractId: "ctr_active", ruleIds: ["rul_unused"] });
     // The contract changed, so the old usage result is gone and must be checked again.
@@ -680,7 +682,7 @@ describe("Contract unused rules", () => {
     fireEvent.click(within(card).getByRole("button", { name: "Find unused rules" }));
     await within(card).findByText("You allowed 2 things. Claude used 1 of them in 5 allowed actions.");
 
-    const dialog = await openDialog("Remove 1 unused rule(s)…");
+    const dialog = await openDialog("Remove 1 unused rule…");
     fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
 
     // The open dialog hides the rest of the page from role queries, so the other controls are found with hidden: true.
@@ -733,7 +735,7 @@ describe("Contract unused rules", () => {
     await screen.findByText("You allowed 2 things. Claude used 1 of them in 5 allowed actions.");
     await expectNoAxeViolations(document.body);
 
-    await openDialog("Remove 1 unused rule(s)…");
+    await openDialog("Remove 1 unused rule…");
     await expectNoAxeViolations(document.body);
   });
 });

@@ -7,7 +7,7 @@ import { expectNoAxeViolations } from "../test/axe";
 import { Activity, ACTIVITY_POLL_MS } from "./Activity";
 import { CopyButton } from "./CopyButton";
 
-const event = (n: number, effect?: string): SecurityEvent => ({
+const event = (n: number, effect?: string, approvalId?: string): SecurityEvent => ({
   id: `evt_${n}`,
   occurredAt: "2026-12-20T10:00:00Z",
   category: effect === undefined ? "system" : "decision",
@@ -16,7 +16,7 @@ const event = (n: number, effect?: string): SecurityEvent => ({
   provenance: "simulated",
   ...(effect === undefined
     ? {}
-    : { details: { decision: { ...(decisionFixtures as PolicyDecision[])[0], effect } } }),
+    : { details: { decision: { ...(decisionFixtures as PolicyDecision[])[0], effect, approvalId } } }),
 });
 const page = (items: SecurityEvent[], nextCursor: string | null = null) => ({ items, nextCursor });
 const fake = (getAuditHistory: unknown): Transport =>
@@ -31,8 +31,8 @@ afterEach(() => {
 const tick = () => act(async () => void vi.advanceTimersByTime(ACTIVITY_POLL_MS));
 
 describe("Activity", () => {
-  it("counts the decisions, and counts an unknown effect as blocked", async () => {
-    const events = [event(1, "allow"), event(2, "deny"), event(3, "mystery"), event(4, "require_approval"), event(5)];
+  it("counts the decisions, tells your approvals apart, and counts an unknown effect as blocked", async () => {
+    const events = [event(1, "allow"), event(2, "deny"), event(3, "mystery"), event(4, "allow", "apr_1"), event(5)];
     const { container } = render(<Activity transport={fake(async () => page(events))} />);
     await screen.findByText("Event 1");
     expect(counts()).toEqual(["2", "1", "1"]);
@@ -44,6 +44,18 @@ describe("Activity", () => {
     await expectNoAxeViolations(container);
   });
 
+  it("still shows the log when the contracts can't be read, and says so instead of 'None'", async () => {
+    const transport = {
+      getAuditHistory: async () => page([event(1, "deny")]),
+      listContracts: async () => Promise.reject({ code: "transport_unavailable", message: "no agent" }),
+    } as unknown as Transport;
+    render(<Activity transport={transport} />);
+    await screen.findByText("Event 1");
+    expect(counts()).toEqual(["1", "0", "0"]);
+    expect(screen.getByText("Error: transport_unavailable: no agent")).toBeTruthy();
+    expect(screen.queryByText(/^None\./)).toBeNull();
+  });
+
   it("labels the counts with every kind of data behind them", async () => {
     render(<Activity transport={fake(async () => page([{ ...event(1, "deny"), provenance: "real" }, event(2, "deny")]))} />);
     await screen.findByText("Event 1");
@@ -53,7 +65,7 @@ describe("Activity", () => {
 
   it("says when the counts do not cover the whole log", async () => {
     render(<Activity transport={fake(async () => page([event(1, "allow")], "c1"))} />);
-    expect(await screen.findByText(/^Counted from the newest 1 events\./)).toBeTruthy();
+    expect(await screen.findByText(/^Counted from the newest 1 event\./)).toBeTruthy();
   });
 
   it("a failed check says so and marks the numbers as old; the next good one clears it", async () => {

@@ -163,7 +163,7 @@ describe("Safety drill", () => {
     ).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Add rules" }));
 
-    expect(await screen.findByText("Added 2 rule(s).")).toBeTruthy();
+    expect(await screen.findByText("Added 2 rules.")).toBeTruthy();
     expect(transport.tightenContract).toHaveBeenCalledTimes(1);
     expect(transport.tightenContract).toHaveBeenCalledWith({
       contractId: "ctr_active",

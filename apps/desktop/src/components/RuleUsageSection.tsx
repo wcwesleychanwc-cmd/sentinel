@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type { RuleUsage, SecurityContract, Transport } from "@sentinel/shared-types";
 import { ConfirmControl } from "./ConfirmControl";
 import { errorLine } from "./errorLine";
+import { plural } from "./plural";
 import { ProvenanceBadge } from "./ProvenanceBadge";
 import { RuleLine } from "./RuleLine";
 import { useReturnFocus } from "./useReturnFocus";
@@ -82,7 +83,7 @@ export function RuleUsageSection({
                   ))}
                 </ul>
                 <ConfirmControl
-                  label={`Remove ${unused.length} unused rule(s)…`}
+                  label={`Remove ${plural(unused.length, "unused rule")}…`}
                   busyLabel="Removing…"
                   title="Remove unused rules?"
                   consequence={REMOVE_CONSEQUENCE}

@@ -17,30 +17,33 @@ const withCapabilities = (capabilities: Capability[]): AppStatus => ({
 
 describe("Status", () => {
   it("says what SENTINEL does and that nothing is verified protection yet", () => {
-    render(<Status status={base} waiting={undefined} />);
+    render(<Status status={base} />);
     expect(screen.getByText("SENTINEL asks you before risky actions. Nothing here is verified protection yet.")).toBeTruthy();
     expect(screen.getByText(/^Start with the Safety drill\./)).toBeTruthy();
     expect(screen.queryByText(/protected/i)).toBeNull();
   });
 
-  it("says the computer limits Claude only when real data reports a verified, enforced limit", () => {
-    const status = withCapabilities([{ name: "file_access_control", status: "enforced", verified: true, evidenceRef: "synthetic-ref" }]);
-    const { unmount } = render(<Status status={{ ...status, provenance: "real" }} waiting={undefined} />);
+  it("says the computer limits Claude only when real data reports verified, enforced limits on files and sites", () => {
+    const files = { name: "file_access_control", status: "enforced", verified: true, evidenceRef: "synthetic-ref" } as const;
+    const sites = { ...files, name: "network_egress_control" } as const;
+    const status = withCapabilities([files, sites]);
+    const { unmount } = render(<Status status={{ ...status, provenance: "real" }} />);
     expect(screen.getByText(/your computer also limits the files/)).toBeTruthy();
     unmount();
 
     for (const other of [
       { ...status, provenance: "mock" as const },
+      { ...withCapabilities([files]), provenance: "real" as const },
       { ...withCapabilities([{ name: "approval_gate", status: "enforced", verified: false }]), provenance: "real" as const },
     ]) {
-      const view = render(<Status status={other} waiting={undefined} />);
+      const view = render(<Status status={other} />);
       expect(screen.queryByText(/your computer also/)).toBeNull();
       view.unmount();
     }
   });
 
   it("shows the backend version and platform", () => {
-    render(<Status status={base} waiting={undefined} />);
+    render(<Status status={base} />);
     expect(screen.getByText(`Backend ${base.backendVersion}, platform ${base.platform}.`)).toBeTruthy();
   });
 
@@ -51,7 +54,6 @@ describe("Status", () => {
           { name: "approval_gate", status: "enforced", verified: false },
           { name: "file_access_control", status: "advisory", verified: true, evidenceRef: "synthetic-ref" },
         ])}
-        waiting={undefined}
       />,
     );
     const cards = within(screen.getByRole("region", { name: "Capabilities" })).getAllByRole("listitem");
@@ -62,19 +64,10 @@ describe("Status", () => {
     expect(screen.queryByText(/protected/i)).toBeNull();
   });
 
-  it("shows the approvals waiting count only when it is known", () => {
-    const { unmount } = render(<Status status={base} waiting={2} />);
-    expect(screen.getByText("Waiting for your approval: 2")).toBeTruthy();
-    unmount();
-
-    render(<Status status={base} waiting={undefined} />);
-    expect(screen.queryByText(/Waiting for your approval/)).toBeNull();
-  });
-
   it("passes an axe check", async () => {
     const { container } = render(
       <main>
-        <Status status={base} waiting={0} />
+        <Status status={base} />
       </main>,
     );
     await expectNoAxeViolations(container);

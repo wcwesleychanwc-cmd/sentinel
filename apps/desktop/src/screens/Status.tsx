@@ -1,4 +1,4 @@
-import type { AppStatus, Transport } from "@sentinel/shared-types";
+import type { AppStatus, CapabilityName, Transport } from "@sentinel/shared-types";
 import { Activity } from "../components/Activity";
 import { Icon } from "../components/Icon";
 
@@ -10,50 +10,53 @@ const NEXT = "Start with the Safety drill. It checks your contract against known
 /** Shows the backend's status as it reports it. A capability reads as verified only when the backend says so. */
 export function Status({
   status,
-  waiting,
   transport,
   onOpenDrill,
 }: {
   status: AppStatus;
-  waiting: number | undefined;
   /** Without it, only the backend's own status is shown. */
   transport?: Transport;
   onOpenDrill?: () => void;
 }) {
-  // Only real data can say this, and only for a limit the backend reports as both enforced and verified.
+  // The sentence names files and sites, so real data must report both limits as enforced and verified.
+  const holds = (name: CapabilityName): boolean =>
+    status.enforcement.capabilities.some((c) => c.name === name && c.verified && c.status === "enforced");
   const verified =
-    status.provenance === "real" && status.enforcement.capabilities.some((c) => c.verified && c.status === "enforced");
+    status.provenance === "real" && holds("file_access_control") && holds("network_egress_control");
   return (
-    <div className="stack">
-      <div className="card intro">
-        <p className="strong">{verified ? VERIFIED_NOTE : UNVERIFIED_NOTE}</p>
-        <p className="muted">{NEXT}</p>
+    <>
+      <div className="intro">
+        <div>
+          <p>{verified ? VERIFIED_NOTE : UNVERIFIED_NOTE}</p>
+          <p className="muted">{NEXT}</p>
+        </div>
         {onOpenDrill !== undefined && (
           <button type="button" className="button button-primary" onClick={onOpenDrill}>
             Open the Safety drill
           </button>
         )}
       </div>
-      {waiting !== undefined && <p>Waiting for your approval: {waiting}</p>}
-      {transport !== undefined && <Activity transport={transport} />}
-      <section aria-labelledby="capabilities-heading">
-        <h2 id="capabilities-heading">Capabilities</h2>
-        <ul className="card-list capabilities">
-          {status.enforcement.capabilities.map((capability) => (
-            <li key={capability.name} className="card">
-              <span className="strong">{capability.name.replace(/_/g, " ")}</span>
-              <span className="muted">{capability.status}</span>
-              <span className="tag">
-                <Icon name={capability.verified ? "check" : "info"} />
-                {capability.verified ? "Verified" : "Unverified"}
-              </span>
-            </li>
-          ))}
-        </ul>
-        <p className="hint">
-          Backend {status.backendVersion}, platform {status.platform}.
-        </p>
-      </section>
-    </div>
+      <div className="status-grid">
+        {transport !== undefined && <Activity transport={transport} />}
+        <section className="status-wide" aria-labelledby="capabilities-heading">
+          <h2 id="capabilities-heading">Capabilities</h2>
+          <ul className="capabilities">
+            {status.enforcement.capabilities.map((capability) => (
+              <li key={capability.name}>
+                <span className="capability-name">{capability.name.replace(/_/g, " ")}</span>
+                <span className="muted">{capability.status}</span>
+                <span className="tag">
+                  <Icon name={capability.verified ? "check" : "info"} />
+                  {capability.verified ? "Verified" : "Unverified"}
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="hint">
+            Backend {status.backendVersion}, platform {status.platform}.
+          </p>
+        </section>
+      </div>
+    </>
   );
 }
