@@ -1,0 +1,15 @@
+{
+  "build": {
+    "beforeBundleCommand": "cargo install --path ../../integrations/claude-code --locked --force --root src-tauri/target/sentinel-hook"
+  },
+  "bundle": {
+    "active": true,
+    "targets": ["app"],
+    "macOS": {
+      "signingIdentity": "-",
+      "files": {
+        "MacOS/sentinel-hook": "target/sentinel-hook/bin/sentinel-hook"
+      }
+    }
+  }
+}
