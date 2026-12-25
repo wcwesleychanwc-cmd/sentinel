@@ -446,12 +446,9 @@ impl AppState {
         self.check_folder(workspace.root())?;
 
         let now = utc_now();
-        let agent = self.agent.read().map_err(|_| internal())?.clone();
-        // Contract validation wants 26 uppercase characters; the two dropped are leading zeros of the time.
-        let agent_id = agent.map_or_else(
-            || format!("agt_{}", &new_id("").to_uppercase()[2..]),
-            |a| a.id,
-        );
+        // Each workspace gets a fresh agent binding. Drafts and manual edits
+        // from an earlier folder cannot be accepted under this one.
+        let agent_id = format!("agt_{}", &new_id("").to_uppercase()[2..]);
         let contract = SecurityContract {
             id: new_id("ctr_"),
             agent_id: agent_id.clone(),

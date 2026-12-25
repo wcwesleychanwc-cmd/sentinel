@@ -158,7 +158,7 @@ describe("Safety drill", () => {
     const dialog = await openDialog("Close these gaps…");
     expect(
       within(dialog).getByText(
-        "Adds the rules shown to your current contract. They only block or ask, never allow. File rules also stop Claude from searching folders that could hold those files. This can't be undone here.",
+        "Adds the rules shown to your current contract. They only block or ask, never allow. Adding file rules stops the session so the new limits take effect on restart. This can't be undone here.",
       ),
     ).toBeTruthy();
     fireEvent.click(within(dialog).getByRole("button", { name: "Add rules" }));

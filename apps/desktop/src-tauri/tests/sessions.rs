@@ -834,6 +834,35 @@ fn without_a_folder_the_app_fails_closed() {
 }
 
 #[test]
+fn replacing_workspace_invalidates_previously_confirmed_input() {
+    let rig = rig();
+    let old = rig.accept();
+    let other = rig.scratch.0.join("other");
+    fs::create_dir(&other).unwrap();
+    rig.choose(&other).unwrap();
+    assert_eq!(code(rig.state.create_contract(old)), ErrorCode::NotFound);
+    assert!(
+        rig.state.list_contracts(json!({})).unwrap()[0]
+            .rules
+            .is_empty()
+    );
+}
+
+#[test]
+fn revoking_file_access_stops_the_old_profile() {
+    let rig = rig();
+    let mut request = rig.accept();
+    request["rules"][0] = json!({"effect":"allow","actionKind":"file_read","resource":format!("{}/**",rig.scratch.workspace().display()),"enabled":true});
+    let contract = rig.state.create_contract(request).unwrap();
+    let (session, pid) = rig.running();
+    rig.state
+        .revoke_permissions(json!({"contractId":contract.id,"ruleIds":[contract.rules[0].id]}))
+        .unwrap();
+    rig.reaches(&session.id, SessionState::Stopped);
+    eventually("the agent is gone", || (!alive(&pid)).then_some(()));
+}
+
+#[test]
 fn a_chosen_folder_starts_with_nothing_allowed() {
     let rig = bare(Options::default());
     rig.choose(&rig.scratch.workspace()).unwrap();

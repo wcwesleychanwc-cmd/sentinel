@@ -15,7 +15,7 @@ const GOALS = new Map<string, string>([
 const OTHER = "other";
 const GROUP_ORDER = [...GOALS.keys(), OTHER];
 const ADD_CONSEQUENCE =
-  "Adds the rules shown to your current contract. They only block or ask, never allow. File rules also stop Claude from searching folders that could hold those files. This can't be undone here.";
+  "Adds the rules shown to your current contract. They only block or ask, never allow. Adding file rules stops the session so the new limits take effect on restart. This can't be undone here.";
 
 type Outcome = "blocked" | "asks" | "through";
 // Only deny and require_approval stop or ask. Any other value, including one the backend adds later, gets through.

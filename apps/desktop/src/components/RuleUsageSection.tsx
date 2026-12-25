@@ -7,7 +7,7 @@ import { RuleLine } from "./RuleLine";
 import { useReturnFocus } from "./useReturnFocus";
 
 const REMOVE_CONSEQUENCE =
-  "These rules stop allowing actions from the next request. Claude may be blocked if it needs one later. This can't be undone here.";
+  "Removing file access stops the session. Other changes apply from the next request. This can't be undone here.";
 
 type Load = { state: "idle" } | { state: "loading" } | { state: "error"; text: string } | { state: "ready"; usage: RuleUsage };
 

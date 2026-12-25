@@ -30,6 +30,14 @@ use crate::events::{EventHub, Sink};
 use crate::sessions::{Host, Sessions};
 use crate::{ServerGuard, Slot};
 
+// A running sandbox cannot have its file profile replaced in place.
+fn changes_files(contract: &SecurityContract, ids: &[String]) -> bool {
+    use sentinel_types::ActionKind::{FileDelete, FileRead, FileWrite};
+    contract.rules.iter().any(|rule| {
+        ids.contains(&rule.id) && matches!(rule.action_kind, FileRead | FileWrite | FileDelete)
+    })
+}
+
 /// Newest resolved or expired approvals kept in a listing. Pending ones are never dropped.
 pub const HISTORY_LIMIT: usize = 50;
 
@@ -345,7 +353,7 @@ impl AppState {
             session.provenance,
         );
         let _ = audit.record(&attributed(&session, revoked));
-        if req.rule_ids.is_none() {
+        if req.rule_ids.is_none() || changes_files(&response.contract, &response.revoked_rule_ids) {
             if session.state == SessionState::Stopping {
                 let _ = audit.record(&session_stopped_event(&session, &now));
                 self.sessions.changed(&session);
@@ -382,6 +390,9 @@ impl AppState {
                 session.provenance,
             );
             let _ = audit.record(&attributed(&session, tightened));
+            if changes_files(&response.contract, &response.added_rule_ids) {
+                self.sessions.stop_running();
+            }
         }
         Ok(response)
     }
