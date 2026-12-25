@@ -194,6 +194,25 @@ mod macos {
         r"\.[gG][iI][tT](/([hH][oO][oO][kK][sS]|[mM][oO][dD][uU][lL][eE][sS]|[wW][oO][rR][kK][tT][rR][eE][eE][sS]|[cC][oO][mM][mM][oO][nN][dD][iI][rR]|[cC][oO][nN][fF][iI][gG][^/]*)(/.*)?)?",
     ];
 
+    /// The same names as `PROTECTED`, for a path relative to the workspace.
+    fn is_protected(path: &Path) -> bool {
+        let names: Vec<String> = path
+            .iter()
+            .map(|n| n.to_string_lossy().to_ascii_lowercase())
+            .collect();
+        names.iter().enumerate().any(|(i, name)| {
+            let next = names.get(i + 1).map(String::as_str);
+            match name.as_str() {
+                ".claude" | ".mcp.json" => true,
+                ".git" => next.is_none_or(|n| {
+                    ["hooks", "modules", "worktrees", "commondir"].contains(&n)
+                        || n.starts_with("config")
+                }),
+                _ => false,
+            }
+        })
+    }
+
     unsafe extern "C" {
         fn proc_listpids(kind: u32, info: u32, buffer: *mut c_void, size: c_int) -> c_int;
         // Not in Apple's public headers. It is how a process's limits can be asked about from outside.
@@ -778,10 +797,15 @@ mod macos {
                 p.pin_ancestors(&target)?;
             }
         }
-        // A real `.git` found by the walk is covered above; only a link needs its target closed.
-        let linked = protected.iter().filter(|p| p.is_symlink());
+        // What is really there is covered above; only a link needs its target closed, also one inside.
+        let linked = links
+            .iter()
+            .filter(|l| l.strip_prefix(root).is_ok_and(is_protected));
         for path in in_root.iter().chain(&in_home).chain(linked) {
-            if let Ok(target) = path.canonicalize() {
+            // Writing through a dangling link would make the file it names.
+            if (path.exists() || path.is_symlink())
+                && let Ok(target) = real(path, 40)
+            {
                 p.deny(NO_WRITE, &subpath(&target)?);
                 p.pin_ancestors(&target)?;
             }
