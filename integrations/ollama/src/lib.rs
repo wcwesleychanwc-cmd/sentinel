@@ -473,6 +473,16 @@ pub fn proposal_schema() -> Value {
     })
 }
 
+/// `proposal_schema` in the strict form some providers need: every property is required, and an
+/// optional one may be null.
+pub fn strict_schema() -> Value {
+    let mut schema = proposal_schema();
+    let rule = &mut schema["properties"]["rules"]["items"];
+    rule["properties"]["description"] = json!({"type": ["string", "null"]});
+    rule["required"] = json!(["effect", "actionKind", "resource", "description"]);
+    schema
+}
+
 /// Drops a leading `<think>...</think>` block that some reasoning models emit. Anything else,
 /// including an unclosed block, is returned unchanged and then fails the parser.
 fn strip_think(content: &str) -> &str {

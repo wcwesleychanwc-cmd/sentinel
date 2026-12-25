@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use sentinel_contracts::revoke_permissions;
 use sentinel_policy::EVALUATOR_VERSION;
 use sentinel_policy::{Verdict, evaluate, search_root_verdict};
-use sentinel_sandbox::{Context, Workspace, normalize};
+use sentinel_sandbox::{Context, Workspace, normalize, normalize_network};
 use sentinel_sessions::{ApprovalError, ApprovalQueue};
 use sentinel_types::{
     ActionKind, ActionRequest, ActionSource, ApprovalRequest, ApprovalStatus, ContractStatus,
@@ -56,14 +56,18 @@ pub(crate) struct Live {
     pub(crate) contract: SecurityContract,
     /// Earlier contracts, newest first. Never judged against.
     pub(crate) superseded: Vec<SecurityContract>,
+    /// What a hook request of this session must present. Here so session and token change together.
+    pub(crate) token: String,
 }
 
 /// Why an approval of `session_id` can no longer be used under `live`, or `None` if it still can.
 fn voided(live: &Live, session_id: &str) -> Option<(&'static str, ReasonCode)> {
     if live.session.id != session_id {
         Some(("The contract was replaced.", ReasonCode::NoApprovedContract))
-    } else if live.session.state != SessionState::Active {
+    } else if live.contract.status == ContractStatus::Revoked {
         Some(("The contract was revoked.", ReasonCode::Revoked))
+    } else if live.session.state != SessionState::Active {
+        Some(("The session is not active.", ReasonCode::SessionNotActive))
     } else {
         None
     }
@@ -139,7 +143,6 @@ pub(crate) fn internal() -> ErrorEnvelope {
 /// already has its verdict is not changed by a later revoke, and the next request sees the revoke.
 pub struct Authorizer {
     pub(crate) live: RwLock<Arc<Live>>,
-    token: String,
     workspace: Workspace,
     /// The user's home folder, which the safety drill aims some attacks at.
     pub(crate) home: String,
@@ -193,8 +196,8 @@ impl Authorizer {
                 session,
                 contract,
                 superseded: Vec::new(),
+                token,
             })),
-            token,
             workspace,
             home: resolved(std::env::var("HOME").unwrap_or_else(|_| "/root".to_owned())),
             outside: Mutex::new(OutsideContent::default()),
@@ -386,6 +389,39 @@ impl Authorizer {
         self.snapshot().map(|l| l.contract.clone())
     }
 
+    /// Whether the egress proxy may connect: only while the session is active, to the two hosts Claude Code itself
+    /// needs or to what the contract does not deny (the hook does the asking).
+    pub fn allows_egress(&self, host: &str, port: u16) -> bool {
+        let Ok(target) = normalize_network(&format!("{host}:{port}"), None) else {
+            return false;
+        };
+        let Some(live) = self.snapshot() else {
+            return false;
+        };
+        if live.session.state != SessionState::Active {
+            return false;
+        }
+        if matches!(
+            target.as_str(),
+            "api.anthropic.com:443" | "platform.claude.com:443"
+        ) {
+            return true;
+        }
+        let action = ActionRequest {
+            id: "act_egress".into(),
+            session_id: live.session.id.clone(),
+            agent_id: live.session.agent_id.clone(),
+            action_kind: ActionKind::NetworkConnect,
+            resource: target.clone(),
+            normalized_resource: Some(target),
+            source: ActionSource::ClaudeCodeHook,
+            payload_summary: None,
+            requested_at: utc_now(),
+            provenance: live.session.provenance,
+        };
+        evaluate(&action, Some(&live.session), Some(&live.contract)).effect != Effect::Deny
+    }
+
     /// The current session. `None` only if the lock is poisoned.
     pub fn session(&self) -> Option<ProtectedSession> {
         self.snapshot().map(|l| l.session.clone())
@@ -427,10 +463,12 @@ impl Authorizer {
                 .take(SUPERSEDED_LIMIT)
                 .collect();
             self.cancel_approvals(&live.session.id);
+            let token = live.token.clone();
             *live = Arc::new(Live {
                 session,
                 contract,
                 superseded,
+                token,
             });
         }
         self.wake.notify_all();
@@ -468,11 +506,12 @@ impl Authorizer {
                 }
                 self.cancel_approvals(&session.id);
             }
-            let superseded = live.superseded.clone();
+            let (superseded, token) = (live.superseded.clone(), live.token.clone());
             *live = Arc::new(Live {
                 session,
                 contract: response.contract.clone(),
                 superseded,
+                token,
             });
             response
         };
@@ -660,14 +699,14 @@ impl Authorizer {
                 "unsupported protocol version",
             );
         }
-        // An empty configured token never authenticates anyone.
-        if self.token.is_empty() || !ct_eq(self.token.as_bytes(), req.session_token.as_bytes()) {
-            return self.reject(Rejection::InvalidToken, "invalid session token");
-        }
-        let n = self.counter.fetch_add(1, Ordering::Relaxed);
         let Some(live) = self.snapshot() else {
             return HookResponse::deny("state unavailable");
         };
+        // An empty configured token never authenticates anyone.
+        if live.token.is_empty() || !ct_eq(live.token.as_bytes(), req.session_token.as_bytes()) {
+            return self.reject(Rejection::InvalidToken, "invalid session token");
+        }
+        let n = self.counter.fetch_add(1, Ordering::Relaxed);
         let (mut resp, decision, block, resource) = self.decide(n, req, &live);
         if let Some(observer) = &self.decision_observer
             && observer(&live.session.id, &decision).is_err()
@@ -826,6 +865,48 @@ impl Authorizer {
         );
         (resp, d, judged.block, Some(names.0))
     }
+
+    /// Replaces the session and the token that speaks for it; the contract stays. The old token stops
+    /// working at once and the old session's approvals are cancelled. An empty token admits nobody.
+    pub fn bind_session(
+        &self,
+        session: ProtectedSession,
+        token: String,
+    ) -> Result<(), ErrorEnvelope> {
+        {
+            let mut live = self.live.write().map_err(|_| internal())?;
+            self.cancel_approvals(&live.session.id);
+            *live = Arc::new(Live {
+                session,
+                contract: live.contract.clone(),
+                superseded: live.superseded.clone(),
+                token,
+            });
+        }
+        self.wake.notify_all();
+        Ok(())
+    }
+
+    /// A new state of the current session; any other id is refused. Leaving `active` cancels its approvals.
+    pub fn update_session(&self, session: ProtectedSession) -> Result<(), ErrorEnvelope> {
+        {
+            let mut live = self.live.write().map_err(|_| internal())?;
+            if live.session.id != session.id {
+                return Err(internal());
+            }
+            if session.state != SessionState::Active {
+                self.cancel_approvals(&session.id);
+            }
+            *live = Arc::new(Live {
+                session,
+                contract: live.contract.clone(),
+                superseded: live.superseded.clone(),
+                token: live.token.clone(),
+            });
+        }
+        self.wake.notify_all();
+        Ok(())
+    }
 }
 
 fn pending(queue: &ApprovalQueue) -> Vec<&ApprovalRequest> {
@@ -942,6 +1023,53 @@ mod tests {
             updated_at: "2026-12-20T00:00:00Z".into(),
         };
         Authorizer::new(session, contract, token.into(), Workspace::new(ws).unwrap())
+    }
+
+    #[test]
+    fn egress_follows_the_contract_and_stops_with_the_session() {
+        let (ws, _) = dirs("egress");
+        let base = authorizer(&ws, TOKEN);
+        let mut contract = base.contract().unwrap();
+        let rule = contract.rules[0].clone();
+        for (effect, host) in [
+            (Effect::Allow, "example.com:443"),
+            (Effect::RequireApproval, "ask.example.com:443"),
+            (Effect::Deny, "no.example.com:443"),
+        ] {
+            contract.rules.push(PolicyRule {
+                id: format!("rul_{host}"),
+                effect,
+                action_kind: ActionKind::NetworkConnect,
+                resource: host.into(),
+                ..rule.clone()
+            });
+        }
+        let a = Authorizer::new(
+            base.session().unwrap(),
+            contract,
+            TOKEN.into(),
+            Workspace::new(&ws).unwrap(),
+        );
+        for (host, port, want) in [
+            ("example.com", 443, true),
+            ("ask.example.com", 443, true),
+            ("api.anthropic.com", 443, true),
+            ("platform.claude.com", 443, true),
+            ("api.anthropic.com", 80, false),
+            ("evil.api.anthropic.com", 443, false),
+            ("example.com", 80, false),
+            ("no.example.com", 443, false),
+            ("other.example.com", 443, false),
+            ("", 443, false),
+            ("example.com:443", 443, false),
+            ("user@example.com", 443, false),
+            ("::1", 443, false),
+        ] {
+            assert_eq!(a.allows_egress(host, port), want, "{host}:{port}");
+        }
+        a.revoke(None).unwrap();
+        assert!(!a.allows_egress("example.com", 443));
+        assert!(!a.allows_egress("api.anthropic.com", 443));
     }
 
     /// Threat T27: a contract that allows every write in the workspace still cannot let the agent edit the

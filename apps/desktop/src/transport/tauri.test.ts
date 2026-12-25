@@ -1,8 +1,16 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { ApprovalRequest, Transport } from "@sentinel/shared-types";
+import type { ApprovalRequest, EventEnvelope, ProtectedSession, Transport } from "@sentinel/shared-types";
 
-const invoke = vi.hoisted(() => vi.fn());
-vi.mock("@tauri-apps/api/core", () => ({ invoke }));
+type FakeChannel = { onmessage: (event: EventEnvelope) => void };
+const { invoke, channels } = vi.hoisted(() => ({ invoke: vi.fn(), channels: [] as FakeChannel[] }));
+vi.mock("@tauri-apps/api/core", () => ({
+  invoke,
+  Channel: class {
+    constructor(onmessage: (event: EventEnvelope) => void) {
+      channels.push({ onmessage });
+    }
+  },
+}));
 
 import { TauriTransport } from "./tauri";
 
@@ -17,7 +25,21 @@ const approval: ApprovalRequest = {
   provenance: "simulated",
 };
 
-beforeEach(() => invoke.mockReset());
+beforeEach(() => {
+  invoke.mockReset();
+  channels.length = 0;
+});
+
+const session: ProtectedSession = {
+  id: "ses_1",
+  agentId: "agt_1",
+  contractId: "ctr_1",
+  state: "active",
+  enforcementLevel: "advisory",
+  platform: "macos",
+  workspaceRoot: "/ws/demo",
+  provenance: "mock",
+};
 
 describe("TauriTransport", () => {
   it("getAppStatus calls get_app_status and returns the value", async () => {
@@ -77,6 +99,12 @@ describe("TauriTransport", () => {
       ["list_agents", () => t.listAgents({}), undefined],
       ["get_local_model_status", () => t.getLocalModelStatus({}), undefined],
       ["list_ai_accounts", () => t.listAiAccounts({}), undefined],
+      ["get_cloud_model_status", () => t.getCloudModelStatus({}), undefined],
+      [
+        "clear_cloud_key",
+        () => t.clearCloudKey({ provider: "openai" }),
+        { request: { provider: "openai" } },
+      ],
       ["run_safety_drill", () => t.runSafetyDrill({}), undefined],
       [
         "tighten_contract",
@@ -99,6 +127,11 @@ describe("TauriTransport", () => {
     withRequest("generate_proposed_contract", t.generateProposedContract, { agentId: "agt_1", intent: "i" });
     withRequest("calculate_permission_diff", t.calculatePermissionDiff, { targetContractId: "ctr_1" });
     withRequest("configure_local_model", t.configureLocalModel, { enabled: true });
+    withRequest("configure_cloud_model", t.configureCloudModel, {
+      provider: "gemini",
+      enabled: false,
+      consentToSendIntent: false,
+    });
     for (const [command, run, args] of cases) {
       invoke.mockReset();
       invoke.mockResolvedValue({ command });
@@ -123,6 +156,69 @@ describe("TauriTransport", () => {
     }
   });
 
+  it("workspace and session lists call their command, and start and stop pass the request under `request`", async () => {
+    const t = new TauriTransport();
+    invoke.mockResolvedValueOnce({ workspaceRoot: "/ws/demo", provenance: "real" });
+    await expect(t.getWorkspace({})).resolves.toEqual({ workspaceRoot: "/ws/demo", provenance: "real" });
+    expect(invoke).toHaveBeenLastCalledWith("get_workspace", undefined);
+    invoke.mockResolvedValueOnce([session]);
+    await expect(t.listSessions({})).resolves.toEqual([session]);
+    expect(invoke).toHaveBeenLastCalledWith("list_sessions", undefined);
+    invoke.mockResolvedValueOnce({ workspaceRoot: "/ws/new", provenance: "real" });
+    await t.setWorkspace({ workspaceRoot: "/ws/new" });
+    expect(invoke).toHaveBeenLastCalledWith("set_workspace", { request: { workspaceRoot: "/ws/new" } });
+    const start = { agentId: "agt_1", contractId: "ctr_1", workspaceRoot: "/ws/new" };
+    invoke.mockResolvedValueOnce({ ...session, state: "starting" });
+    await expect(t.startSession(start)).resolves.toMatchObject({ state: "starting" });
+    expect(invoke).toHaveBeenLastCalledWith("start_session", { request: start });
+    invoke.mockRejectedValueOnce({ code: "conflict", message: "A session is already running." });
+    await expect(t.startSession(start).catch((e: unknown) => e)).resolves.toEqual({
+      code: "conflict",
+      message: "A session is already running.",
+    });
+    invoke.mockResolvedValueOnce({ ...session, state: "stopping" });
+    await t.stopSession({ sessionId: "ses_1" });
+    expect(invoke).toHaveBeenLastCalledWith("stop_session", { request: { sessionId: "ses_1" } });
+  });
+
+  it("subscribe_events delivers messages until the stop function runs, then unsubscribes once", async () => {
+    invoke.mockResolvedValueOnce(7);
+    const received: EventEnvelope[] = [];
+    const stop = await new TauriTransport().subscribeEvents({ sessionId: "ses_1" }, (e) => received.push(e));
+    expect(invoke).toHaveBeenLastCalledWith("subscribe_events", { request: { sessionId: "ses_1" }, channel: expect.anything() });
+    const envelope: EventEnvelope = { type: "session_changed", payload: session };
+    channels[0].onmessage(envelope);
+    expect(received).toEqual([envelope]);
+
+    invoke.mockResolvedValueOnce(undefined);
+    stop();
+    expect(invoke).toHaveBeenLastCalledWith("unsubscribe_events", { id: 7 });
+    channels[0].onmessage(envelope);
+    expect(received).toHaveLength(1);
+
+    stop();
+    expect(invoke).toHaveBeenCalledTimes(2);
+  });
+
+  it("ignores a failed unsubscribe and keeps nothing delivered", async () => {
+    invoke.mockResolvedValueOnce(3);
+    const received: EventEnvelope[] = [];
+    const stop = await new TauriTransport().subscribeEvents({}, (e) => received.push(e));
+    invoke.mockRejectedValueOnce("command not found: SECRET");
+    expect(() => stop()).not.toThrow();
+    await Promise.resolve();
+    channels[0].onmessage({ type: "session_changed", payload: session });
+    expect(received).toEqual([]);
+  });
+
+  it("turns a failed subscribe into an error envelope and delivers nothing", async () => {
+    invoke.mockRejectedValueOnce({ code: "transport_unavailable", message: "Event channel unreachable." });
+    const error = await new TauriTransport().subscribeEvents({}, () => {}).catch((e: unknown) => e);
+    expect(error).toEqual({ code: "transport_unavailable", message: "Event channel unreachable." });
+    channels[0].onmessage({ type: "session_changed", payload: session });
+    expect(invoke).toHaveBeenCalledTimes(1);
+  });
+
   it("every other operation rejects transport_unavailable without calling the backend", async () => {
     const transport = new TauriTransport();
     const real = [
@@ -141,16 +237,25 @@ describe("TauriTransport", () => {
       "configureLocalModel",
       "getLocalModelStatus",
       "listAiAccounts",
+      "configureCloudModel",
+      "getCloudModelStatus",
+      "clearCloudKey",
       "runSafetyDrill",
       "tightenContract",
       "getOutsideContentLock",
       "clearOutsideContentLock",
       "getRuleUsage",
+      "getWorkspace",
+      "setWorkspace",
+      "listSessions",
+      "startSession",
+      "stopSession",
+      "subscribeEvents",
     ];
     const names = (Object.getOwnPropertyNames(transport) as (keyof Transport)[]).filter(
       (n) => !real.includes(n),
     );
-    expect(names).toHaveLength(7);
+    expect(names).toHaveLength(1);
     for (const name of names) {
       const method = transport[name] as unknown as (...args: unknown[]) => Promise<unknown>;
       const error = await method({}, () => {}).catch((e: unknown) => e);

@@ -6,17 +6,17 @@ mod unix {
     use std::fs;
     use std::os::unix::fs::{DirBuilderExt, MetadataExt};
     use std::path::{Path, PathBuf};
-    use std::sync::Arc;
+    use std::sync::{Arc, OnceLock, RwLock, Weak};
 
     use sentinel_audit::events::{
         approval_event, decision_event, new_id, outside_content_lock_event, session_started_event,
         warning_event,
     };
-    use sentinel_ipc::server::{ServerHandle, bind, load_active_contract};
+    use sentinel_ipc::server::{ServerHandle, Slot, bind, load_active_contract};
     use sentinel_ipc::simulated_session;
     use sentinel_ipc::{Authorizer, DEFAULT_APPROVAL_WINDOW_SECS, Rejection, utc_now};
     use sentinel_sandbox::Workspace;
-    use sentinel_types::EventCategory;
+    use sentinel_types::{EventCategory, ProtectedSession, Provenance, SecurityContract};
 
     use crate::AuditStore;
 
@@ -27,6 +27,8 @@ mod unix {
     /// A running hook server. Dropping `server` removes the socket and token file this app created.
     pub struct Hook {
         pub authorizer: Arc<Authorizer>,
+        /// What the server answers with. The app replaces it when the folder changes.
+        pub slot: Slot,
         pub server: ServerHandle,
         pub socket: PathBuf,
         pub token_file: PathBuf,
@@ -78,13 +80,50 @@ mod unix {
         })?;
         let (socket, token_file) = (dir.join("hook.sock"), dir.join("hook.token"));
         let bound = bind(&socket, &token_file)?;
-        let provenance = session.provenance;
         // A failure is printed by `record`; every later decision still has to be recorded or deny.
         let _ = audit.record(&session_started_event(&session, &utc_now()));
-        let on_lock = Arc::clone(&audit);
-        let (on_decision, on_notice, on_reject) = (Arc::clone(&audit), Arc::clone(&audit), audit);
+        let authorizer = build_authorizer(
+            session,
+            contract,
+            bound.token.clone(),
+            workspace,
+            window_secs,
+            audit,
+        );
+        let slot: Slot = Arc::new(RwLock::new(Some(Arc::clone(&authorizer))));
+        let server = bound.serve_slot(Arc::clone(&slot), |_, _| {});
+        Ok(Hook {
+            authorizer,
+            slot,
+            server,
+            socket,
+            token_file,
+        })
+    }
+
+    /// An authorizer whose decisions, approvals, lock and refusals go to `audit`.
+    pub(crate) fn build_authorizer(
+        session: ProtectedSession,
+        contract: SecurityContract,
+        token: String,
+        workspace: Workspace,
+        window_secs: u32,
+        audit: Arc<AuditStore>,
+    ) -> Arc<Authorizer> {
+        // Events carry the provenance of the session at that moment, which changes under this authorizer.
+        let this: Arc<OnceLock<Weak<Authorizer>>> = Arc::default();
+        let provenance = |this: &OnceLock<Weak<Authorizer>>| {
+            this.get()
+                .and_then(Weak::upgrade)
+                .and_then(|a| a.session())
+                .map_or(Provenance::Simulated, |s| s.provenance)
+        };
+        let (on_lock, on_decision) = (Arc::clone(&audit), Arc::clone(&audit));
+        let (on_notice, on_reject) = (Arc::clone(&audit), audit);
+        let (at_lock, at_notice, at_reject) =
+            (Arc::clone(&this), Arc::clone(&this), Arc::clone(&this));
         let authorizer = Arc::new(
-            Authorizer::new(session, contract, bound.token.clone(), workspace)
+            Authorizer::new(session, contract, token, workspace)
                 .with_approval_window(window_secs)
                 .with_decision_observer(move |session_id, d| {
                     on_decision.record(&decision_event(session_id, d))
@@ -95,7 +134,7 @@ mod unix {
                         &n.approval_id,
                         n.status,
                         &utc_now(),
-                        provenance,
+                        provenance(&at_notice),
                     ));
                 })
                 // Turning on only tightens, so a failed record changes nothing.
@@ -104,7 +143,7 @@ mod unix {
                         session_id,
                         true,
                         &utc_now(),
-                        provenance,
+                        provenance(&at_lock),
                     ));
                 })
                 // Anyone who can reach the socket can add these, so they are plain warnings, not decisions.
@@ -119,17 +158,12 @@ mod unix {
                         EventCategory::Integration,
                         message,
                         &utc_now(),
-                        provenance,
+                        provenance(&at_reject),
                     ));
                 }),
         );
-        let server = bound.serve(Arc::clone(&authorizer), |_, _| {});
-        Ok(Hook {
-            authorizer,
-            server,
-            socket,
-            token_file,
-        })
+        let _ = this.set(Arc::downgrade(&authorizer));
+        authorizer
     }
 
     pub fn from_env(audit: Arc<AuditStore>) -> Result<Hook, String> {
@@ -154,6 +188,8 @@ mod unix {
 }
 
 #[cfg(unix)]
+pub(crate) use unix::build_authorizer;
+#[cfg(unix)]
 pub use unix::{Hook, runtime_dir, start_hook_server};
 
 /// What the app holds for the hook server until it exits.
@@ -163,7 +199,7 @@ pub type ServerGuard = sentinel_ipc::server::ServerHandle;
 pub struct ServerGuard;
 
 /// Opens the audit log in `data_dir`, then starts the hook server when `SENTINEL_CONTRACT` and
-/// `SENTINEL_WORKSPACE` allow it. Decisions must be recorded, so the server does not start without the log.
+/// `SENTINEL_WORKSPACE` allow it. With neither set, it waits for `set_workspace`. Decisions must be recorded, so the server does not start without the log.
 /// Prints the socket and token-file paths to stderr, never the token. Why it did not start goes to stderr
 /// and into the `transport_unavailable` errors.
 pub fn start_from_env(data_dir: &std::path::Path) -> (crate::AppState, Option<ServerGuard>) {
@@ -188,6 +224,14 @@ pub fn start_from_env(data_dir: &std::path::Path) -> (crate::AppState, Option<Se
         "sentinel-desktop: audit log {}",
         data_dir.join(crate::AUDIT_FILE).display()
     );
+    // Neither variable: the folder is chosen in the app.
+    #[cfg(unix)]
+    if ["SENTINEL_CONTRACT", "SENTINEL_WORKSPACE"]
+        .iter()
+        .all(|name| std::env::var_os(name).is_none())
+    {
+        return (crate::AppState::new(None).with_audit(audit), None);
+    }
     #[cfg(unix)]
     let reason = match unix::from_env(Arc::clone(&audit)) {
         Ok(hook) => {
@@ -197,7 +241,7 @@ pub fn start_from_env(data_dir: &std::path::Path) -> (crate::AppState, Option<Se
                 hook.token_file.display()
             );
             return (
-                crate::AppState::new(Some(hook.authorizer)).with_audit(audit),
+                crate::AppState::from_slot(hook.slot, Some(hook.socket)).with_audit(audit),
                 Some(hook.server),
             );
         }

@@ -22,7 +22,7 @@ const STATUS_TEXT: Record<ContractStatus, string> = {
 };
 const WHOLE_CONSEQUENCE =
   "All rules stop allowing actions from the next request, and every active session using this contract is stopped. This cannot be undone here.";
-const RULE_CONSEQUENCE = "This rule stops applying from the next request. Sessions keep running.";
+const RULE_CONSEQUENCE = "File permission changes stop the session. Other changes apply from the next request.";
 // Contract ids and rule ids never equal this, so the bulk remove cannot mark another control busy.
 const BULK_REVOKE_KEY = "bulk-revoke";
 

@@ -3,6 +3,7 @@ import type { LocalModelState, LocalModelStatus, Transport } from "@sentinel/sha
 import { errorLine } from "../components/errorLine";
 import { Icon } from "../components/Icon";
 import { useReturnFocus } from "../components/useReturnFocus";
+import { CloudKeys } from "./CloudKeys";
 import { setTheme, THEME_TEXT, THEMES, useTheme } from "../theme";
 
 const DEFAULT_ENDPOINT = "http://127.0.0.1:1234";
@@ -17,8 +18,19 @@ const STATE_TEXT: Record<LocalModelState, string> = {
 };
 const UNKNOWN_STATE = "Not ready. The state is not recognised.";
 
-/** Turns the local model on or off. The backend checks the server and reports its state; this screen only shows it. */
 export function Settings({ transport }: { transport: Transport }) {
+  return (
+    <div className="stack">
+      <Appearance />
+      <LocalModel transport={transport} />
+      <CloudKeys transport={transport} />
+      <Shortcuts />
+    </div>
+  );
+}
+
+/** Turns the local model on or off. The backend checks the server and reports its state; this screen only shows it. */
+function LocalModel({ transport }: { transport: Transport }) {
   const idBase = useId();
   const [enabled, setEnabled] = useState(false);
   const [endpoint, setEndpoint] = useState(DEFAULT_ENDPOINT);
@@ -81,66 +93,62 @@ export function Settings({ transport }: { transport: Transport }) {
   const modelField = `${idBase}-model`;
 
   return (
-    <div className="stack">
-      <Appearance />
-      <section className="editor card" aria-labelledby={`${idBase}-heading`}>
-        <h2 id={`${idBase}-heading`}>Local AI model</h2>
-        <p className="hint">{HINT}</p>
-        <div className="field field-inline">
-          <input
-            id={enabledField}
-            type="checkbox"
-            checked={enabled}
-            onChange={(e) => {
-              typed.current = true;
-              setEnabled(e.target.checked);
-            }}
-          />
-          <label htmlFor={enabledField}>Use a local AI model</label>
-        </div>
-        <div className="field">
-          <label htmlFor={endpointField}>Server address</label>
-          <input
-            id={endpointField}
-            type="text"
-            value={endpoint}
-            onChange={(e) => {
-              typed.current = true;
-              setEndpoint(e.target.value);
-            }}
-          />
-        </div>
-        <div className="field">
-          <label htmlFor={modelField}>Model name</label>
-          <input
-            id={modelField}
-            type="text"
-            value={modelName}
-            onChange={(e) => {
-              typed.current = true;
-              setModelName(e.target.value);
-            }}
-          />
-        </div>
-        <div className="editor-actions">
-          <button type="button" className="button" ref={saveRef} disabled={saving} onClick={() => void save()}>
-            {saving ? "Checking…" : "Save and check"}
-          </button>
-        </div>
-        <output className="check-status">{status === undefined ? "" : (STATE_TEXT[status.state] ?? UNKNOWN_STATE)}</output>
-        {loadError !== "" && (
-          <p role="alert" className="notice-error">
-            {loadError}
-          </p>
-        )}
-        {saveError !== "" && (
-          <p role="alert" className="notice-error">
-            {saveError}
-          </p>
-        )}
-      </section>
-      <Shortcuts />
-    </div>
+    <section className="editor card" aria-labelledby={`${idBase}-heading`}>
+      <h2 id={`${idBase}-heading`}>Local AI model</h2>
+      <p className="hint">{HINT}</p>
+      <div className="field field-inline">
+        <input
+          id={enabledField}
+          type="checkbox"
+          checked={enabled}
+          onChange={(e) => {
+            typed.current = true;
+            setEnabled(e.target.checked);
+          }}
+        />
+        <label htmlFor={enabledField}>Use a local AI model</label>
+      </div>
+      <div className="field">
+        <label htmlFor={endpointField}>Server address</label>
+        <input
+          id={endpointField}
+          type="text"
+          value={endpoint}
+          onChange={(e) => {
+            typed.current = true;
+            setEndpoint(e.target.value);
+          }}
+        />
+      </div>
+      <div className="field">
+        <label htmlFor={modelField}>Model name</label>
+        <input
+          id={modelField}
+          type="text"
+          value={modelName}
+          onChange={(e) => {
+            typed.current = true;
+            setModelName(e.target.value);
+          }}
+        />
+      </div>
+      <div className="editor-actions">
+        <button type="button" className="button" ref={saveRef} disabled={saving} onClick={() => void save()}>
+          {saving ? "Checking…" : "Save and check"}
+        </button>
+      </div>
+      <output className="check-status">{status === undefined ? "" : (STATE_TEXT[status.state] ?? UNKNOWN_STATE)}</output>
+      {loadError !== "" && (
+        <p role="alert" className="notice-error">
+          {loadError}
+        </p>
+      )}
+      {saveError !== "" && (
+        <p role="alert" className="notice-error">
+          {saveError}
+        </p>
+      )}
+    </section>
   );
 }
 

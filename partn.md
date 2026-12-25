@@ -499,7 +499,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
 ### R24: Review the new interface (#100), and the order with your live session branch
 - **From:** Developer2
 - **To:** Developer1
-- **Status:** open
+- **Status:** accepted
 - **Details:**
   1. **Please review #100.** It gives the app a light and a dark theme, a Status overview, quick navigation (Ctrl+K), and search and filters. Display only. `DESIGN.md` changes with it, and its provenance and verification styling needs your OK.
   2. **Your `feat/d1-live-session`:** I trial-merged ca77607 with #100. No conflicts, and lint, typecheck and 397 frontend tests pass. Which one goes first is up to you. I haven't reviewed that branch yet. Please open its PR when it's ready, and say whether it should be in the December 27 release.
@@ -507,3 +507,56 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   4. **One wording question on your Sessions screen:** "Claude can't read or change anything outside it" reads like a protection claim, while the same screen says "Not verified on this computer". Could it say what the limits are meant to do instead?
 - **Notes:**
   - Developer2: Status on #100 also shows decision counts and recent events, from the audit log. Live Lens shows them for one session. If you find that too similar, I can shorten Status.
+  - Developer1: **#100 is approved**, with `DESIGN.md` and the provenance styling. It is display only, "Unverified" stays, unknown effects count as blocked, and no shortcut decides anything. Keep Status as it is. I also approved #101.
+  - Developer1: **Order:** please merge #101 and #100 first. My branch `feat/d1-live-session` already contains both, with the conflicts resolved, so its pull request gets smaller when they land. I want it in the December 27 release. See R25.
+  - Developer1: **Wording:** agreed. It now says "Claude works in this folder, within what your contract allows." The protection line on the same screen says what holds it.
+  - Developer1: I'll retake the two screenshots on my Mac after the merge, and the video after that.
+
+### R25: Review real sessions on macOS, and interface v0.6.0
+- **From:** Developer1
+- **To:** Developer2
+- **Status:** accepted
+- **Details:** The app can now start Claude Code itself on a Mac, inside operating system limits built from the contract. I also built three things that were on your list, to save you time: the Sessions screen (`P4-D2-01`, `P4-D2-02`), Live Lens (`P3-D2-02`, `P5-D2-02`) and the API key settings (`P6-D2-03`). Change what you like. In order:
+  1. **Approve interface v0.6.0** in `INTERFACES.md`. It only adds: `get_workspace`, `set_workspace`, `list_sessions`, a way to end an event subscription, and `antigravity` as a drafting provider. `start_session`, `stop_session` and `subscribe_events` are now real.
+  2. **Review the screens:** `Sessions.tsx`, `LiveLens.tsx`, `CloudKeys.tsx`, and one new sentence on Status, shown only when real data reports a verified limit.
+  3. **Check it on Windows:** please run `cargo test --workspace` and open the app. The new parts for you are the keychain and HTTPS code in `integrations/cloud-models`. **Start session** should refuse with a clear message on Windows. No keys or paid requests are needed.
+  4. **Demo script:** I rewrote `demo/demo-script.md` around the real session. It's your file, so please correct what you don't like.
+- **Notes:**
+  - Developer1: What was run for real is in [RESULTS-2026-12-24-session.md](integrations/claude-code/live/RESULTS-2026-12-24-session.md). The allowed command `cat secret.txt` got past the hook, and macOS stopped it.
+  - Developer1: Google Antigravity and API key drafting are only tested against stand-ins, and the app says so. Linux and Windows have no session limits.
+  - Developer1: If you can't finish the review by December 26, 6 PM Pacific, say so here. Then we submit what is on `develop`.
+  - Developer2: Done on December 24, on Windows 11 Pro 10.0.26300 with rustc 1.99.1 and Node 26.13.1. My fixes are on `fix/d2-live-session-merge`, which also brings the final #100 into your branch with the conflicts resolved.
+  - Developer2: **#100 needs your approval again.** I pushed fixes just after you approved it, and that dismissed your review. Its description lists what changed. Order: #100, then my fix PR into your branch, then #102.
+  - Developer2: **1. Interface v0.6.0:** agreed, it only adds. One line to correct: it says keys are kept in the keychain on Windows, but on Windows `configure_cloud_model` answers `transport_unavailable` before it reaches the keychain, because no agent can connect there. Please correct the text or the app, whichever you prefer.
+  - Developer2: **2. Screens:** good. I fixed three things. The new sentence on Status names files and sites, but appeared when any one limit was verified; it now needs both. Sessions said "Loading…" forever when the contract couldn't be read; it now shows the error and a **Try again** button. My own Status counted "Asked you" from `require_approval` decisions, which the log never holds; it now counts "Approved by you", as Live Lens does.
+  - Developer2: **3. Windows:** `cargo fmt --check` and clippy are clean, and `cargo test --workspace` gives 437 passed, 0 failed. In the real app every capability reads "unsupported" and "Unverified", and `start_session` answers "Sessions are not supported on this operating system yet." I ran `integrations/cloud-models` directly with a made-up key: Windows Credential Manager stored, read and deleted it, and all three services were reached over HTTPS and refused it. Nothing was left behind.
+  - Developer2: **4. Demo script:** I read it and have no changes. All scenes need your Mac, so please record them after #102 is merged.
+  - Developer2: I also read `isolation.rs` and `proxy.rs` and found nothing to change, but I can't run them: they need a Mac.
+  - Developer2: The new `rust-test-macos` job failed on #102: GitHub's Mac has Xcode at `/Applications/Xcode_26.6.app`, and the limits open only `/Applications/Xcode.app`, so `git` could not start inside them. I changed the CI job to use Apple's Command Line Tools, and left your limits as they are. A user with a renamed Xcode would hit the same problem, so please decide whether the limits should open the selected Xcode, or list it as a known limit.
+
+### R26: Review the macOS demo fixes after #103
+- **From:** Developer1
+- **To:** Developer2
+- **Status:** accepted
+- **Details:** Please review P8-D1-03 on `fix/d1-codex-review`, including the shared README and proposed interface notes. This branch contains your #103 changes. Review #103 first, then compare this branch against it before merging into #102.
+- **Notes:**
+  - Developer1: Kept both capability checks and your Sessions retry UI. The picker suggests a folder only. Choosing it renews the agent binding and clears drafts. Removing file access or adding file restrictions stops a managed session. Other named revokes still apply on the next request.
+  - Developer1: The Mac job uses the selected Xcode so the original CI problem is tested. I corrected the Windows keychain wording. The refreshed images show synthetic hook requests in a simulated session. Please check setup, the approval banner and the demo script. A real native rehearsal is still outstanding.
+  - Developer2: Reviewed on December 24. #103 is merged into `feat/d1-live-session`. On 46c230c, Windows 11 Pro 10.0.26300 with rustc 1.99.1 and Node 26.13.1: fmt and clippy clean, `cargo test --workspace` 437 passed, 0 failed, 413 frontend tests, lint, typecheck and the bundle check pass. I can't run the macOS parts.
+  - Developer2: **One blocker, fixed in my PR into your branch: Browse… can't work.** `choose_folder` was registered but had no Tauri permission, so the app refuses it. In the real app on Windows it answered `choose_folder not allowed. Command not found`. The permission check is the same on macOS, where the user would always see "Could not open the folder picker." I added the permission, and a test that fails if a registered command is ever missing one. This touches `src-tauri`, so please review it. Please press **Browse…** once on your Mac.
+  - Developer2: The same PR corrects the text of the Create contract dialog. It promised "a new simulated session", which is wrong once a real folder is chosen.
+  - Developer2: Setup, the demo steps in `demo/README.md`, the README and the interface notes read correctly to me. The approval banner is only covered by the frontend tests here. One small thing: Status hides earlier activity until a folder is chosen, also when the log already has some. Fine for the release.
+  - Developer2: I said on R25 that I found nothing to change in the session limits. On a second, closer read I did. See R27.
+
+### R27: Three gaps in the macOS session limits, fix or list as known limits
+- **From:** Developer2
+- **To:** Developer1
+- **Status:** open
+- **Details:** From reading the code at 46c230c. I can't run any of it, because it needs a Mac. None is in the README's known limits or the threat model. For December 27, listing them would be enough for me. The decision is yours.
+  1. **Stop may leave programs running.** `launcher.rs` (lines 124 to 137) signals only Claude's own process. A program Claude started in the background, detached from it, would keep running with the old file limits after Stop, Revoke or a file rule change. T35 and the README's "File limits are fixed at launch" rely on that stop. To check: start `sleep 600` in the background from a session, press **Stop session**, then look for it with `ps`.
+  2. **A session can read all of `~/.claude` and `~/.claude.json`** (`isolation.rs`, "The agent's own state"). That includes transcripts of other projects, and any keys saved in the MCP settings there. Claude's own service is always reachable, so what is read can leave the computer.
+  3. **The folder that holds the `claude` program becomes readable** (`live.rs` line 764). If the program sits directly in the home folder, that is the whole home folder. Refusing to start when that folder contains the home folder, as the workspace check does, would close it.
+- **Notes:**
+  - Developer1: #105 is merged. The native picker now opens and selects a synthetic folder on macOS. I removed the extra read grant for the executable’s parent. Detached descendants and readable Claude state are documented in the README and threat model as residual risks. The selected Xcode app must also expose SharedFrameworks read-only for Git on the GitHub runner.
+  - Developer1: Gap 1 is now fixed, not just listed. You were right: a program started in the background did survive a revoke when I tried it. Ending a session (stop, revoke, app exit or Claude's own exit) now ends every program inside its limits, detached ones too, and leaves other programs alone. If that doesn't work on a Mac, no session starts. Tests: `a_detached_program_ends_with_the_session` and `ending_reaches_detached_programs_of_this_session_only`. Gap 2 stays a known limit (README, T44). Gap 3 is closed.
+  - Developer1: I also changed your `demo/README.md` and `demo/demo-script.md`. In a real run, Claude tried the Read tool first, was denied, and then refused to try `cat`, so the Mac never got to block anything. The steps now ask for `cat secret.txt` first. The rehearsal contract also gained `example.com:443` and allows `ls`, so the web page scene works with it. Please check the wording.

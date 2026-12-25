@@ -12,6 +12,9 @@ const METHODS: Record<keyof Transport, true> = {
   listContracts: true,
   generateProposedContract: true,
   calculatePermissionDiff: true,
+  getWorkspace: true,
+  setWorkspace: true,
+  listSessions: true,
   startSession: true,
   stopSession: true,
   listApprovals: true,
@@ -67,6 +70,7 @@ describe("MockTransport", () => {
     expect(accounts.map((a) => [a.provider, a.state, a.provenance])).toEqual([
       ["claude_code", "signed_out", "mock"],
       ["codex", "signed_out", "mock"],
+      ["antigravity", "signed_out", "mock"],
     ]);
   });
 
@@ -211,11 +215,25 @@ describe("MockTransport", () => {
     await expectCode(transport.calculatePermissionDiff({ targetContractId: "ctr_missing" }), "not_found");
   });
 
-  it("startSession starts an advisory session only for an active contract", async () => {
-    const session = await new MockTransport().startSession({
+  it("startSession starts an advisory session only for an active contract, and refuses while one runs", async () => {
+    vi.useFakeTimers();
+    const transport = new MockTransport();
+    const proposal = await transport.generateProposedContract({ agentId: AGENT, intent: "read the project" });
+    await expectCode(
+      transport.startSession({ agentId: AGENT, contractId: proposal.id, workspaceRoot: "/ws/demo-project" }),
+      "contract_invalid",
+    );
+    // The demo starts with a running session, so a start is refused until that one has stopped.
+    await expectCode(
+      transport.startSession({ agentId: AGENT, contractId: ACTIVE_CONTRACT, workspaceRoot: "/ws/demo-project" }),
+      "conflict",
+    );
+    await transport.stopSession({ sessionId: ACTIVE_SESSION });
+    await vi.runAllTimersAsync();
+    const session = await transport.startSession({
       agentId: AGENT,
       contractId: ACTIVE_CONTRACT,
-      workspaceRoot: "/ws/demo",
+      workspaceRoot: "/ws/demo-project",
     });
     expect(session).toMatchObject({ state: "starting", enforcementLevel: "advisory", provenance: "mock" });
     expect(session.id).toMatch(/^ses_/);
@@ -425,6 +443,73 @@ describe("MockTransport", () => {
       await vi.runAllTimersAsync();
       expect(received).toHaveLength(1);
     });
+  });
+});
+
+describe("MockTransport sessions and live events", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const RUNNING_STATES = ["starting", "active", "stopping"];
+  const startArgs = { agentId: AGENT, contractId: ACTIVE_CONTRACT, workspaceRoot: "/ws/demo-project" };
+
+  it("lists at most one running session, first, and it is the active fixture", async () => {
+    const list = await new MockTransport().listSessions();
+    expect(list.filter((s) => RUNNING_STATES.includes(s.state)).map((s) => s.id)).toEqual([ACTIVE_SESSION]);
+    expect(list[0].id).toBe(ACTIVE_SESSION);
+    expectLabelled(list);
+  });
+
+  it("refuses a start from a folder other than the current one", async () => {
+    await expectCode(
+      new MockTransport().startSession({ ...startArgs, workspaceRoot: "/ws/other" }),
+      "invalid_argument",
+    );
+  });
+
+  it("a start goes starting then active, and a stop goes stopping then stopped with a stop time", async () => {
+    vi.useFakeTimers();
+    const transport = new MockTransport();
+    expect(await transport.stopSession({ sessionId: ACTIVE_SESSION })).toMatchObject({ state: "stopping" });
+    await expectCode(transport.startSession(startArgs), "conflict");
+    await vi.advanceTimersByTimeAsync(1000);
+    const stopped = (await transport.listSessions())[0];
+    expect(stopped).toMatchObject({ id: ACTIVE_SESSION, state: "stopped" });
+    expect(stopped.stoppedAt).toBeDefined();
+
+    const started = await transport.startSession(startArgs);
+    expect(started.state).toBe("starting");
+    await vi.advanceTimersByTimeAsync(1500);
+    expect((await transport.listSessions())[0]).toMatchObject({ id: started.id, state: "active" });
+  });
+
+  it("live subscribers get session changes and session events, which history keeps", async () => {
+    vi.useFakeTimers();
+    const transport = new MockTransport();
+    await transport.stopSession({ sessionId: ACTIVE_SESSION });
+    await vi.runAllTimersAsync();
+    const received: EventEnvelope[] = [];
+    const unsubscribe = await transport.subscribeEvents({}, (event) => received.push(event));
+    await vi.runAllTimersAsync();
+    received.length = 0;
+
+    const started = await transport.startSession(startArgs);
+    await vi.advanceTimersByTimeAsync(1500);
+    // Start: the session turns starting, its event arrives, then the timer makes it active.
+    expect(received.map((e) => (e.type === "session_changed" ? e.payload.state : e.type))).toEqual([
+      "starting",
+      "security_event",
+      "active",
+    ]);
+    const events = await transport.getAuditHistory({ sessionId: started.id });
+    expect(events.items.map((e) => [e.category, e.provenance])).toEqual([["session", "mock"]]);
+    expectLabelled(events);
+
+    unsubscribe();
+    await transport.stopSession({ sessionId: started.id });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(received).toHaveLength(3);
   });
 });
 

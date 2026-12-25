@@ -6,6 +6,7 @@ fn main() {
     let _ = std::fs::create_dir_all("../dist");
     // Only the app's own commands get permissions; see capabilities/default.json.
     let commands = &[
+        "choose_folder",
         "get_app_status",
         "list_approvals",
         "resolve_approval",
@@ -21,11 +22,21 @@ fn main() {
         "configure_local_model",
         "get_local_model_status",
         "list_ai_accounts",
+        "configure_cloud_model",
+        "get_cloud_model_status",
+        "clear_cloud_key",
         "run_safety_drill",
         "tighten_contract",
         "get_outside_content_lock",
         "clear_outside_content_lock",
         "get_rule_usage",
+        "get_workspace",
+        "set_workspace",
+        "list_sessions",
+        "start_session",
+        "stop_session",
+        "subscribe_events",
+        "unsubscribe_events",
     ];
     tauri_build::try_build(Attributes::new().app_manifest(AppManifest::new().commands(commands)))
         .expect("tauri build failed");

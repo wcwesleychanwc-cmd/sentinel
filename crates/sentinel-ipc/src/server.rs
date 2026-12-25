@@ -10,7 +10,7 @@ use std::io::{self, Read, Write};
 use std::os::unix::fs::{FileTypeExt, MetadataExt, OpenOptionsExt, PermissionsExt};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, RwLock};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -33,6 +33,9 @@ const ALREADY_RUNNING: &str =
 unsafe extern "C" {
     safe fn geteuid() -> u32;
 }
+
+/// The authorizer a server answers with, so the app can replace it while the socket stays.
+pub type Slot = Arc<RwLock<Option<Arc<Authorizer>>>>;
 
 /// Reads a SecurityContract JSON file. It must be `active` and pass `validate_contract`.
 /// The errors are shown to the user and never quote the file.
@@ -263,6 +266,15 @@ impl Bound {
         authorizer: Arc<Authorizer>,
         on_decision: impl Fn(&HookRequest, &HookResponse) + Send + Sync + 'static,
     ) -> ServerHandle {
+        self.serve_slot(Arc::new(RwLock::new(Some(authorizer))), on_decision)
+    }
+
+    /// Like `serve`, asking whatever authorizer the slot holds when a request arrives. Empty denies.
+    pub fn serve_slot(
+        self,
+        slot: Slot,
+        on_decision: impl Fn(&HookRequest, &HookResponse) + Send + Sync + 'static,
+    ) -> ServerHandle {
         let on_decision = Arc::new(on_decision);
         let listener = self.listener;
         let (read_timeout, max_reading) = (self.read_timeout, self.max_reading);
@@ -289,15 +301,19 @@ impl Bound {
                     stream,
                     deadline: Instant::now() + read_timeout,
                 };
-                let slot = Cell::new(Some(Arc::clone(&reading)));
+                let held = Cell::new(Some(Arc::clone(&reading)));
                 // One thread per connection, so a stalled client or a waiting approval blocks only itself.
-                let authorizer = Arc::clone(&authorizer);
+                let current = Arc::clone(&slot);
                 let on_decision = Arc::clone(&on_decision);
                 let spawned = std::thread::Builder::new().spawn(move || {
                     serve_one(stream, |req| {
                         // Read done: free the slot before any approval wait.
-                        drop(slot.take());
-                        let resp = authorizer.authorize(req);
+                        drop(held.take());
+                        let authorizer = current.read().ok().and_then(|s| s.clone());
+                        let resp = match authorizer {
+                            Some(authorizer) => authorizer.authorize(req),
+                            None => HookResponse::deny("state unavailable"),
+                        };
                         on_decision(req, &resp);
                         resp
                     });
@@ -317,7 +333,7 @@ impl Bound {
 }
 
 /// 32 random bytes from the kernel, hex-encoded.
-fn random_token() -> Result<String, String> {
+pub fn random_token() -> Result<String, String> {
     let mut bytes = [0u8; 32];
     fs::File::open("/dev/urandom")
         .and_then(|mut f| f.read_exact(&mut bytes))

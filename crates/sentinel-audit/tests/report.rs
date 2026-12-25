@@ -218,6 +218,36 @@ fn limitations_list_every_unverified_capability() {
     assert!(all.limitations[0].contains("@ mentions"));
 }
 
+/// The limits apply to sessions SENTINEL started, so they prove nothing about simulated or mock data.
+#[test]
+fn verified_limits_are_not_claimed_for_data_that_is_not_real() {
+    let verified = caps(&[CapabilityName::FileAccessControl]);
+    let report = |p| {
+        build_report(&seeded(p), scope(&[]), ReportFormat::Json, &verified, NOW)
+            .unwrap()
+            .0
+    };
+    let claimed = |r: &sentinel_types::EvidenceReport| {
+        r.enforcement_snapshot
+            .capabilities
+            .iter()
+            .filter(|c| c.verified)
+            .count()
+    };
+    assert_eq!(claimed(&report(Provenance::Real)), 1);
+    for p in [Provenance::Simulated, Provenance::Mock] {
+        let r = report(p);
+        assert_eq!(claimed(&r), 0, "{p:?}");
+        assert!(
+            r.limitations
+                .iter()
+                .any(|l| l.contains("file_access_control") && l.contains("not verified")),
+            "{:?}",
+            r.limitations
+        );
+    }
+}
+
 #[test]
 fn provenance_is_the_weakest_in_scope() {
     assert_eq!(

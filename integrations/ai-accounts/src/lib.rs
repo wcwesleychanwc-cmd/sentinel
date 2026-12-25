@@ -1,11 +1,15 @@
 //! Contract proposals drafted by the AI subscription the user already has, through the provider's
-//! own installed and signed-in command-line tool: Claude Code (`claude`) or Codex (`codex`).
+//! own installed and signed-in command-line tool: Claude Code (`claude`), Codex (`codex`) or Google
+//! Antigravity (`agy`, built from its documentation and not tested against the real tool).
 //!
 //! Advisory only: the result is a `proposed` contract from the same `parse_proposal` gate as the
 //! local model. This crate never reads, stores or asks for credentials and offers no sign-in. The
 //! prompt goes over stdin, and no prompt, output or stderr is logged or put in an error.
 
 mod process;
+
+#[cfg(unix)]
+pub use process::find_program;
 
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -89,6 +93,7 @@ impl Account {
         contract.proposal_source = Some(match self.provider {
             AiAccountProvider::ClaudeCode => ProposalSource::ClaudeCode,
             AiAccountProvider::Codex => ProposalSource::Codex,
+            AiAccountProvider::Antigravity => ProposalSource::Antigravity,
         });
         Ok(contract)
     }

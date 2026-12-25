@@ -436,6 +436,11 @@ fn round_trip_operation_shapes() {
         "workspaceRoot": "/synthetic/workspace"
     }));
     round_trip::<StopSessionRequest>(json!({ "sessionId": SESSION_ID }));
+    round_trip::<ListSessionsRequest>(json!({}));
+    round_trip::<GetWorkspaceRequest>(json!({}));
+    round_trip::<SetWorkspaceRequest>(json!({ "workspaceRoot": "/ws" }));
+    round_trip::<WorkspaceStatus>(json!({ "provenance": "real" }));
+    round_trip::<WorkspaceStatus>(json!({ "workspaceRoot": "/ws", "provenance": "real" }));
     round_trip::<ListApprovalsRequest>(json!({ "status": "pending", "sessionId": SESSION_ID }));
     round_trip::<ListContractsRequest>(json!({ "agentId": AGENT_ID, "status": "active" }));
     round_trip::<ListContractsRequest>(json!({}));
@@ -616,6 +621,8 @@ fn operation_shapes_reject_unknown_fields() {
         "workspaceRoot": "/synthetic/workspace"
     }));
     assert_rejects_unknown_field::<StopSessionRequest>(json!({ "sessionId": SESSION_ID }));
+    assert_rejects_unknown_field::<SetWorkspaceRequest>(json!({ "workspaceRoot": "/ws" }));
+    assert_rejects_unknown_field::<WorkspaceStatus>(json!({ "provenance": "real" }));
     assert_rejects_unknown_field::<ListApprovalsRequest>(json!({}));
     assert_rejects_unknown_field::<ResolveApprovalRequest>(
         json!({ "approvalId": APPROVAL_ID, "resolution": "deny" }),
@@ -872,10 +879,12 @@ fn enum_wire_strings_are_exact() {
         (ProposalSource::CloudModel, "cloud_model"),
         (ProposalSource::ClaudeCode, "claude_code"),
         (ProposalSource::Codex, "codex"),
+        (ProposalSource::Antigravity, "antigravity"),
     ]);
     assert_wire(&[
         (AiAccountProvider::ClaudeCode, "claude_code"),
         (AiAccountProvider::Codex, "codex"),
+        (AiAccountProvider::Antigravity, "antigravity"),
     ]);
     assert_wire(&[
         (AiAccountState::NotInstalled, "not_installed"),

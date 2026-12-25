@@ -20,4 +20,4 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Known limits
 
-- The session is simulated, there is no operating-system isolation, and Windows denies everything. No platform is verified; see [TESTING.md](TESTING.md).
+- On macOS, sessions SENTINEL starts run inside operating system limits, checked by hand on macOS 27.2.1 and not in CI. Sessions started by hand are simulated. Linux has the hook only, and Windows denies everything. No other platform is verified; see [TESTING.md](TESTING.md).

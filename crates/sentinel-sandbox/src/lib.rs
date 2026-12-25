@@ -14,7 +14,11 @@ use std::path::{Path, PathBuf};
 use sentinel_types::ActionKind;
 
 mod env;
+mod isolation;
+mod proxy;
 pub use env::{EnvError, ScrubbedEnv, scrub_env};
+pub use isolation::{Isolation, IsolationError, end_processes, isolated_argv};
+pub use proxy::EgressProxy;
 
 const MAX_RESOURCE_BYTES: usize = 4096;
 const MAX_HOST_BYTES: usize = 253;

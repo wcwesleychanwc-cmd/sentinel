@@ -2,7 +2,7 @@
 
 Single source of truth for the frontend and backend contract. If code and this file disagree, fix the code or open a shared-interface PR.
 
-- **schemaVersion:** `0.5.0` (proposed, needs approval from both developers). v0.2.0 was approved in PR #7
+- **schemaVersion:** `0.6.0` (proposed, needs approval from both developers). v0.2.0 was approved in PR #7
 - **Versioning:** semantic versioning. Additive changes (new optional field, new enum value, new operation) are a minor bump. Breaking changes (removed or renamed field, changed meaning, changed required status) are a major bump and need both developers' sign-off. Consumers must treat unknown enum values as deny or unsupported (fail closed).
 - **Ownership:** changes need both developers' approval via PR. Developer 1 has final say on security semantics.
 
@@ -51,7 +51,7 @@ Error codes: `invalid_argument` (validation failed), `not_found` (ID does not ex
 | status | enum: proposed, active, superseded, revoked | yes | Only `active` can back a session. `proposed` never can |
 | defaultEffect | constant `"deny"` | yes | Invariant. Any other value is rejected |
 | intent | string | no | Source natural-language text. Never logged |
-| proposalSource | enum: template, local_model, cloud_model, claude_code, codex | no | Which engine produced a proposal. Set by the backend only. The UI shows it as a label and never infers it |
+| proposalSource | enum: template, local_model, cloud_model, claude_code, codex, antigravity | no | Which engine produced a proposal. Set by the backend only. The UI shows it as a label and never infers it |
 | rules | PolicyRule[] | yes | May be empty. An empty contract denies everything |
 | approvedAt | timestamp | no | Set when the user confirms. Required when status is `active` |
 | provenance | Provenance | yes | |
@@ -299,16 +299,19 @@ Rules for cloud providers:
 - **Off by default.** A provider is used only after the user enters a key, enables it and consents to sending intent text to it.
 - **The API key is write-only.** It is sent once through `configure_cloud_model`, stored in the operating system keychain, and never returned, logged, exported or put in events or evidence reports. It is never stored in SQLite, config files or the repository.
 - **No silent cloud use.** The backend never falls back from the local model to a cloud provider. Cloud is used only when a request names `engine: cloud_model`.
-- **Only the intent text and the contract schema are sent.** Workspace contents, file paths outside the intent, events and secrets are never sent.
+- **Only the intent text, the fixed instruction and the contract schema are sent.** Workspace contents, file paths outside the intent, events and secrets are never sent. The workspace path is replaced with `/workspace`, also where the intent names it, and put back into the file rules of the answer before it is validated.
+- **Settings are not kept.** Enabled, consent and model name live in memory, so every provider is `disabled` after a restart. The key stays in the macOS keychain. The Windows storage adapter supports Credential Manager, but the Windows app returns `transport_unavailable` before configuration. Linux storage returns `unsupported_platform`.
+- **Enabled and consent are one state.** A request with `consentToSendIntent: false` or `enabled: false` turns the provider off and drops `consentedAt`; an answer that arrives after that is discarded. Saving a key with `enabled: false` stores it without enabling.
+- **Status checks.** `get_cloud_model_status` and `configure_cloud_model` ask each enabled provider for its model list, which sends the key and no text. A disabled provider is never contacted. `modelName` is 1 to 100 of letters, digits, `.`, `-`, `_` and is absent while the default is used.
 
 ### AiAccountStatus
 
-The AI subscription the user already has, used through the provider's own installed and signed-in command-line tool (Claude Code or Codex). One entry per provider.
+The AI subscription the user already has, used through the provider's own installed and signed-in command-line tool (Claude Code, Codex or Google Antigravity). One entry per provider. This is the main way to draft with AI; cloud API keys are an extra option.
 
 | Field | Type | Required | Notes |
 |-------|------|----------|-------|
-| provider | enum: claude_code, codex | yes | |
-| state | enum: not_installed, signed_out, ready, error | yes | `ready` for codex means a ChatGPT sign-in. An API key sign-in reads `signed_out` |
+| provider | enum: claude_code, codex, antigravity | yes | |
+| state | enum: not_installed, signed_out, ready, error | yes | `ready` for codex means a ChatGPT sign-in. An API key sign-in reads `signed_out`. `antigravity` is built from Google's documentation and untested against the real tool |
 | lastCheckedAt | timestamp | yes | |
 | provenance | Provenance | yes | |
 
@@ -316,9 +319,9 @@ Rules for AI accounts:
 
 - **No credentials.** SENTINEL never reads, stores or asks for a token, key or auth file, and offers no sign-in. The user signs in inside the provider's own tool. No account detail (email, organisation, plan) is ever returned.
 - **Consent per request.** These engines send the intent text and the workspace path to the provider, so `generate_proposed_contract` needs `consentToSendIntent: true`; otherwise `approval_required` and no tool is started.
-- **Never automatic, never a fallback.** An AI account is used only when a request names `engine: claude_code` or `engine: codex`.
+- **Never automatic, never a fallback.** An AI account is used only when a request names `engine: claude_code`, `codex` or `antigravity`.
 - **Advisory only.** The answer passes the same validation as a local model proposal and is only `proposed`.
-- The tool runs in an empty temporary directory with the workspace not given to it. Limits are in `integrations/ai-accounts/README.md`; the Codex tool still sends the user's own global `AGENTS.md`.
+- The tool runs in an empty temporary directory with the workspace not given to it. Limits are in `integrations/ai-accounts/README.md`; the Codex tool still sends the user's own global `AGENTS.md`, and Antigravity keeps its own record of the conversation.
 
 ### DrillReport
 
@@ -370,19 +373,22 @@ Request and response are JSON objects. Optional fields are marked `?`.
 | create_contract | `{ agentId, name, rules: PolicyRuleInput[], intent?, userConfirmed }` | SecurityContract with status `active` | contract_invalid, approval_required (when `userConfirmed` is not true), not_found, invalid_argument |
 | validate_contract | `{ agentId, name, rules: PolicyRuleInput[] }`. Does not persist | `{ valid, errors: [{ path, code, message }] }` | invalid_argument |
 | list_contracts | `{ agentId?, status? }` | SecurityContract[], newest `updatedAt` first | invalid_argument |
-| generate_proposed_contract | `{ agentId, intent, engine?, cloudProvider?, consentToSendIntent? }`. engine is the ProposalSource enum: template, local_model, cloud_model, claude_code or codex. If omitted: local_model when ready, otherwise template. cloud_model requires `cloudProvider` and is never chosen automatically. `cloudProvider` set without `engine: cloud_model`, or `engine: cloud_model` without `cloudProvider` → `invalid_argument` (fail closed). An explicitly chosen engine never falls back to another engine: `engine: local_model` while the model is not ready → `local_model_unavailable`; `engine: cloud_model` for a provider that is not ready → `invalid_argument`; `engine: cloud_model` without consent for that provider → `approval_required`. `engine: claude_code` or `codex` without `consentToSendIntent: true` → `approval_required`; they are never chosen automatically and never fall back; a tool that is not installed or not signed in → `invalid_argument`; a tool that fails or times out → `internal`; on Windows → `unsupported_platform` | SecurityContract with status `proposed`. A proposal only: it is never active and never applied without `create_contract` plus explicit user confirmation | not_found, invalid_argument, contract_invalid, local_model_unavailable, approval_required, unsupported_platform, internal |
+| generate_proposed_contract | `{ agentId, intent, engine?, cloudProvider?, consentToSendIntent? }`. engine is the ProposalSource enum: template, local_model, cloud_model, claude_code, codex or antigravity. If omitted: local_model when ready, otherwise template. cloud_model requires `cloudProvider` and is never chosen automatically. `cloudProvider` set without `engine: cloud_model`, or `engine: cloud_model` without `cloudProvider` → `invalid_argument` (fail closed). An explicitly chosen engine never falls back to another engine: `engine: local_model` while the model is not ready → `local_model_unavailable`; `engine: cloud_model` with no stored key, or a key or model the provider refuses → `invalid_argument`; a provider that cannot be reached, fails or does not finish its answer → `internal`; `engine: cloud_model` without consent for that provider → `approval_required`. `engine: claude_code`, `codex` or `antigravity` without `consentToSendIntent: true` → `approval_required`; they are never chosen automatically and never fall back; a tool that is not installed or not signed in → `invalid_argument`; a tool that fails or times out → `internal`; on Windows → `unsupported_platform` | SecurityContract with status `proposed`. A proposal only: it is never active and never applied without `create_contract` plus explicit user confirmation | not_found, invalid_argument, contract_invalid, local_model_unavailable, approval_required, unsupported_platform, internal |
 | calculate_permission_diff | `{ baseContractId?, targetContractId }` | PermissionGraph with change flags | not_found, invalid_argument |
-| start_session | `{ agentId, contractId, workspaceRoot }` | ProtectedSession in state `starting`, or `failed` with error | not_found, contract_invalid, enforcement_unavailable, unsupported_platform, invalid_argument |
+| get_workspace | `{}` | WorkspaceStatus `{ workspaceRoot?, provenance }`. `workspaceRoot` is absent until a folder is chosen | internal |
+| set_workspace | `{ workspaceRoot }`, the absolute path of an existing folder | WorkspaceStatus with the resolved path. The agent binding is renewed so earlier drafts are rejected. The current contract is replaced by one with no rules, which denies everything, because rules name paths in the old folder. Refused while a session is `starting`, `active` or `stopping` | invalid_argument, conflict, internal |
+| list_sessions | `{}` | ProtectedSession[], newest first. The first one is the current session | internal |
+| start_session | `{ agentId, contractId, workspaceRoot }` | ProtectedSession in state `starting`, or `failed` with error | not_found, contract_invalid, enforcement_unavailable, unsupported_platform, invalid_argument, conflict (a session is already running) |
 | stop_session | `{ sessionId }` | ProtectedSession in state `stopping` | not_found, session_state_invalid |
 | list_approvals | `{ status?, sessionId? }` | ApprovalRequest[] | invalid_argument |
 | resolve_approval | `{ approvalId, resolution }`. resolution is `approve` or `deny` | ApprovalRequest with final status | not_found, conflict, approval_expired |
-| revoke_permissions | `{ contractId, ruleIds? }`. Omit `ruleIds` to revoke the whole contract. `ruleIds` must name `allow` rules; an empty list, or any `deny` or `require_approval` rule, gives `invalid_argument`. Whole-contract revoke is unaffected | `{ contract, revokedRuleIds }`. Applies to the next ActionRequest. Revoking the whole contract also stops every active session using it (each goes to `stopping`). Revoking only some rules leaves sessions running, and the revoked rules deny from the next ActionRequest | not_found, conflict, invalid_argument |
+| revoke_permissions | `{ contractId, ruleIds? }`. Omit `ruleIds` to revoke the whole contract. `ruleIds` must name `allow` rules; an empty list, or any `deny` or `require_approval` rule, gives `invalid_argument`. Whole-contract revoke is unaffected | `{ contract, revokedRuleIds }`. Applies to the next ActionRequest. Revoking the whole contract also stops every active session using it (each goes to `stopping`). Revoking file access stops the managed session, as does adding a file restriction through the drill. Other named revokes leave it running. Revoked rules deny from the next ActionRequest | not_found, conflict, invalid_argument |
 | subscribe_events | `{ sessionId?, categories? }` | Stream of envelopes `{ type, payload }`. type is one of security_event, approval_changed, session_changed, local_model_changed. Unsubscribe by closing the stream | invalid_argument, transport_unavailable |
 | get_audit_history | `{ sessionId?, from?, to?, cursor?, limit? }` (limit defaults to 50, maximum 200; a larger value returns `invalid_argument`) | `{ items: SecurityEvent[], nextCursor }`, where nextCursor is a string or null | invalid_argument |
 | export_evidence_report | `{ sessionIds?, from?, to?, format }` | EvidenceReport | not_found, invalid_argument, internal |
 | configure_local_model | `{ enabled, endpoint?, modelName? }` | LocalModelStatus | invalid_argument |
 | get_local_model_status | `{}` | LocalModelStatus | internal |
-| configure_cloud_model | `{ provider, enabled, apiKey?, modelName?, consentToSendIntent }` | CloudModelStatus. Never contains the key. The API key is write-only: it is accepted once, stored in the OS keychain and never returned, logged or exported. Sending `consentToSendIntent: false` for an enabled provider revokes consent immediately; later `cloud_model` requests for that provider return `approval_required` | invalid_argument, approval_required (enabling without `consentToSendIntent: true`) |
+| configure_cloud_model | `{ provider, enabled, apiKey?, modelName?, consentToSendIntent }` | CloudModelStatus. Never contains the key. The API key is write-only: it is accepted once, stored in the OS keychain and never returned, logged or exported. Sending `consentToSendIntent: false` for an enabled provider revokes consent immediately; later `cloud_model` requests for that provider return `approval_required` | invalid_argument, approval_required (enabling without `consentToSendIntent: true`), unsupported_platform (a key where there is no keychain), internal |
 | get_cloud_model_status | `{}` | CloudModelStatus[] | internal |
 | list_ai_accounts | `{}` | AiAccountStatus[] | internal |
 | run_safety_drill | `{}` | DrillReport for the current contract. Nothing is executed, recorded or sent to an AI | session_state_invalid (no active contract to test) |
@@ -390,15 +396,19 @@ Request and response are JSON objects. Optional fields are marked `?`.
 | get_outside_content_lock | `{}` | OutsideContentLock | internal |
 | clear_outside_content_lock | `{ userConfirmed: true }` | OutsideContentLock with `locked: false`. Widens access, so the event is recorded first; if that fails the lock stays on (`internal`) | approval_required (without `userConfirmed: true`) |
 | get_rule_usage | `{ contractId }` | RuleUsage | not_found |
-| clear_cloud_key | `{ provider }`. Deletes the stored key and disables the provider | CloudModelStatus | invalid_argument |
+| clear_cloud_key | `{ provider }`. Deletes the stored key and disables the provider | CloudModelStatus | invalid_argument, internal |
 
 `PolicyRuleInput` is a PolicyRule without `id` and `contractId`.
+
+The macOS shell has a local `choose_folder` picker with no arguments. It returns a path or null on cancellation, grants no access and never replaces `set_workspace`.
+
+`start_session` opens the agent in a terminal window, inside the operating system limits built from the contract. `contractId` must be the current contract and `workspaceRoot` the current workspace. It never starts an agent without those limits: if they cannot be applied, the session is `failed` with `enforcement_unavailable`. While a session is `starting`, `active` or `stopping`, `create_contract` is refused with `conflict`.
 
 No operation accepts a PolicyDecision, an EnforcementCapabilities change, or a `verified` flag from the UI.
 
 ## Transport
 
-- **Production:** Tauri commands, one per operation, named as in the table above. `subscribe_events` uses a Tauri event channel.
+- **Production:** Tauri commands, one per operation, named as in the table above. `subscribe_events` takes an extra Tauri `channel` argument and returns a numeric subscription id, and `unsubscribe_events { id }` closes that stream; the UI still only sees `Transport.subscribeEvents`.
 - **Frontend access:** the UI calls a `Transport` interface defined in `packages/shared-types`. It never imports Tauri APIs or Rust internals directly.
 - **MockTransport (Developer 2, P1):** implements the same interface with the same operation names and types. Responses come from synthetic fixtures in `tests/fixtures`. Every object has `provenance: "mock"` (or `"simulated"` for simulated event streams). The mock must not be reachable in release builds: it is loaded by dynamic `import()` only when `import.meta.env.DEV` is true or `VITE_SENTINEL_MOCK=1` is set for demo builds, and CI fails if a mock-only marker string appears in the release bundle. Mock mode always shows the `mock` provenance label.
 
@@ -415,6 +425,7 @@ No operation accepts a PolicyDecision, an EnforcementCapabilities change, or a `
 | 0.3.0 | 2026-12-20 | Local AI is a required feature (still never required for protection). Optional cloud providers (Anthropic, OpenAI, Gemini) with write-only API keys in the OS keychain: CloudModelStatus, configure_cloud_model, get_cloud_model_status, clear_cloud_key. `generate_proposed_contract` gains optional `engine` and `cloudProvider`. SecurityContract gains optional `proposalSource`. Additive only. ProposalEngine merged into ProposalSource; engine/cloudProvider consistency rule added (mismatch is `invalid_argument`). Explicit `engine` never falls back; a not-ready local model gives `local_model_unavailable`, missing cloud consent gives `approval_required`. `consentToSendIntent: false` revokes consent immediately; the API key is write-only and never returned | pending | pending: both developers |
 | 0.4.0 | 2026-12-20 | File glob forms for deny and `require_approval` rules (`**` segments, `*` inside a segment). Allow rules unchanged. Documented the network rule behavior, PermissionGraph node ids, edge direction and change marking. Removed Cedar mentions (the evaluator is plain Rust). Added `list_contracts` (new `ListContractsRequest`; `Transport` gains `listContracts`). `revoke_permissions` `ruleIds` must name `allow` rules (`invalid_argument` otherwise). `EnforcementCapabilities`/`Capability` parsing rejects `verified: true` without `evidenceRef` and mock or simulated data that is `enforced` or verified (no wire shape change; mock fixtures now use `advisory`). `ApprovalRequest.summary` has secret-shaped parts redacted as `***` (best-effort, display only) | - | proposed. Also: SecurityEvent `details` schema for `decision` (`{ decision: PolicyDecision }`) and `approval` (`{ approvalId, status }`), answering R18; `EvidenceReport` summary, limitations and provenance rules made precise. No wire shape change, no `schemaVersion` bump. Also: SecurityEvent `details` for `contract` (`{ contractId, revokedRuleIds, status }`) and `session` (`{ sessionId, contractId, state }`) revoke events; a disabled `allow` rule that would have matched now denies with `reasonCode: revoked` instead of `no_matching_allow`. No `schemaVersion` bump. Also: `LocalModelStatus.provider` gains `openai_compatible` (LM Studio and similar local servers). Also: `details` for the `contract` and `session` events of `create_contract`. No `schemaVersion` bump. AI accounts (AiAccountStatus, `list_ai_accounts`; `Transport` gains `listAiAccounts`; ProposalSource gains `claude_code` and `codex`; `generate_proposed_contract` gains optional `consentToSendIntent`). Additive, no `schemaVersion` bump. Also: `ApprovalRequest.summary` shows the normalized resource for file and network actions, hides only opaque text and marks it. No wire shape change |
 | 0.5.0 | 2026-12-23 | Added the safety drill (`run_safety_drill`, `tighten_contract`, DrillReport), the outside-content lock (`get_outside_content_lock`, `clear_outside_content_lock`, OutsideContentLock) and rule usage (`get_rule_usage`, RuleUsage). SecurityEvent `details` for `tighten_contract` and the lock. Additive only | - | proposed: needs both developers |
+| 0.6.0 | 2026-12-24 | Added `get_workspace`, `set_workspace` and `list_sessions` (WorkspaceStatus). `start_session` and `stop_session` keep their shapes and are now backed by a real session on macOS. Additive only. Also: `AiAccountStatus.provider` and ProposalSource gain `antigravity`; the cloud operations are implemented, with the behaviour above | - | proposed: needs both developers |
 
 ## 0.3.0 notes
 

@@ -12,6 +12,7 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use common::*;
+use sentinel_cloud_models::{ApiKey, KeyStore, StoreError};
 use sentinel_desktop::{AppState, AuditStore, start_hook_server};
 use sentinel_ipc::HookResponse;
 use sentinel_types::{
@@ -585,7 +586,7 @@ fn audit_rows_hold_no_intent_resource_or_contract_name() {
 #[test]
 fn an_ai_account_needs_consent_and_never_falls_back() {
     let r = rig();
-    for engine in ["claude_code", "codex"] {
+    for engine in ["claude_code", "codex", "antigravity"] {
         for consent in [json!({}), json!({ "consentToSendIntent": false })] {
             let mut extra = consent;
             extra["engine"] = json!(engine);
@@ -602,6 +603,93 @@ fn an_ai_account_needs_consent_and_never_falls_back() {
     // Consent alone does not pick an account: the default stays local.
     let p = r.propose(json!({ "consentToSendIntent": true })).unwrap();
     assert_eq!(p.proposal_source, Some(ProposalSource::Template));
+}
+
+/// Keys in memory, so no test touches the system keychain.
+#[derive(Clone, Default)]
+struct Memory(Arc<std::sync::Mutex<std::collections::HashMap<String, String>>>);
+
+impl KeyStore for Memory {
+    fn get(&self, account: &str) -> Result<Option<ApiKey>, StoreError> {
+        let text = self.0.lock().unwrap().get(account).cloned();
+        Ok(text.and_then(|text| ApiKey::new(text.into())))
+    }
+    fn set(&self, account: &str, key: &ApiKey) -> Result<(), StoreError> {
+        let mut keys = self.0.lock().unwrap();
+        keys.insert(account.to_owned(), key.expose().to_owned());
+        Ok(())
+    }
+    fn delete(&self, account: &str) -> Result<(), StoreError> {
+        self.0.lock().unwrap().remove(account);
+        Ok(())
+    }
+}
+
+/// No provider is ever enabled with a key here, so nothing is sent anywhere.
+#[test]
+fn a_cloud_key_is_stored_and_appears_nowhere_else() {
+    const KEY: &str = "PLANTEDKEY-synthetic-0001";
+    let r = rig();
+    let store = Memory::default();
+    let state = AppState::new(Some(r.hook.authorizer.clone()))
+        .with_audit(Arc::clone(&r.audit))
+        .with_cloud_key_store(Box::new(store.clone()));
+    let configure = |enabled: bool, key: Option<&str>, consent: bool| {
+        let mut req =
+            json!({ "provider": "openai", "enabled": enabled, "consentToSendIntent": consent });
+        if let Some(key) = key {
+            req["apiKey"] = json!(key);
+        }
+        state.configure_cloud_model(req)
+    };
+    let draft = || {
+        state.generate_proposed_contract(json!({
+            "agentId": AGENT, "intent": "run the tests",
+            "engine": "cloud_model", "cloudProvider": "openai",
+        }))
+    };
+
+    let mut shown = String::new();
+    let saved = configure(false, Some(KEY), false).unwrap();
+    assert!(saved.key_configured && saved.consented_at.is_none());
+    shown += &serde_json::to_string(&saved).unwrap();
+    assert_eq!(store.0.lock().unwrap()["openai"], KEY);
+    for refused in [
+        configure(true, Some(KEY), false),
+        configure(false, Some("PLANTEDKEY with space"), false),
+        state.configure_cloud_model(json!({ "provider": "openai", "apiKey": KEY })),
+        draft().map(|_| unreachable!()),
+    ] {
+        shown += &format!("{:?}", refused.unwrap_err());
+    }
+    shown += &serde_json::to_string(&state.get_cloud_model_status().unwrap()).unwrap();
+    let cleared = state
+        .clear_cloud_key(json!({ "provider": "openai" }))
+        .unwrap();
+    assert!(!cleared.key_configured && store.0.lock().unwrap().is_empty());
+    // Enabled without a key: nothing to send, and not ready.
+    shown += &serde_json::to_string(&configure(true, None, true).unwrap()).unwrap();
+    assert_eq!(code(draft()), ErrorCode::InvalidArgument);
+    configure(false, Some(KEY), false).unwrap();
+
+    shown += &serde_json::to_string(&state.get_audit_history(json!({})).unwrap()).unwrap();
+    let report = state
+        .export_evidence_report(json!({ "format": "json" }))
+        .unwrap();
+    shown += &serde_json::to_string(&report).unwrap();
+    let mut stored = shown.into_bytes();
+    let mut folders = vec![r.scratch.0.clone()];
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let entry = entry.unwrap();
+            if entry.file_type().unwrap().is_dir() {
+                folders.push(entry.path());
+            } else if entry.file_type().unwrap().is_file() {
+                stored.extend(std::fs::read(entry.path()).unwrap());
+            }
+        }
+    }
+    assert!(!String::from_utf8_lossy(&stored).contains("PLANTEDKEY"));
 }
 
 /// Manual: uses the Claude Code and Codex sign-ins on this machine and sends them a synthetic intent.

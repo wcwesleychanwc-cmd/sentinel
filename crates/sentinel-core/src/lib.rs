@@ -43,13 +43,7 @@ pub fn app_status(now_unix_secs: u64) -> AppStatus {
             platform,
             capabilities: ALL_CAPABILITIES
                 .iter()
-                .map(|&name| Capability {
-                    name,
-                    status: EnforcementStatus::Unsupported,
-                    verified: false,
-                    evidence_ref: None,
-                    notes: Some("Not implemented yet".to_owned()),
-                })
+                .map(|&name| capability(name, platform))
                 .collect(),
             provenance: Provenance::Real,
         },
@@ -63,6 +57,36 @@ pub fn app_status(now_unix_secs: u64) -> AppStatus {
             provenance: Provenance::Real,
         },
         provenance: Provenance::Real,
+    }
+}
+
+/// What this build does on `platform`. `verified` names the test that proves it.
+fn capability(name: CapabilityName, platform: Platform) -> Capability {
+    use CapabilityName::*;
+    let (status, evidence, notes) = match (name, platform) {
+        (FileAccessControl | NetworkEgressControl | ProcessIsolation, Platform::Macos) => (
+            EnforcementStatus::Enforced,
+            Some("tests/security/tests/sec12_os_isolation.rs"),
+            "For Claude sessions that SENTINEL starts. Tried again before every start.",
+        ),
+        (EnvSecretScrubbing, Platform::Macos) => (
+            EnforcementStatus::Enforced,
+            Some("apps/desktop/src-tauri/tests/sessions.rs"),
+            "For Claude sessions that SENTINEL starts.",
+        ),
+        (ActionAuthorization | ApprovalGate, Platform::Macos | Platform::Linux) => (
+            EnforcementStatus::Advisory,
+            None,
+            "Claude's tool calls are checked before they run. A program Claude starts is not asked again.",
+        ),
+        _ => (EnforcementStatus::Unsupported, None, "Not implemented yet"),
+    };
+    Capability {
+        name,
+        status,
+        verified: evidence.is_some(),
+        evidence_ref: evidence.map(str::to_owned),
+        notes: Some(notes.to_owned()),
     }
 }
 

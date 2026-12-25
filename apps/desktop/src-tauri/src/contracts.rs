@@ -1,24 +1,27 @@
-//! Agents, contract creation, proposals, the permission diff and the local model settings. A proposal is
+//! Agents, contract creation, proposals, the permission diff and the model settings. A proposal is
 //! advisory and changes nothing: only `create_contract` with `userConfirmed` changes what the hook is judged by.
 
 use std::collections::VecDeque;
 use std::sync::{Mutex, TryLockError};
 
 use sentinel_audit::events::{contract_activated_event, new_id, session_started_event};
+use sentinel_cloud_models::{CloudModels, KeyStore};
 use sentinel_contracts::{MAX_INTENT_CHARS, check_create_contract, propose_from_template};
 use sentinel_ipc::simulated_session;
 use sentinel_ipc::utc_now;
 use sentinel_ollama::{Dialect, Server, is_loopback_endpoint};
 use sentinel_types::{
     Agent, AiAccountProvider, AiAccountStatus, CalculatePermissionDiffRequest,
-    ConfigureLocalModelRequest, ContractStatus, CreateContractRequest, DefaultEffect, ErrorCode,
-    ErrorEnvelope, GenerateProposedContractRequest, LocalModelState, LocalModelStatus,
-    PermissionGraph, PolicyRule, ProposalSource, Provenance, SecurityContract,
-    ValidateContractRequest, ValidateContractResponse,
+    ClearCloudKeyRequest, CloudModelStatus, ConfigureCloudModelRequest, ConfigureLocalModelRequest,
+    ContractStatus, CreateContractRequest, DefaultEffect, ErrorCode, ErrorEnvelope,
+    GenerateProposedContractRequest, LocalModelState, LocalModelStatus, PermissionGraph,
+    PolicyRule, ProposalSource, Provenance, SecurityContract, ValidateContractRequest,
+    ValidateContractResponse,
 };
 use serde_json::Value;
 
-use crate::state::{internal, parse};
+use crate::sessions::placeholder;
+use crate::state::{attributed, internal, parse};
 use crate::{AppState, envelope};
 
 const DEFAULT_LOCAL_ENDPOINT: &str = "http://127.0.0.1:1234";
@@ -26,11 +29,12 @@ const MAX_MODEL_NAME_CHARS: usize = 200;
 /// Proposals remembered so the diff can find them. The oldest is dropped.
 const PROPOSAL_LIMIT: usize = 20;
 
-/// In memory only: proposals and local model settings are lost on exit.
+/// In memory only: proposals and model settings are lost on exit. Cloud keys are in the keychain.
 #[derive(Default)]
 pub(crate) struct Ai {
     proposals: Mutex<VecDeque<SecurityContract>>,
     local_model: Mutex<LocalModel>,
+    cloud: CloudModels,
     /// Held while a proposal is generated. Only ever `try_lock`ed, so nothing waits on it.
     generating: Mutex<()>,
 }
@@ -126,7 +130,7 @@ impl AppState {
     }
 
     fn known_agent(&self, agent_id: &str) -> Result<(), ErrorEnvelope> {
-        match &self.agent {
+        match &*self.agent.read().map_err(|_| internal())? {
             Some(agent) if agent.id == agent_id => Ok(()),
             _ => Err(envelope(ErrorCode::NotFound, "Agent not found.")),
         }
@@ -134,7 +138,8 @@ impl AppState {
 
     pub fn list_agents(&self) -> Result<Vec<Agent>, ErrorEnvelope> {
         self.authorizer()?;
-        Ok(self.agent.iter().cloned().collect())
+        let agent = self.agent.read().map_err(|_| internal())?;
+        Ok(agent.iter().cloned().collect())
     }
 
     pub fn validate_contract(
@@ -150,9 +155,13 @@ impl AppState {
         &self,
         request: Value,
     ) -> Result<SecurityContract, ErrorEnvelope> {
-        let authorizer = self.authorizer()?;
         let req: GenerateProposedContractRequest = parse(request)?;
-        self.known_agent(&req.agent_id)?;
+        let authorizer = {
+            let _changes = self.changes.lock().map_err(|_| internal())?;
+            let current = self.authorizer()?;
+            self.known_agent(&req.agent_id)?;
+            current
+        };
         if req.cloud_provider.is_some() != (req.engine == Some(ProposalSource::CloudModel)) {
             return Err(envelope(
                 ErrorCode::InvalidArgument,
@@ -206,12 +215,18 @@ impl AppState {
             ProposalSource::Codex => {
                 sentinel_ai_accounts::propose(AiAccountProvider::Codex, &req, root, &mut ids, &now)
             }
-            // No cloud provider can be configured in this build, so none has consent.
-            ProposalSource::CloudModel => Err(envelope(
-                ErrorCode::ApprovalRequired,
-                "No consent to send the intent to this provider.",
-            )),
+            ProposalSource::Antigravity => sentinel_ai_accounts::propose(
+                AiAccountProvider::Antigravity,
+                &req,
+                root,
+                &mut ids,
+                &now,
+            ),
+            // Never the default and never a fallback. Without consent nothing is read or sent.
+            ProposalSource::CloudModel => self.ai.cloud.propose(&req, root, &mut ids, &now),
         }?;
+        let _changes = self.changes.lock().map_err(|_| internal())?;
+        self.known_agent(&req.agent_id)?;
         let mut proposals = self.ai.proposals.lock().map_err(|_| internal())?;
         if proposals.len() >= PROPOSAL_LIMIT {
             proposals.pop_front();
@@ -247,16 +262,22 @@ impl AppState {
         sentinel_contracts::calculate_permission_diff(base, target, &mut new_id, &utc_now())
     }
 
-    /// Creates an `active` contract from a user-confirmed request and binds a fresh simulated session to it.
+    /// Creates an `active` contract from a user-confirmed request. After an environment start it binds a
+    /// fresh simulated session to it; with a chosen folder no session is active until `start_session`.
     /// This widens access, so the `contract` event is recorded first: if that fails, nothing changes.
     pub fn create_contract(&self, request: Value) -> Result<SecurityContract, ErrorEnvelope> {
-        let authorizer = self.authorizer()?;
+        self.authorizer()?;
         let audit = self.audit()?;
         let req: CreateContractRequest = parse(request)?;
         check_create_contract(&req)?;
-        self.known_agent(&req.agent_id)?;
-
         let _changes = self.changes.lock().map_err(|_| internal())?;
+        self.known_agent(&req.agent_id)?;
+        if self.sessions.is_running() {
+            return Err(envelope(ErrorCode::Conflict, "Stop the session first."));
+        }
+        // Read under the lock: a folder change replaces it.
+        let authorizer = self.authorizer()?;
+        let from_env = self.is_from_env();
         let previous = authorizer.contract().ok_or_else(internal)?;
         let workspace_root = authorizer.session().ok_or_else(internal)?.workspace_root;
         let now = utc_now();
@@ -283,24 +304,37 @@ impl AppState {
             intent: req.intent,
             proposal_source: None,
             approved_at: Some(now.clone()),
-            // It backs a simulated session only.
-            provenance: Provenance::Simulated,
+            // After an environment start it backs a simulated session only.
+            provenance: if from_env {
+                Provenance::Simulated
+            } else {
+                Provenance::Real
+            },
             created_at: now.clone(),
             updated_at: now.clone(),
         };
-        let mut session = simulated_session(&contract, &workspace_root);
-        session.id = new_id("ses_");
+        let session = if from_env {
+            let mut session = simulated_session(&contract, &workspace_root);
+            session.id = new_id("ses_");
+            session
+        } else {
+            placeholder(&contract, &workspace_root)
+        };
+        let activated = contract_activated_event(
+            &session.id,
+            &contract,
+            &previous.id,
+            &now,
+            session.provenance,
+        );
         audit
-            .record(&contract_activated_event(
-                &session.id,
-                &contract,
-                &previous.id,
-                &now,
-                session.provenance,
-            ))
+            .record(&attributed(&session, activated))
             .map_err(|()| internal())?;
         authorizer.replace_contract(contract.clone(), session.clone())?;
-        let _ = audit.record(&session_started_event(&session, &now));
+        if from_env {
+            let _ = audit.record(&session_started_event(&session, &now));
+            self.sessions.changed(&session);
+        }
         Ok(contract)
     }
 
@@ -342,13 +376,43 @@ impl AppState {
         self.check_local_model(updated)
     }
 
-    /// Whether Claude Code and Codex are installed and signed in. Runs each tool's own status command.
+    /// Whether Claude Code, Codex and Antigravity are installed and signed in. Runs each tool's own status command.
     pub fn list_ai_accounts(&self) -> Result<Vec<AiAccountStatus>, ErrorEnvelope> {
-        let root = self.authorizer()?.workspace_root();
+        let authorizer = self.authorizer()?;
+        let root = authorizer.workspace_root();
         let now = utc_now();
-        Ok([AiAccountProvider::ClaudeCode, AiAccountProvider::Codex]
-            .map(|provider| sentinel_ai_accounts::status(provider, root, &now))
-            .into())
+        Ok([
+            AiAccountProvider::ClaudeCode,
+            AiAccountProvider::Codex,
+            AiAccountProvider::Antigravity,
+        ]
+        .map(|provider| sentinel_ai_accounts::status(provider, root, &now))
+        .into())
+    }
+
+    /// Keeps cloud keys somewhere else than the system keychain, for tests.
+    pub fn with_cloud_key_store(mut self, store: Box<dyn KeyStore>) -> Self {
+        self.ai.cloud = CloudModels::new(store);
+        self
+    }
+
+    /// The key in the request is stored in the keychain and never returned or recorded.
+    pub fn configure_cloud_model(&self, request: Value) -> Result<CloudModelStatus, ErrorEnvelope> {
+        self.authorizer()?;
+        let req: ConfigureCloudModelRequest = parse(request)?;
+        self.ai.cloud.configure(req, &utc_now())
+    }
+
+    /// Asks each enabled provider whether its key works. A disabled one is not contacted.
+    pub fn get_cloud_model_status(&self) -> Result<Vec<CloudModelStatus>, ErrorEnvelope> {
+        self.authorizer()?;
+        Ok(self.ai.cloud.statuses(&utc_now()))
+    }
+
+    pub fn clear_cloud_key(&self, request: Value) -> Result<CloudModelStatus, ErrorEnvelope> {
+        self.authorizer()?;
+        let req: ClearCloudKeyRequest = parse(request)?;
+        self.ai.cloud.clear_key(req.provider, &utc_now())
     }
 
     pub fn get_local_model_status(&self) -> Result<LocalModelStatus, ErrorEnvelope> {

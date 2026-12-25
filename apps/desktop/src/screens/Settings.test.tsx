@@ -28,6 +28,7 @@ const renderSettings = (overrides: Partial<Transport> = {}) => {
   const transport = {
     getLocalModelStatus: vi.fn(async () => model("disabled")),
     configureLocalModel: vi.fn(async () => model("disabled")),
+    getCloudModelStatus: vi.fn(async () => []),
     ...overrides,
   } as unknown as Transport;
   render(<Settings transport={transport} />);
@@ -176,7 +177,7 @@ describe("Settings: local AI model", () => {
   it("passes an axe check", async () => {
     const { container } = render(
       <main>
-        <Settings transport={{ getLocalModelStatus: async () => model("ready", { modelName: "synthetic-model" }), configureLocalModel: async () => model("ready") } as unknown as Transport} />
+        <Settings transport={{ getCloudModelStatus: async () => [], getLocalModelStatus: async () => model("ready", { modelName: "synthetic-model" }), configureLocalModel: async () => model("ready") } as unknown as Transport} />
       </main>,
     );
     await screen.findByText("Ready. Runs on this computer.");

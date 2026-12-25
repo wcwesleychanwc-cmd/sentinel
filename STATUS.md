@@ -2,27 +2,39 @@
 
 Last updated: 2026-12-24. Update this file in every PR that changes project state.
 
-SENTINEL is a working prototype. It checks Claude Code actions on macOS against a contract the user approved, and it is tested. **It is not verified protection:** the session is simulated, there is no operating-system isolation, and every enforcement cell in [TESTING.md](TESTING.md) is Unverified.
+SENTINEL is a working prototype. On macOS it starts Claude Code itself, inside operating system limits built from the contract the user approved, and it checks Claude's tool calls. Those limits were run by hand on macOS 27.2.1 on 2026-12-24. Only the macOS cell in [TESTING.md](TESTING.md) is verified, and that run is not in CI. Linux has the hook only. Windows denies everything. The hook alone is not verified on any platform.
 
-Everything below is on `develop`. #96 was merged on December 24 with every open PR except Dependabot's.
+Everything below is on `develop` (#96, merged on December 24) except the macOS isolation, Sessions, Live Lens, Antigravity and API key work, which is on `feat/d1-live-session`, and the interface refresh, which is #100. That branch includes #100.
+
+## Demo review (P8-D1-03)
+
+The review branch incorporates #103. The app now renews the agent binding on folder changes and stops managed sessions on file permission changes. The macOS profile reads only the selected Xcode app bundle under Applications, including its shared frameworks. CI uses the runner’s selection.
+
+The production frontend ran against Rust command handlers in a headless browser with synthetic requests and a simulated session. The drill went from six allowed scenarios to zero. An outside-content event held ls for approval and the report exported. A separate native check opened the macOS folder picker and selected the synthetic workspace. Live account rehearsal is pending. See [rehearsal](demo/README.md).
+
+Developer 2 reviewed it on Windows (R26). The folder picker had no Tauri permission, so the app refused it. It now has one, and a test checks that every registered command does. The picker was then run on macOS.
+
+Ending a session on macOS now also ends the programs Claude left running, detached ones too (R27 in [partn.md](partn.md)). Tests run it with real limits and a stand-in for Claude, for stop, revoke, app exit and Claude's own exit.
 
 ## What works
 
+- **Sessions on macOS.** SENTINEL starts Claude Code in a Terminal window, inside limits built from the contract: files, network, processes and environment. Before each start it tries the limits on that computer, and does not start Claude if any of them fails. Verified locally on macOS 27.2.1 (2026-12-24), tests in [TESTING.md](TESTING.md). Known limits are in the [threat model](docs/threat-model/THREAT_MODEL.md).
+- **Live Lens.** The Live Lens screen shows the current session's events as they are recorded: outcome counts, a list with each outcome written out, and a pause button. It decides nothing.
 - **Checking actions.** The hook asks the Rust backend before each supported Claude Code action, and blocks on any error. Recorded with real Claude Code on [December 20](integrations/claude-code/live/RESULTS-2026-12-20.md), [21](integrations/claude-code/live/RESULTS-2026-12-21-approvals.md) and [23](integrations/claude-code/live/RESULTS-2026-12-23-app.md).
 - **Approvals, revoking, the audit log and evidence reports**, in the desktop app against the real backend.
 - **Safety drill** (20 fixed attacks), **outside-content lock**, **hints on blocked actions** and **unused rules**. None of them uses AI.
 - **Contract drafts** from the user's own Claude Code or Codex sign-in, run for real on macOS, or from a built-in template.
-- **Tests:** 614 Rust results (89 of them generated type checks) and 347 frontend tests pass. The Rust tests ran on macOS. CI runs them on Linux.
+- **Tests:** see CI for counts. CI runs Rust tests on Linux and macOS. Check the individual jobs for results.
 
 ## What doesn't
 
-- No operating-system isolation. An allowed program runs with the user's full rights.
-- A link swapped in between the check and the action can still escape the workspace. The test for it is kept and ignored.
-- The session is simulated. SENTINEL doesn't launch or stop Claude Code itself.
+- Outside macOS, no operating system limits. An allowed program runs with the user's full rights. On macOS the limits apply only to sessions SENTINEL starts, and they have known limits (see the [threat model](docs/threat-model/THREAT_MODEL.md)).
+- On Linux and Windows, a link swapped in after the check can still escape the workspace. The test for it is kept and ignored there.
+- Outside macOS sessions, the session is simulated. Claude started by hand, with the hook registered by hand, is simulated, and only the hook checks it.
 - Small local models often write an invalid draft, which SENTINEL rejects. Two were tried through LM Studio.
 - Drafting with Claude Code or Codex has not been tried in the app window, only in a browser against the real backend.
 - Windows: the app builds, but the hook denies everything.
-- Not in this release: Live Lens, the Sessions screen, cloud API keys and an MCP gateway. See [TASKS.md](TASKS.md).
+- An MCP gateway is outside this release. Optional cloud drafting has no successful real-key run. See [TASKS.md](TASKS.md).
 
 ## What's left before December 27, 9:00 AM Pacific
 
@@ -35,33 +47,34 @@ Everything below is on `develop`. #96 was merged on December 24 with every open 
 
 | Capability | Implemented | Verified |
 |------------|-------------|----------|
-| Intent to proposed contract | Yes: templates, Claude Code, Codex, local model | No |
-| Deny-by-default authorization | Yes, with a simulated session | No |
+| Intent to proposed contract | Yes: templates, Claude Code, Codex, local model. Antigravity and API keys are built but not tried with the real services | No |
+| Deny-by-default authorization | Yes. Real for sessions SENTINEL starts on macOS, simulated otherwise | No |
 | Claude Code authorization hook | Yes, on macOS and Linux | No |
 | MCP gateway | No | No |
-| Controlled execution and isolation, macOS | No | No |
+| Controlled execution and isolation, macOS (files, network, processes, environment, for sessions SENTINEL starts) | Yes | Yes, locally on macOS 27.2.1 (2026-12-24), linked tests in TESTING.md. Not in CI |
 | Controlled execution and isolation, Linux | No | No |
 | Controlled execution and isolation, Windows native | No | No |
 | Controlled execution and isolation, Windows WSL2 | No | No |
 | Blast Radius | Yes | No |
 | Audit and evidence | Yes | No |
 | Local AI (LM Studio, Ollama) | Yes. Tried with two real models in LM Studio, not in Ollama | No |
-| Cloud providers with API keys | No, dropped for the deadline | No |
-| Application UI | Yes (Status, Contracts, Safety drill, Approvals, Evidence, Settings). No Live Lens or Sessions screen | No |
+| Cloud providers with API keys | Off by default on macOS. Windows adapter tested separately with a fake key, but setup is unavailable in the Windows app | No |
+| Application UI | Yes (Status, Sessions, Contracts, Live Lens, Safety drill, Approvals, Evidence, Settings) | No |
 
 "Verified" means an enforcement test passed on a platform, so it stays "No" for features that work and are tested.
 
-Platform enforcement status is tracked in the matrix in [TESTING.md](TESTING.md). Every cell is Unverified.
+Platform enforcement status is tracked in the matrix in [TESTING.md](TESTING.md). Only the macOS cell is verified. Every other cell is Unverified.
 
 ## Interface
 
-[INTERFACES.md](INTERFACES.md) is at v0.5.0. v0.2.0, v0.3.0 and v0.4.0 were merged in #7, #14 and #37. Later wording changes to v0.4.0 are in the open PRs, and v0.5.0 (#93) needs Developer 2's approval.
+[INTERFACES.md](INTERFACES.md) is at v0.6.0. v0.2.0, v0.3.0 and v0.4.0 were merged in #7, #14 and #37. v0.5.0 was approved and merged in #96. v0.6.0 (real sessions, Antigravity) needs Developer 2's approval.
 
 ## History
 
 A log, not the current state. Each entry describes its branch at the time it was written, so test counts and "in progress" labels can be out of date. Statuses are in [TASKS.md](TASKS.md).
 
 - Interface refresh (`P7-D2-02`, `feat/d2-ui-refresh`, 2026-12-24): light and dark themes with contrast checked by a test, a Status overview read from the audit log (decision counts, active contract, newest events), Ctrl+K and Alt+number navigation, filters on Evidence and Contracts, copy buttons, and a spoken warning before an approval runs out. A second pass fixed screens opening part-way down, confirm dialogs starting without a focused button, an opened decision squeezing the Evidence table, and raw timestamps. 347 frontend tests pass on Windows 11 with Node 26.13.1, and every screen was looked at in headless Edge in both themes with mock data. Display only: no decision, command or interface changed.
+- Sessions and Live Lens on macOS (`feat/d1-live-session`, `aa79e1c`, documented on `docs/d1-live`, 2026-12-24): SENTINEL starts Claude Code in a Terminal window inside `sandbox-exec` limits built from the contract, behind an egress filter and a scrubbed environment. A start is refused unless the limits hold on that computer. The Sessions and Live Lens screens are in the app. One manual live run with real Claude Code (2.1.358, Haiku 5.5, synthetic files, contract: read and write the folder, deny `secret.txt`, allow `ls`, `cat` and `curl`, allow `example.com:443`): Read, Write and Edit worked; Read of `secret.txt` was denied by the hook; `cat secret.txt` passed the hook and was stopped by macOS ("Operation not permitted"); `ls ~/Documents` was stopped the same way; `curl` to `example.org` got 403 from the filter; `curl` to `example.com` got 200. The run is recorded in [RESULTS-2026-12-24-session.md](integrations/claude-code/live/RESULTS-2026-12-24-session.md). Known limits are in the [threat model](docs/threat-model/THREAT_MODEL.md) and [SECURITY.md](SECURITY.md).
 - Decision details in the audit history (`P3-D2-03`, `feat/d2-decision-detail`): each `decision` event opens to show the backend's effect, reason code, matched rules and evaluator version. A late "Load more" page no longer replaces a newer Refresh, and the outside-content banner is announced by screen readers through a live region. 324 frontend tests pass on Windows. Display only.
 - Final document pass (`docs/d1-final`, 2026-12-23): 18 tasks closed with a link to their evidence, dropped tasks marked, screenshots and an architecture diagram added in `docs/images/`.
 - Keyboard-only run (`P5-D2-01`, `P5-D2-03`, 2026-12-23): the mock build of commit `ce06fe8` in Chrome on macOS, driven by a script with key presses and no mouse. It ran the drill, closed the gaps, cleared the outside-content lock, opened and closed the blast radius, removed unused rules and denied an approval. Every control it reached showed a focus outline. The complete walk passed 12 times in a row. In the very first try, focus was not back on the button after Escape closed a dialog; that did not happen again in 15 more tries and is unexplained. This is not a screen reader test.
@@ -88,7 +101,7 @@ A log, not the current state. Each entry describes its branch at the time it was
 - Audit log (`P6-D1-01`, in progress on `feat/d1-audit-log`): `crates/sentinel-audit` stores events append-only in SQLite (WAL) and pages `get_audit_history` newest first with a cursor. Wired to the app in the audit and evidence entry below.
 - Revoke wired (`P5-D1-02`, on `feat/d1-revoke-app`, stacked on #75): the authorizer's contract and session are replaceable behind a lock; `revoke_permissions` and `list_contracts` are Tauri commands. A revoked allow rule denies the next hook request with `reasonCode: revoked` (SEC-08), a whole revoke stops the simulated session and denies waiting approvals at once, and both write `contract`/`session` audit events. Simulated session; the contract file is not edited, so a restart reloads it.
 - Proposals to enforcement path (`P2-D1-04`, `P6-D1-03`, on `feat/d1-ai-app`): the desktop app serves `list_agents`, `validate_contract`, `generate_proposed_contract` (templates, or a loopback local model), `calculate_permission_diff`, `create_contract` and the local model settings; a confirmed contract judges the next hook request, tested over the socket against a fake model server. Simulated session, in memory, no real model run; nothing is enforced.
-- AI accounts (`P6-D1-04`, on `feat/d1-ai-app`): contracts can be drafted with the user's own signed-in Claude Code or Codex (`integrations/ai-accounts`), with consent for each request and no API key. Run for real on macOS with both accounts on 2026-12-21: six drafts from made-up tasks all passed validation (see [the README](integrations/ai-accounts/README.md)). Google is left out: its rules on this are unclear. API keys are dropped for the deadline.
+- AI accounts (`P6-D1-04`, on `feat/d1-ai-app`): contracts can be drafted with the user's own signed-in Claude Code or Codex (`integrations/ai-accounts`), with consent for each request and no API key. Run for real on macOS with both accounts on 2026-12-21: six drafts from made-up tasks all passed validation (see [the README](integrations/ai-accounts/README.md)). Google Antigravity was added on 2026-12-24, after Google's terms were found to allow its command line tool to be used this way; it has only run against a stand-in. Cloud API keys are an extra option, also not tried with the real services.
 - Approvals refresh (`P3-D2-01`, on `fix/d1-approvals-refresh`, stacked on the drafting screen): the list now checks the backend every 2 seconds, so a request that expires in two minutes appears without a click, and Refresh shows when it last checked. A list read before an answer never overwrites it.
 - UI review fixes (`fix/d1-review-ui`): a double click no longer answers the next approval (Approve and Deny ignore clicks for 700 ms after the list moves), and the draft screen shows "Create contract…" above the rules, with a line saying what is missing from Draft. Nothing enforced.
 - Desktop usability fixes (`feat/d1-review-screens`): waiting approvals are counted on the nav and in a banner outside the Approvals screen; Contracts stays mounted while hidden; a Settings form turns the local model on; Status lists the backend's capabilities as Unverified unless verified; the mock supersedes the previous active contract and never lists generated proposals. Nothing is enforced.

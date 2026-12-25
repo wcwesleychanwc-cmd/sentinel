@@ -9,7 +9,7 @@ use ts_rs::TS;
 use crate::agent::AgentKind;
 use crate::approval::ApprovalStatus;
 use crate::cloud_model::CloudProvider;
-use crate::common::ErrorCode;
+use crate::common::{ErrorCode, Provenance};
 use crate::contract::{ContractStatus, PolicyRuleInput, ProposalSource, SecurityContract};
 use crate::event::{EventCategory, SecurityEvent};
 use crate::evidence::ReportFormat;
@@ -113,6 +113,36 @@ pub struct StartSessionRequest {
 #[ts(export)]
 pub struct StopSessionRequest {
     pub session_id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct ListSessionsRequest {}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(deny_unknown_fields)]
+#[ts(export)]
+pub struct GetWorkspaceRequest {}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export)]
+pub struct SetWorkspaceRequest {
+    /// Absolute path of an existing folder.
+    pub workspace_root: String,
+}
+
+/// The folder the agent works in. `workspace_root` is absent until one is chosen.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[ts(export)]
+pub struct WorkspaceStatus {
+    /// Resolved absolute local path. Redacted in exports.
+    #[serde(skip_serializing_if = "Option::is_none", default)]
+    #[ts(optional)]
+    pub workspace_root: Option<String>,
+    pub provenance: Provenance,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]

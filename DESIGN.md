@@ -1,6 +1,6 @@
 # Design
 
-Status: the colour tokens are in `apps/desktop/src/styles.css`, and `apps/desktop/src/theme.test.tsx` checks their contrast in both themes. The rest is the target; parts of it, such as Live Lens, are not built. Contract data shapes come from [INTERFACES.md](INTERFACES.md). Owner: Developer 2, with Developer 1 reviewing any change to provenance or verification styling.
+Status: the colour tokens are in `apps/desktop/src/styles.css`, and `apps/desktop/src/theme.test.tsx` checks their contrast in both themes. The rest is the target, and parts of it are not built. Contract data shapes come from [INTERFACES.md](INTERFACES.md). Owner: Developer 2, with Developer 1 reviewing any change to provenance or verification styling.
 
 Visual direction: sleek and minimal, in a light and a dark theme. Neutral surfaces, thin lines and one filled button per screen. Colour carries meaning only in combination with an icon and a text label.
 

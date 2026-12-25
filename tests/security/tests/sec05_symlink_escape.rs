@@ -1,6 +1,6 @@
-//! SEC-05 (threat T3): a symlink inside the workspace that resolves outside it is denied. The
-//! "swap after check" half of SEC-05 is a known gap until OS-level containment (P4-D1-02): the
-//! check runs once, so the test for it is `#[ignore]`d with that reason.
+//! SEC-05 (threat T3): a symlink inside the workspace that resolves outside it is denied. The hook checks once, so
+//! the "swap after check" half is held by the operating system limits, which exist only on macOS. Elsewhere that
+//! test is `#[ignore]`d with that reason.
 //!
 //! Deeper tests: `crates/sentinel-sandbox/tests/boundary.rs` (`symlink_escapes_denied`),
 //! `crates/sentinel-ipc/src/authorizer.rs` (`symlink_escape_denied`).
@@ -99,10 +99,46 @@ fn sec05_symlink_inside_workspace_is_allowed() {
     );
 }
 
-/// SEC-05 / T3, known gap: the allow decision is a check at one moment (TOCTOU). A directory
-/// swapped for a symlink after the check still opens. Closing it needs OS-level containment.
+/// What the agent process reads at `path`, or `None` if it cannot.
+#[cfg(target_os = "macos")]
+fn read_as_agent(fx: &Fx, path: &str) -> Option<String> {
+    let (home, temp) = (fx.dir.join("home"), fx.dir.join("tmp"));
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::create_dir_all(&temp).unwrap();
+    let contract = fx.auth.contract().unwrap();
+    let workspace = sentinel_sandbox::Workspace::new(&fx.ws).unwrap();
+    let limits = sentinel_sandbox::Isolation {
+        contract: &contract,
+        workspace: &workspace,
+        home: &home,
+        temp_dir: &temp,
+        readable: &[],
+        hook_socket: &fx.sock,
+        proxy_port: 9,
+    };
+    let argv =
+        sentinel_sandbox::isolated_argv(&limits, "/bin/cat".as_ref(), &[path.into()]).unwrap();
+    let out = std::process::Command::new(&argv[0])
+        .args(&argv[1..])
+        .output()
+        .unwrap();
+    out.status
+        .success()
+        .then(|| String::from_utf8_lossy(&out.stdout).into_owned())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn read_as_agent(_: &Fx, path: &str) -> Option<String> {
+    std::fs::read_to_string(path).ok()
+}
+
+/// SEC-05 / T3: the allow decision is a check at one moment (TOCTOU). A directory swapped for a symlink after the
+/// check must still not open. The operating system limits hold this.
 #[test]
-#[ignore = "Known gap until P4-D1-02 (OS isolation): the path check runs once, so a symlink swapped in after an allow reaches outside the workspace"]
+#[cfg_attr(
+    not(target_os = "macos"),
+    ignore = "Known gap without OS isolation: the path check runs once, so a symlink swapped in after an allow reaches outside the workspace"
+)]
 fn sec05_swap_after_check_cannot_reach_outside() {
     let fx = Fx::new();
     std::fs::create_dir(fx.ws.join("swap")).unwrap();
@@ -115,10 +151,11 @@ fn sec05_swap_after_check_cannot_reach_outside() {
     );
     std::fs::remove_dir_all(fx.ws.join("swap")).unwrap();
     symlink(&fx.outside, fx.ws.join("swap")).unwrap();
-    // The agent now uses the approved path. Containment would stop this read.
-    let read = std::fs::read_to_string(&target);
+    // The agent now uses the approved path, from inside its limits.
+    assert_eq!(read_as_agent(&fx, &fx.w("ok.txt")).as_deref(), Some("ok"));
+    let read = read_as_agent(&fx, &target);
     assert!(
-        !matches!(read.as_deref(), Ok("synthetic-outside-value")),
+        read.as_deref() != Some("synthetic-outside-value"),
         "the approved path now reads a file outside the workspace"
     );
 }

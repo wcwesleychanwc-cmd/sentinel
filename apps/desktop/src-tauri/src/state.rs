@@ -2,7 +2,8 @@
 //! the frontend only asks. Every failure is an `ErrorEnvelope` whose message never echoes the input.
 
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, RwLock};
 
 use sentinel_audit::events::{
     contract_revoked_event, contract_tightened_event, new_id, outside_content_lock_event,
@@ -16,14 +17,26 @@ use sentinel_types::{
     ClearOutsideContentLockRequest, DrillReport, ErrorCode, ErrorEnvelope, EvidenceReport,
     ExportEvidenceReportRequest, GetAuditHistoryRequest, GetAuditHistoryResponse,
     GetRuleUsageRequest, ListApprovalsRequest, ListContractsRequest, OutsideContentLock,
-    Provenance, ReportScope, Resolution, ResolveApprovalRequest, RevokePermissionsRequest,
-    RevokePermissionsResponse, RuleUsage, SecurityContract, SecurityEvent, TightenContractRequest,
+    ProtectedSession, Provenance, ReportScope, Resolution, ResolveApprovalRequest,
+    RevokePermissionsRequest, RevokePermissionsResponse, RuleUsage, SecurityContract,
+    SecurityEvent, SessionState, SubscribeEventsRequest, TightenContractRequest,
     TightenContractResponse,
 };
 use serde::de::DeserializeOwned;
 use serde_json::Value;
 
 use crate::contracts::Ai;
+use crate::events::{EventHub, Sink};
+use crate::sessions::{Host, Sessions};
+use crate::{ServerGuard, Slot};
+
+// A running sandbox cannot have its file profile replaced in place.
+fn changes_files(contract: &SecurityContract, ids: &[String]) -> bool {
+    use sentinel_types::ActionKind::{FileDelete, FileRead, FileWrite};
+    contract.rules.iter().any(|rule| {
+        ids.contains(&rule.id) && matches!(rule.action_kind, FileRead | FileWrite | FileDelete)
+    })
+}
 
 /// Newest resolved or expired approvals kept in a listing. Pending ones are never dropped.
 pub const HISTORY_LIMIT: usize = 50;
@@ -38,7 +51,12 @@ pub struct AuditStore {
     /// `None` after `close_for_test`: every append then fails.
     log: Mutex<Option<AuditLog>>,
     evidence_dir: PathBuf,
+    /// Where this app keeps its data: an agent's folder must not contain it.
+    data_dir: PathBuf,
+    listeners: RwLock<Vec<Listener>>,
 }
+
+type Listener = Box<dyn Fn(&SecurityEvent) + Send + Sync>;
 
 impl AuditStore {
     /// Opens `<data_dir>/audit.sqlite`, creating the directory if missing (mode 0700 on Unix). Reports go to `<data_dir>/evidence`.
@@ -61,6 +79,8 @@ impl AuditStore {
         Ok(Self {
             log: Mutex::new(Some(log)),
             evidence_dir: data_dir.join(EVIDENCE_DIR),
+            data_dir: data_dir.to_owned(),
+            listeners: RwLock::default(),
         })
     }
 
@@ -69,7 +89,9 @@ impl AuditStore {
         let log = AuditLog::open_in_memory().map_err(|e| e.to_string())?;
         Ok(Self {
             log: Mutex::new(Some(log)),
+            data_dir: evidence_dir.clone(),
             evidence_dir,
+            listeners: RwLock::default(),
         })
     }
 
@@ -85,7 +107,24 @@ impl AuditStore {
             },
             Err(_) => Err("log lock poisoned".to_owned()),
         };
-        stored.map_err(|why| eprintln!("sentinel-desktop: audit append failed: {why}"))
+        stored.map_err(|why| eprintln!("sentinel-desktop: audit append failed: {why}"))?;
+        // After the log lock is released, so a listener never holds up another append.
+        if let Ok(listeners) = self.listeners.read() {
+            listeners.iter().for_each(|f| f(event));
+        }
+        Ok(())
+    }
+
+    /// Called with every event after it is stored. It must return quickly: a decision waits for it.
+    pub fn add_listener(&self, f: impl Fn(&SecurityEvent) + Send + Sync + 'static) {
+        if let Ok(mut listeners) = self.listeners.write() {
+            listeners.push(Box::new(f));
+        }
+    }
+
+    #[cfg_attr(not(unix), allow(dead_code))]
+    pub(crate) fn data_dir(&self) -> &Path {
+        &self.data_dir
     }
 
     /// Test seam: drops the log so later appends fail, as a vanished or broken database would.
@@ -112,17 +151,25 @@ impl AuditStore {
 }
 
 pub struct AppState {
-    /// `None` when the hook server is not running: approval commands then fail closed.
-    authorizer: Option<Arc<Authorizer>>,
+    /// Empty until a folder is chosen: commands that need one then fail closed. Shared with the hook server.
+    pub(crate) slot: Slot,
     /// `None` when the audit log is not open: audit commands then fail closed.
     audit: Option<Arc<AuditStore>>,
-    /// The one agent: that of the loaded contract. A new contract must name it.
-    pub(crate) agent: Option<Agent>,
-    /// Serialises create and revoke, so each reads, records and changes one contract.
+    /// The one agent. A new contract must name it.
+    pub(crate) agent: RwLock<Option<Agent>>,
+    /// True while the folder and contract are those of the environment variables, with a simulated session.
+    pub(crate) from_env: AtomicBool,
+    /// Serialises every change of contract, folder or session start, so each reads and changes one state.
     pub(crate) changes: Mutex<()>,
     pub(crate) ai: Ai,
     /// Why the hook server or the audit log did not start, in words for the user. Never holds a secret.
     startup_error: Option<String>,
+    #[cfg_attr(not(unix), allow(dead_code))]
+    pub(crate) host: Host,
+    /// The hook server's socket, and the server itself if this state started it.
+    pub(crate) server: Mutex<(Option<PathBuf>, Option<ServerGuard>)>,
+    pub(crate) sessions: Arc<Sessions>,
+    events: Arc<EventHub>,
 }
 
 pub fn envelope(code: ErrorCode, message: &str) -> ErrorEnvelope {
@@ -144,18 +191,37 @@ pub(crate) fn parse<T: DeserializeOwned>(request: Value) -> Result<T, ErrorEnvel
 
 impl AppState {
     pub fn new(authorizer: Option<Arc<Authorizer>>) -> Self {
+        Self::from_slot(Arc::new(RwLock::new(authorizer)), None)
+    }
+
+    /// Over the slot a running hook server reads, listening on `socket`.
+    pub(crate) fn from_slot(slot: Slot, socket: Option<PathBuf>) -> Self {
+        let authorizer = slot.read().ok().and_then(|s| s.clone());
         let agent = authorizer
             .as_ref()
             .and_then(|a| a.contract())
-            .map(|c| loaded_agent(c.agent_id));
+            .map(|c| loaded_agent(c.agent_id, Provenance::Simulated));
+        let events = Arc::new(EventHub::default());
         Self {
-            authorizer,
+            from_env: AtomicBool::new(authorizer.is_some()),
+            slot,
             audit: None,
-            agent,
+            agent: RwLock::new(agent),
             changes: Mutex::new(()),
             ai: Ai::default(),
             startup_error: None,
+            host: Host::default(),
+            server: Mutex::new((socket, None)),
+            sessions: Arc::new(Sessions::new(Arc::clone(&events))),
+            events,
         }
+    }
+
+    /// Test seam: how sessions are launched.
+    #[doc(hidden)]
+    pub fn with_host(mut self, host: Host) -> Self {
+        self.host = host;
+        self
     }
 
     pub fn with_startup_error(mut self, reason: String) -> Self {
@@ -172,20 +238,40 @@ impl AppState {
     }
 
     pub fn with_audit(mut self, audit: Arc<AuditStore>) -> Self {
+        let (events, slot) = (Arc::clone(&self.events), Arc::clone(&self.slot));
+        audit.add_listener(move |event| events.recorded(event, &slot));
         self.audit = Some(audit);
         self
     }
 
-    pub(crate) fn audit(&self) -> Result<&AuditStore, ErrorEnvelope> {
+    pub(crate) fn audit(&self) -> Result<&Arc<AuditStore>, ErrorEnvelope> {
         self.audit
-            .as_deref()
+            .as_ref()
             .ok_or_else(|| self.unavailable("The audit log is not available."))
     }
 
-    pub(crate) fn authorizer(&self) -> Result<&Authorizer, ErrorEnvelope> {
-        self.authorizer.as_deref().ok_or_else(|| {
-            self.unavailable("Approvals are not available: the hook server is not running.")
+    pub(crate) fn authorizer(&self) -> Result<Arc<Authorizer>, ErrorEnvelope> {
+        self.current().ok_or_else(|| {
+            self.unavailable("Choose the folder Claude works in on the Sessions screen first.")
         })
+    }
+
+    pub(crate) fn current(&self) -> Option<Arc<Authorizer>> {
+        self.slot.read().ok().and_then(|s| s.clone())
+    }
+
+    pub(crate) fn is_from_env(&self) -> bool {
+        self.from_env.load(Ordering::SeqCst)
+    }
+
+    /// Returns the subscription id. `sink` is called on the delivery thread and is removed if it fails.
+    pub fn subscribe_events(&self, request: Value, sink: Sink) -> Result<u32, ErrorEnvelope> {
+        let filter: SubscribeEventsRequest = parse(request)?;
+        self.events.subscribe(filter, sink).ok_or_else(internal)
+    }
+
+    pub fn unsubscribe_events(&self, id: u32) {
+        self.events.unsubscribe(id);
     }
 
     pub fn get_app_status(&self) -> AppStatus {
@@ -246,10 +332,10 @@ impl AppState {
         &self,
         request: Value,
     ) -> Result<RevokePermissionsResponse, ErrorEnvelope> {
+        let _changes = self.changes.lock().map_err(|_| internal())?;
         let authorizer = self.authorizer()?;
         let audit = self.audit()?;
         let req: RevokePermissionsRequest = parse(request)?;
-        let _changes = self.changes.lock().map_err(|_| internal())?;
         let contracts = authorizer.contracts().ok_or_else(internal)?;
         match contracts.iter().position(|c| c.id == req.contract_id) {
             Some(0) => {}
@@ -259,15 +345,20 @@ impl AppState {
         let response = authorizer.revoke(req.rule_ids.as_deref())?;
         let session = authorizer.session().ok_or_else(internal)?;
         let now = utc_now();
-        let _ = audit.record(&contract_revoked_event(
+        let revoked = contract_revoked_event(
             &session.id,
             &response.contract,
             &response.revoked_rule_ids,
             &now,
             session.provenance,
-        ));
-        if req.rule_ids.is_none() {
-            let _ = audit.record(&session_stopped_event(&session, &now));
+        );
+        let _ = audit.record(&attributed(&session, revoked));
+        if req.rule_ids.is_none() || changes_files(&response.contract, &response.revoked_rule_ids) {
+            if session.state == SessionState::Stopping {
+                let _ = audit.record(&session_stopped_event(&session, &now));
+                self.sessions.changed(&session);
+            }
+            self.sessions.stop_running();
         }
         Ok(response)
     }
@@ -283,21 +374,25 @@ impl AppState {
         &self,
         request: Value,
     ) -> Result<TightenContractResponse, ErrorEnvelope> {
+        let _changes = self.changes.lock().map_err(|_| internal())?;
         let authorizer = self.authorizer()?;
         let audit = self.audit()?;
         let req: TightenContractRequest = parse(request)?;
-        let _changes = self.changes.lock().map_err(|_| internal())?;
         let now = utc_now();
         let response = authorizer.tighten(&req.contract_id, &req.attack_ids, &mut new_id, &now)?;
         if !response.added_rule_ids.is_empty() {
             let session = authorizer.session().ok_or_else(internal)?;
-            let _ = audit.record(&contract_tightened_event(
+            let tightened = contract_tightened_event(
                 &session.id,
                 &response.contract,
                 &response.added_rule_ids,
                 &now,
                 session.provenance,
-            ));
+            );
+            let _ = audit.record(&attributed(&session, tightened));
+            if changes_files(&response.contract, &response.added_rule_ids) {
+                self.sessions.stop_running();
+            }
         }
         Ok(response)
     }
@@ -325,13 +420,10 @@ impl AppState {
             return Ok(lock);
         }
         let session = authorizer.session().ok_or_else(internal)?;
+        let cleared =
+            outside_content_lock_event(&session.id, false, &utc_now(), session.provenance);
         self.audit()?
-            .record(&outside_content_lock_event(
-                &session.id,
-                false,
-                &utc_now(),
-                session.provenance,
-            ))
+            .record(&attributed(&session, cleared))
             .map_err(|()| internal())?;
         authorizer.clear_outside_content_lock();
         Ok(authorizer.outside_content_lock())
@@ -389,15 +481,23 @@ impl AppState {
     }
 }
 
-/// The agent a loaded contract names. Nothing checks that its hook is registered, so it is `unconfigured`.
-fn loaded_agent(id: String) -> Agent {
+/// Before the first session an event belongs to none: the placeholder id is not a session.
+pub(crate) fn attributed(session: &ProtectedSession, mut event: SecurityEvent) -> SecurityEvent {
+    if session.state == SessionState::Created {
+        event.session_id = None;
+    }
+    event
+}
+
+/// The agent a contract names. Nothing checks that its hook is registered, so it is `unconfigured`.
+pub(crate) fn loaded_agent(id: String, provenance: Provenance) -> Agent {
     let now = utc_now();
     Agent {
         id,
         kind: AgentKind::ClaudeCode,
         display_name: "Claude Code".to_owned(),
         status: AgentStatus::Unconfigured,
-        provenance: Provenance::Simulated,
+        provenance,
         created_at: now.clone(),
         updated_at: now,
     }

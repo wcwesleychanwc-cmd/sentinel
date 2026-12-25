@@ -8,8 +8,8 @@ use std::io::Write as _;
 use std::path::Path;
 
 use sentinel_types::{
-    Effect, EnforcementCapabilities, EventCategory, EvidenceReport, PolicyDecision, Provenance,
-    ReportFormat, ReportScope, ReportSummary, SecurityEvent,
+    Effect, EnforcementCapabilities, EnforcementStatus, EventCategory, EvidenceReport,
+    PolicyDecision, Provenance, ReportFormat, ReportScope, ReportSummary, SecurityEvent,
 };
 
 use crate::{
@@ -93,6 +93,17 @@ pub fn build_report(
         .max_by_key(|p| rank(*p))
         .unwrap_or(Provenance::Real);
 
+    // The operating system limits apply to real sessions only, so a report that covers any other data
+    // shows none of them as proven.
+    let mut capabilities = capabilities.clone();
+    if provenance != Provenance::Real {
+        for c in capabilities.capabilities.iter_mut().filter(|c| c.verified) {
+            c.verified = false;
+            c.status = EnforcementStatus::Advisory;
+            c.evidence_ref = None;
+            c.notes = Some("Not applied to simulated or mock sessions.".to_owned());
+        }
+    }
     let mut limitations: Vec<String> = capabilities
         .capabilities
         .iter()
@@ -142,7 +153,7 @@ pub fn build_report(
         scope,
         contract_ids,
         summary,
-        enforcement_snapshot: capabilities.clone(),
+        enforcement_snapshot: capabilities,
         limitations,
         redacted: true,
         format,

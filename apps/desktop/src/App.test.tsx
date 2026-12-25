@@ -14,6 +14,7 @@ import appStatusFixtures from "../../../tests/fixtures/AppStatus.json";
 import { App, SECTIONS } from "./App";
 import { expectNoAxeViolations } from "./test/axe";
 import { POLL_MS } from "./screens/Approvals";
+import { MockTransport } from "./transport/mock";
 
 afterEach(cleanup);
 
@@ -47,20 +48,75 @@ describe("App shell", () => {
     expect(screen.getByRole("main")).toBeTruthy();
   });
 
-  it("lists the six built sections in order, without Live Lens or Sessions", async () => {
+  it("lists the eight sections in order", async () => {
     render(<App transport={mockTransport} />);
     await screen.findByText("Mock data", { selector: ".badge" });
     const nav = screen.getByRole("navigation", { name: "Sections" });
     expect(within(nav).getAllByRole("button").map((b) => b.textContent)).toEqual([
       "Status",
       "Contracts",
+      "Sessions",
+      "Live Lens",
       "Safety drill",
       "Approvals",
       "Evidence",
       "Settings",
     ]);
-    expect(SECTIONS).toHaveLength(6);
+    expect(SECTIONS).toHaveLength(8);
     expect(screen.queryByText("Not built yet.")).toBeNull();
+  });
+
+  it("opens Sessions and Live Lens from the nav, with their own headings", async () => {
+    render(<App transport={new MockTransport()} />);
+    // The header badge only: the full mock also shows the badge on the Status screen.
+    await screen.findByText("Mock data", { selector: ".app-header .badge" });
+
+    fireEvent.click(screen.getByRole("button", { name: "Sessions" }));
+    expect(screen.getByRole("heading", { level: 1, name: "Sessions" })).toBeTruthy();
+    expect(await screen.findByText("Folder Claude works in")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Live Lens" }));
+    expect(screen.getByRole("heading", { level: 1, name: "Live Lens" })).toBeTruthy();
+    expect(await screen.findByText(/^Counts for this session across \d+ displayed events/)).toBeTruthy();
+  });
+
+  it("guides an empty Mac workspace to Sessions without reporting a polling failure", async () => {
+    const listContracts = vi.fn(async () => []);
+    const transport = transportWith(async () => ({ ...mockStatus, platform: "macos" as const }), {
+      getWorkspace: async () => ({ provenance: "real" }),
+      subscribeEvents: async () => () => {},
+      listContracts,
+      listSessions: async () => [],
+      listApprovals: async () => { throw new Error("no workspace"); },
+      getOutsideContentLock: async () => { throw new Error("no workspace"); },
+    });
+    render(<App transport={transport} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Choose a project folder" }));
+    expect(await screen.findByText("Choose a folder first.")).toBeTruthy();
+    expect(screen.queryByText(/Could not check for waiting/)).toBeNull();
+    expect(listContracts).not.toHaveBeenCalled();
+  });
+
+  it("Sessions sends the user to Contracts after a folder is set", async () => {
+    const transport = transportWith(async () => mockStatus, {
+      getWorkspace: vi.fn(async () => ({ workspaceRoot: "/ws/demo", provenance: "mock" as const })),
+      listSessions: vi.fn(async () => []),
+      listContracts: vi.fn(async () => []),
+      setWorkspace: vi.fn(async ({ workspaceRoot }: { workspaceRoot: string }) => ({
+        workspaceRoot,
+        provenance: "mock" as const,
+      })),
+      subscribeEvents: vi.fn(async () => () => {}),
+    } as Partial<Transport>);
+    render(<App transport={transport} />);
+    await screen.findByText("Mock data", { selector: ".badge" });
+    fireEvent.click(screen.getByRole("button", { name: "Sessions" }));
+    const input = (await screen.findByLabelText("Folder Claude works in")) as HTMLInputElement;
+    await waitFor(() => expect(input.value).toBe("/ws/demo"));
+    fireEvent.change(input, { target: { value: "/ws/other" } });
+    fireEvent.click(screen.getByRole("button", { name: "Use this folder" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Go to Contracts" }));
+    expect(screen.getByRole("heading", { level: 1, name: "Contracts" })).toBeTruthy();
   });
 
   it("switches section on activation, marks it current and moves focus to its heading", async () => {
@@ -257,6 +313,7 @@ describe("App: sections keep their work", () => {
       listContracts: vi.fn(async () => []),
       listAgents: vi.fn(async () => [agent]),
       listAiAccounts: vi.fn(async () => []),
+      getCloudModelStatus: vi.fn(async () => []),
       getLocalModelStatus: vi.fn(async () => mockStatus.localModel),
       ...extra,
     });
