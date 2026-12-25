@@ -31,7 +31,8 @@ const effectOf = (event: SecurityEvent): Kind | undefined => {
   return decision.approvalId === undefined ? "allow" : "approved";
 };
 
-type Loaded = { events: SecurityEvent[]; more: boolean; contracts: SecurityContract[] };
+// `contracts` is the error text when only the contracts could not be read: the log is still worth showing.
+type Loaded = { events: SecurityEvent[]; more: boolean; contracts: SecurityContract[] | string };
 
 /** Counts and lists the audit log's newest page, and names the active contract. Reads only. */
 export function Activity({ transport }: { transport: Transport }) {
@@ -49,7 +50,7 @@ export function Activity({ transport }: { transport: Transport }) {
       try {
         const [page, contracts] = await Promise.all([
           transport.getAuditHistory({ limit: LIMIT }),
-          transport.listContracts({ status: "active" }),
+          transport.listContracts({ status: "active" }).catch(errorLine),
         ]);
         if (!active) return;
         setLoaded({ events: page.items, more: page.nextCursor !== null, contracts });
@@ -119,7 +120,9 @@ export function Activity({ transport }: { transport: Transport }) {
       </section>
       <section className="card" aria-labelledby="active-heading">
         <h2 id="active-heading">Active contract</h2>
-        {loaded.contracts.length === 0 ? (
+        {typeof loaded.contracts === "string" ? (
+          <p className="notice-error">{loaded.contracts}</p>
+        ) : loaded.contracts.length === 0 ? (
           <p>None. Without one, every action is denied.</p>
         ) : (
           <ul className="plain-list">

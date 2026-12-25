@@ -319,8 +319,18 @@ export function Sessions({ transport, onOpenContracts }: { transport: Transport;
 
       <section className="card" aria-labelledby="contract-heading">
         <h2 id="contract-heading">Contract</h2>
+        {setupError !== "" && (
+          <>
+            <p role="alert" className="notice-error">
+              {setupError}
+            </p>
+            <button type="button" className="button" onClick={() => setFolderRevision((n) => n + 1)}>
+              Try again
+            </button>
+          </>
+        )}
         {!setupLoaded ? (
-          <p>Loading…</p>
+          setupError === "" && <p>Loading…</p>
         ) : contract === undefined ? (
           <p>{NO_CONTRACT}</p>
         ) : (

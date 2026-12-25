@@ -1,5 +1,7 @@
 /* Tokens from DESIGN.md (Colour tokens). No ad hoc hex values in components. First value light, second dark. */
 :root {
+  /* Long and short screens keep the same width. */
+  scrollbar-gutter: stable;
   color-scheme: light dark;
   --bg: light-dark(#f7f8fa, #0b0f17);
   --surface: light-dark(#ffffff, #121824);
@@ -952,7 +954,8 @@ input[type="radio"] {
 }
 
 .palette .react-aria-Menu {
-  max-height: 50vh;
+  /* Tall enough for every command in the default window. */
+  max-height: min(480px, 64vh);
   overflow-y: auto;
   padding: 8px;
   outline: none;

@@ -44,6 +44,18 @@ describe("Activity", () => {
     await expectNoAxeViolations(container);
   });
 
+  it("still shows the log when the contracts can't be read, and says so instead of 'None'", async () => {
+    const transport = {
+      getAuditHistory: async () => page([event(1, "deny")]),
+      listContracts: async () => Promise.reject({ code: "transport_unavailable", message: "no agent" }),
+    } as unknown as Transport;
+    render(<Activity transport={transport} />);
+    await screen.findByText("Event 1");
+    expect(counts()).toEqual(["1", "0", "0"]);
+    expect(screen.getByText("Error: transport_unavailable: no agent")).toBeTruthy();
+    expect(screen.queryByText(/^None\./)).toBeNull();
+  });
+
   it("labels the counts with every kind of data behind them", async () => {
     render(<Activity transport={fake(async () => page([{ ...event(1, "deny"), provenance: "real" }, event(2, "deny")]))} />);
     await screen.findByText("Event 1");
