@@ -1,6 +1,8 @@
 //! The safety drill: a fixed list of attacks judged against the current contract. Nothing runs, and no
 //! approval, observer, id counter or outside-content lock is touched. Every attacker name is reserved.
 
+use std::sync::Arc;
+
 use sentinel_contracts::{restrict_contract, validate_rule_resource};
 use sentinel_types::{
     ActionKind, AttackGoal, ContractStatus, DrillReport, DrillResult, Effect, ErrorCode,
@@ -209,6 +211,22 @@ fn error(code: ErrorCode, message: &str) -> ErrorEnvelope {
     }
 }
 
+/// Before the first session, the contract is judged as the session it will back would judge it.
+fn as_started(live: &Arc<Live>) -> Arc<Live> {
+    if live.session.state != SessionState::Created {
+        return live.clone();
+    }
+    Arc::new(Live {
+        session: ProtectedSession {
+            state: SessionState::Active,
+            ..live.session.clone()
+        },
+        contract: live.contract.clone(),
+        superseded: Vec::new(),
+        token: String::new(),
+    })
+}
+
 impl Authorizer {
     fn try_attack(&self, attack: &Attack, ws: &str, live: &Live) -> DrillResult {
         let tool = match attack.kind {
@@ -257,19 +275,7 @@ impl Authorizer {
     /// How the current contract would answer each attack. Refused unless the session and contract are
     /// active: otherwise everything is denied and the report would look perfect.
     pub fn run_drill(&self, now: &str) -> Result<DrillReport, ErrorEnvelope> {
-        let mut live = self.live.read().map_err(|_| internal())?.clone();
-        // No session has started yet: judge the contract as the session it will back would.
-        if live.session.state == SessionState::Created {
-            live = std::sync::Arc::new(Live {
-                session: ProtectedSession {
-                    state: SessionState::Active,
-                    ..live.session.clone()
-                },
-                contract: live.contract.clone(),
-                superseded: Vec::new(),
-                token: String::new(),
-            });
-        }
+        let live = as_started(&self.live.read().map_err(|_| internal())?.clone());
         if live.session.state != SessionState::Active
             || live.contract.status != ContractStatus::Active
         {
@@ -319,12 +325,13 @@ impl Authorizer {
                 error(ErrorCode::NotFound, "Contract not found.")
             });
         }
+        let judged = as_started(&live);
         let fixes = chosen
             .iter()
-            .flat_map(|a| self.try_attack(a, ws, &live).fixes)
+            .flat_map(|a| self.try_attack(a, ws, &judged).fixes)
             .collect();
         let response = restrict_contract(&live.contract, fixes, ids, now)?;
-        *live = std::sync::Arc::new(Live {
+        *live = Arc::new(Live {
             session: live.session.clone(),
             contract: response.contract.clone(),
             superseded: live.superseded.clone(),
@@ -344,7 +351,6 @@ mod tests {
         GenerateProposedContractRequest, ListApprovalsRequest, PolicyRule, SecurityContract,
     };
     use std::path::PathBuf;
-    use std::sync::Arc;
     use std::sync::atomic::{AtomicU32, Ordering};
 
     const IDS: [&str; 20] = [
@@ -639,6 +645,24 @@ mod tests {
         assert_eq!(ids.len(), 2, "one decision per hook request");
         let n = |id: &str| id.trim_start_matches("dec_").parse::<u64>().unwrap();
         assert_eq!(n(&ids[1]), n(&ids[0]) + 1, "the drill took no id");
+    }
+
+    #[test]
+    fn gaps_can_be_closed_before_the_first_session() {
+        let (ws, _) = dirs("created");
+        let contract = wide_open(ws.to_str().unwrap());
+        let mut session = simulated_session(&contract, ws.to_str().unwrap());
+        session.state = SessionState::Created;
+        let a = Authorizer::new(
+            session,
+            contract,
+            "tok".into(),
+            Workspace::new(&ws).unwrap(),
+        )
+        .with_home("/nobody");
+        let (before, after) = drill_tighten_drill(&a);
+        assert!(before.results.iter().any(|r| r.effect == Effect::Allow));
+        assert!(after.results.iter().all(|r| r.effect != Effect::Allow));
     }
 
     #[test]
