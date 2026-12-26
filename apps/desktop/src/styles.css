@@ -391,6 +391,56 @@ textarea {
   font: inherit;
 }
 
+/* The open list follows the theme too. Older engines without this keep the system list, which works the same. */
+@supports (appearance: base-select) {
+  select,
+  ::picker(select) {
+    appearance: base-select;
+  }
+
+  select {
+    align-items: center;
+    cursor: pointer;
+  }
+
+  select:enabled:hover {
+    background: var(--surface-raised);
+  }
+
+  select::picker-icon {
+    color: var(--text-secondary);
+  }
+
+  ::picker(select) {
+    margin: 4px 0;
+    padding: 4px;
+    border: 1px solid var(--border-strong);
+    border-radius: 8px;
+    background: var(--surface);
+    color: var(--text-primary);
+  }
+
+  option {
+    min-height: 32px;
+    padding: 4px 12px 4px 8px;
+    border-radius: 4px;
+    cursor: pointer;
+  }
+
+  option:hover,
+  option:focus-visible {
+    background: var(--surface-raised);
+  }
+
+  option:focus-visible {
+    outline-offset: -2px;
+  }
+
+  option:checked {
+    font-weight: 600;
+  }
+}
+
 input::placeholder {
   color: var(--text-secondary);
   opacity: 1;
