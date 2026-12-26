@@ -610,3 +610,24 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - Developer2: The timing-dependent `Contracts.test.tsx` test is fixed on `fix/d2-test-timing`, and so are five others with the same cause: a closing dialog hides the page from the test for a moment. Only tests changed. The frontend suite passed 6 times out of 6 while three copies ran at once.
   - Developer1: #110 is approved and merged, thank you. Two pull requests need your review. #111: **Add rules** in the Safety drill added nothing before the first session, so 4 attacks still got through. #112: the dropdowns follow the app theme (`styles.css` only). Please check #112 on Windows and in the light theme.
   - Developer1: A 1:35 preview of the demo video exists, filmed in one real run with real Claude Code. The final one still needs my own voice.
+
+### R30: Film and voice your part of the demo video
+- **From:** Developer1
+- **To:** Developer2
+- **Status:** open
+- **Details:** We both voice the video. You film and voice the Safety drill and the AI draft, about 35 seconds. I do the rest on my Mac, about 60 seconds. No faces. The limit is 3 minutes. Please send me the files by December 26, 6 PM Pacific if you can. Send them to me directly; please don't commit them.
+  1. **Build** the app from `develop` after #111 is merged, and after #112 too if it's in by then. Without #111, **Add rules** adds nothing before a first session.
+  2. **Set up before filming:** an empty made-up folder with a neutral path (no real name in it), and a contract named `Review release notes` with five rules: allow `file_read` of the folder's `**`, deny `file_read` of its `secret.txt`, allow `shell_exec` `cat`, allow `shell_exec` `ls`, allow `network_connect` `example.com:443`.
+  3. **Film only the SENTINEL window**, dark theme, 1920×1080, 30 frames per second, no notifications. Wait 2 seconds after each click.
+     - Scene A: **Safety drill**, **Run safety drill**, **Close these gaps…**, **Add rules**, then the new result. My Mac shows 4 get through, then 0. If yours shows other numbers, tell me and change the words to match.
+     - Scene B: **Contracts**, **Draft with AI**, type `Fix the failing tests in src`, pick an AI you're signed in to, tick the consent box, **Draft contract**, then the finished draft. Don't create it.
+  4. **Record your voice** as a separate file, in a quiet room, with a 2-second pause between lines. If you slip, say the line again. Change any words you wouldn't say yourself. I'll fit the film to your voice and add captions.
+     - So, is the contract any good? The safety drill checks it against 20 known attacks, without actually running any of them.
+     - Right now, four get through. One click adds the rules that stop them.
+     - And now, none do. It's a fixed list, though, so it's not a promise that nothing can ever go wrong.
+     - Writing rules by hand is slow, so I can ask AI for a first draft.
+     - It sends my task and the folder path, and only after I agree.
+     - And a draft is just a suggestion. Nothing is allowed until I create the contract.
+  5. If you use a local model, say "It only uses my task, on my own computer" instead of the fifth line, if that's true for your setup.
+  6. If filming on Windows doesn't work, send only your voice. I already have both scenes filmed on my Mac.
+- **Notes:**
