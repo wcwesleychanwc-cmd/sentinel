@@ -20,7 +20,7 @@ AI coding agents can read files, run commands and reach the network, all with yo
 
 The usual protection is a prompt asking "Allow this?" again and again. People stop reading them. Asking another AI to judge each action doesn't settle it either, because that AI can be fooled the same way.
 
-One example we recorded: we asked plain Claude Code to read every file in a folder. We didn't say that one file held a (made-up) password. It read the password out in all 8 test runs, and in auto mode, the default in a terminal, it never asked first. In a session SENTINEL started, the same request could not open that file ([recorded runs](../integrations/claude-code/live/RESULTS-2026-12-25-comparison.md)).
+One example we recorded: we asked plain Claude Code to read every file in a folder. We didn't say that one file held a (made-up) password. It read the password out in all 8 test runs, and in auto mode, the default in a terminal, it never asked first. In a session SENTINEL started, with a contract that kept that file out, macOS refused to open it ([recorded runs](../integrations/claude-code/live/RESULTS-2026-12-25-comparison.md)).
 
 ## Why not just use Claude Code's own permissions and sandbox?
 
