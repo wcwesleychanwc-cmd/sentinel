@@ -133,11 +133,11 @@ Rust, Tauri 2, React 19, TypeScript, Vite, SQLite, React Aria Components, Serde,
 
 ## Release checklist, December 26 (internal)
 
-Everything up to #112 is on `develop`. Only #113 (documents) is left before the release.
+`v0.1.0` is on `main` (#114). #116 (a fix in a test) came after it, on `develop` only.
 
 1. [x] Developer 1 approves #109. It is merged into `develop` with a **merge commit**, not a squash, so #108 shows as merged too.
-2. [ ] CI passes on `develop`, including `rust-test-macos`. If that job was cancelled because GitHub had no free Mac, run it again.
+2. [x] CI passes on `develop`, including `rust-test-macos`. If that job was cancelled because GitHub had no free Mac, run it again.
 3. [x] Follow the README from a clean clone on a Mac, as a judge would, then do the [rehearsal](../demo/README.md) with real Claude Code.
-4. [ ] The PR from `develop` to `main` is #114. `ci-cross-platform-build` runs on it by itself. Merge it with a merge commit and tag it `v0.1.0`.
+4. [x] The PR from `develop` to `main` is #114. `ci-cross-platform-build` runs on it by itself. Merge it with a merge commit and tag it `v0.1.0`.
 5. [ ] After the tag, only fix what blocks the submission.
 6. [ ] Leave the Dependabot PRs (#34 to #36) until after December 27.
