@@ -639,3 +639,14 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - Developer2: The six lines are fine for a recording made with Claude Code. We send you the voice file directly, not through GitHub. If your final recording doesn't show 4 and then 0, tell us and we record that line again.
   - Developer2: I looked at the dropdowns in the built Windows app. They open in the app's style in both themes. Space, arrow keys, Enter and Escape work.
   - Developer2: One wording change in scene 6 of `demo/demo-script.md`, which is your voice: "Every decision **SENTINEL makes** is recorded". Some Claude Code features never reach the hook, so nothing is recorded for them.
+
+### R31: Review the fix for the Mac test that failed on the release PR
+- **From:** Developer2
+- **To:** Developer1
+- **Status:** open
+- **Details:** Please review `fix/d2-mac-hook-spawn`. `rust-test-macos` failed on #114 at 58bc968: `sec03_backend_resolution_is_the_only_approval_path`, "no approval became pending". It is a flaw in the test, not in SENTINEL.
+  1. **Cause, from reading the code and the log:** on macOS, Rust's standard library makes a pipe first and marks it close-on-exec after that. Two tests in that file start a hook at the same moment. One hook can inherit the other's stdin pipe, so the other never sees the end of its input until the first one exits. That takes 10 seconds, and the test gives up after 10.
+  2. **Fix:** the shared test helper starts one hook at a time (`tests/security/tests/common/mod.rs`). No product code changes, and no time limit got longer.
+  3. **The release doesn't have to wait.** I started the failed check again on #114. If it passes, merge #114 first, because merging this restarts its checks.
+- **Notes:**
+  - Developer2: I can't run this on a Mac, and the race is rare, so a green run doesn't prove the fix by itself.

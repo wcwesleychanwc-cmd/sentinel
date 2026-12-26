@@ -24,6 +24,10 @@ pub const CONTRACT_ID: &str = "ctr_01J9Z3K8V0XQ7T5R2M4N6P8S0C";
 
 static N: AtomicU32 = AtomicU32::new(0);
 
+/// One hook starts at a time. macOS cannot create a close-on-exec pipe in one step, so a hook started in
+/// that gap would inherit another hook's stdin and keep it open: the other hook then waits for it to exit.
+static SPAWN: Mutex<()> = Mutex::new(());
+
 /// Path of the real hook binary. `SENTINEL_TEST_HOOK_BIN` overrides it (used for the mutation check).
 /// `CARGO_BIN_EXE_*` only exists inside the hook's own package, so this builds it and reads the path
 /// from cargo's JSON output.
@@ -88,7 +92,10 @@ pub fn run_hook_raw(
     if let Some(t) = token {
         c.env("SENTINEL_SESSION_TOKEN", t);
     }
-    let mut child = c.spawn().expect("spawn hook");
+    let mut child = {
+        let _one_at_a_time = SPAWN.lock().unwrap_or_else(|e| e.into_inner());
+        c.spawn().expect("spawn hook")
+    };
     let mut stdin_pipe = child.stdin.take().unwrap();
     let data = stdin.to_vec();
     // Written on a thread: a hook that exits early must not block the test on a full pipe.
