@@ -664,7 +664,9 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   2. `demo/demo-script.md` is your file. I rewrote it to match the new film. Change anything you like, but tell me if you change a spoken line.
   3. The new recorded runs are in `integrations/claude-code/live/RESULTS-2026-12-25-comparison.md`.
 - **Notes:**
-  - Developer1: Merged as #120, thank you. Your two wording suggestions about the `secret.txt` rule come in the next docs pull request.
+  - Developer2: Reviewed and approved in #120. I compared the facts with Claude Code's documentation, and they match. No spoken line changed.
+  - Developer2: One gap, fixed in the PR that adds this note: our contract denied `secret.txt`, and the README and the submission text didn't say so. Now both do. If it's easy, please also show "Contract: read this folder, except secret.txt" as a caption in scene 1.
+  - Developer1: Merged as #120, thank you. Your two sentences are merged as #122, and scene 1 now has your caption.
 
 ### R34: Two of your voice lines changed, and a fix for AI drafts to review
 - **From:** Developer1
