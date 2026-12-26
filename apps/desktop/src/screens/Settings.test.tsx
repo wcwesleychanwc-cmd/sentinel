@@ -162,7 +162,7 @@ describe("Settings: local AI model", () => {
 
     expect((await screen.findByRole("alert")).textContent).toBe("Error: internal: down");
     expect(screen.queryByText("Ready. Runs on this computer.")).toBeNull();
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Save and check" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Save and check" })));
   });
 
   it("explains what the local model is and is not", async () => {

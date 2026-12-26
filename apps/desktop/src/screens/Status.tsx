@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import type { AppStatus, CapabilityName, Transport } from "@sentinel/shared-types";
 import { Activity } from "../components/Activity";
 import { Icon } from "../components/Icon";
+import { allowsAnything } from "../contracts/allows";
 
 const UNVERIFIED_NOTE = "SENTINEL asks you before risky actions. Nothing here is verified protection yet.";
 const VERIFIED_NOTE =
@@ -42,7 +43,7 @@ export function Status({
         ]);
         const current = sessions[0];
         const live = verified && current?.state === "active" && current.provenance === "real" && current.enforcementLevel === "enforced";
-        if (active) setStep(live ? "live" : contracts.some(c => c.rules.some(r => r.enabled)) ? "start" : "contract");
+        if (active) setStep(live ? "live" : contracts.some(allowsAnything) ? "start" : "contract");
       } catch {
         if (active) setStep("unknown");
       } finally {

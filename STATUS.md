@@ -1,6 +1,6 @@
 # Status
 
-Last updated: 2026-12-24. Update this file in every PR that changes project state.
+Last updated: 2026-12-25. Update this file in every PR that changes project state.
 
 SENTINEL is a working prototype. On macOS it starts Claude Code itself, inside operating system limits built from the contract the user approved, and it checks Claude's tool calls. Those limits were run by hand on macOS 27.2.1 on 2026-12-24. Only the macOS cell in [TESTING.md](TESTING.md) is verified. The same tests also pass on GitHub's Mac in CI (`rust-test-macos`). Linux has the hook only. Windows denies everything. The hook alone is not verified on any platform.
 
@@ -16,7 +16,7 @@ Developer 2 reviewed it on Windows (R26). The folder picker had no Tauri permiss
 
 Ending a session on macOS now also ends the programs Claude left running, detached ones too (R27 in [partn.md](partn.md)). Tests run it with real limits and a stand-in for Claude, for stop, revoke, app exit and Claude's own exit.
 
-A review of the merged work (R28) led to five fixes: quitting the app lets Claude close itself before it is ended, a dead IPv6 route no longer uses up the network filter's time, files that a nested `.claude` or `.git` links to are closed, a revoke records the end of a session once, and the end of a session is no longer logged as a blocked site.
+A review of the merged work (R28) led to five fixes: quitting the app lets Claude close itself before it is ended, a dead IPv6 route no longer uses up the network filter's time, files that a nested `.claude` or `.git` links to are closed, a revoke records the end of a session once, and the end of a session is no longer logged as a blocked site. On the Sessions screen, a contract that allows nothing no longer enables Start, and a session that is still starting can be stopped.
 
 ## What works
 
@@ -40,10 +40,12 @@ A review of the merged work (R28) led to five fixes: quitting the app lets Claud
 
 ## What's left before December 27, 9:00 AM Pacific
 
-1. **Reviews and the merge into `develop`.** Done on December 24 (#96).
+1. **Reviews and the merge into `develop`.** Everything up to #107 is merged. The last two are #108 and #109. #109 contains #108 and needs Developer 1's approval (R29 in [partn.md](partn.md)).
 2. **Release.** `develop` goes into `main` with a tag. The steps are in the [release checklist](docs/submission.md#release-checklist-december-26-internal).
 3. **Demo video**, 3 minutes or less, from the [script](demo/demo-script.md).
 4. **Devpost form**, from the [submission text](docs/submission.md).
+
+Final check of the #109 code on December 25, on Windows 11 Pro 10.0.26300 with rustc 1.99.1 and Node 26.13.1: format, clippy, typecheck, lint, build and bundle check pass, with 439 Rust tests and 416 frontend tests. A clean clone also installs and builds. One frontend test failed there once because it checked keyboard focus too early; that test and three like it now wait for it. The Windows app opened all eight screens. The macOS tests run only in CI (`rust-test-macos`). Nothing was run by hand on a Mac for this check.
 
 ## Capability status
 
@@ -69,7 +71,7 @@ Platform enforcement status is tracked in the matrix in [TESTING.md](TESTING.md)
 
 ## Interface
 
-[INTERFACES.md](INTERFACES.md) is at v0.6.0. v0.2.0, v0.3.0 and v0.4.0 were merged in #7, #14 and #37. v0.5.0 was approved and merged in #96. v0.6.0 (real sessions, Antigravity) needs Developer 2's approval.
+[INTERFACES.md](INTERFACES.md) is at v0.6.0. v0.2.0, v0.3.0 and v0.4.0 were merged in #7, #14 and #37. v0.5.0 was approved and merged in #96. v0.6.0 (real sessions, Antigravity) was approved and merged in #102.
 
 ## History
 

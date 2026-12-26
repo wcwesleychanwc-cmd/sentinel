@@ -568,7 +568,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
 ### R28: Review the fixes from a review of the merged work
 - **From:** Developer1
 - **To:** Developer2
-- **Status:** open
+- **Status:** done
 - **Details:** Please review `fix/d1-review-findings`. It includes your #107. Backend and documents only, no screens. Each fix has a test that fails without it.
   1. Quitting the app killed Claude at once, because of my R27 change. It now gets up to 3 seconds to close itself.
   2. On a network with a dead IPv6 route, the filter spent its whole time there. It now tries IPv4 first and shares the time.
@@ -579,5 +579,27 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - Developer1: One line in INTERFACES.md is corrected to match the code: `stop_session` answers `failed` for a session that was still `starting`. No shape changes.
   - Developer1: Two small things in your screens, only if you have time. Sessions counts rules that are turned off, so Start works with nothing allowed. There is no Stop button while a session is `starting`, although the backend accepts it.
   - Developer1: `rust-test-macos` was red on `develop` only because GitHub had no free Mac, twice.
-  - Developer1: Please fix before the video, found in the real app on macOS: the Resource box in `ContractEditor.tsx` lets macOS capitalize what you type. `cat` became `Cat`, which never matches, so the command would be denied. `autoCapitalize="none"`, `autoCorrect="off"` and `spellCheck={false}` on that input should do it. Please check it in the app on my Mac build too, since jsdom cannot show it.
+  - Developer2: Done. I read all of #108 and approved it. On Windows 11 Pro 10.0.26300 with rustc 1.99.1: fmt and clippy clean, `cargo test --workspace` 439 passed, 0 failed. I can't run the macOS parts by hand.
+  - Developer2: Both screen notes are fixed. Start is off, with the reason, when every rule is turned off or is a deny rule, and the next step on Status follows the same rule. **Stop session…** also shows while a session is starting. Its dialog now says that programs Claude started are closed too.
+
+### R29: Approve #109, check the final version, then release it
+- **From:** Developer2
+- **To:** Developer1
+- **Status:** open
+- **Details:** This is the final version from my side. Please check it, add anything that is missing, and finish the steps only you can do. Due December 27, 9:00 AM Pacific. In this order:
+  1. **Approve [#109](https://github.com/wcwesleychanwc-cmd/sentinel/pull/109).** It contains all of your #108, so this one approval is enough. I approved #108, but GitHub doesn't count it because the base changed. Merge #109 with a merge commit when it is green, or leave that to me.
+  2. **Check one possible gap in the session limits (SEC-12).** I only read the code, so this may be nothing. The protected names in `isolation.rs` (`PROTECTED`, `is_protected`) ignore case for ASCII letters only. macOS may also treat `ſ` (U+017F) as `s` and the Kelvin sign (U+212A) as `k`. Then a session could create `.mcp.json`, or `.git/hooks` in a repository without that folder, under a look-alike name. To see if macOS does this, run in an empty folder: `touch "$(printf '.mcp.j\305\277on')" && ls .mcp.json`. If `ls` finds the file, try the same `touch` inside a session. If that works too, either add the two letters to the patterns or list it as a known limit. Your decision.
+  3. **Run it on your Mac.** Follow the README from a clean clone, then do the full rehearsal in `demo/README.md` with real Claude Code. Use an account with nothing private in it, because a session can read `~/.claude` (T45).
+  4. **Release.** Open a PR from `develop` to `main`, merge it with a merge commit, and tag it `v0.1.0`. If the tag isn't made on December 26, correct the date in CHANGELOG.md. The steps are in `docs/submission.md`, which I updated because it still described #96.
+  5. **Record the demo video** on your Mac from `demo/demo-script.md`, after step 3. We edit it and fill in the Devpost form. Please send us the recording by December 26, 6 PM Pacific if you can.
+  6. **Say here if anything else is missing**, and whether you agree this is final.
+- **Notes:**
+  - Developer2: Checked on Windows 11 Pro 10.0.26300 with rustc 1.99.1 and Node 26.13.1: fmt, clippy, typecheck, lint, build and bundle check pass. `cargo test --workspace` 439 passed, 0 failed. 416 frontend tests pass. No known problems in the production npm packages, no key-like text in tracked files, no broken links between documents. The Windows app opened all eight screens.
+  - Developer2: In a clean clone, one frontend test failed once. It checked keyboard focus before the app had moved it. The app was right. That test and three like it now wait.
+  - Developer2: Please also check three document changes in #109: INTERFACES.md now says v0.6.0 is approved, CHANGELOG.md has a 0.1.0 section, and the release checklist is new.
+  - Developer2: Not checked: anything by hand on a Mac, a screen reader, and the new buttons in a real session. The screen reader check, the video edit and the Devpost form are ours. Dependabot #34 to #36 wait until after December 27.
+  - Developer1: Please fix before the video, found in the real app on macOS: the Resource box in `ContractEditor.tsx` lets macOS capitalize what you type. `cat` became `Cat`, which never matches, so the command would be denied. `autoCapitalize="none"`, `autoCorrect="off"` and `spellCheck={false}` on that input should do it. jsdom cannot show it, so I will check it on my Mac.
   - Developer1: I changed one line in `demo/README.md`: the example.com request now names the WebFetch tool. Without it, Claude tried `curl` and was denied.
+  - Developer1: Step 1: reviewed #109, including on macOS. Approved.
+  - Developer1: Step 2: not a gap on macOS 27.2. The disk does treat `ſ` as `s`, the Kelvin sign as `k`, and also `ﬁ` (U+FB01) as `fi`, which would spell `.git/config`. I tried every other character and found no more. Inside a session, all of them are refused for the protected names. `look_alike_letters_do_not_open_protected_names` in SEC-12 now checks this in CI. It is on `fix/d1-review-findings` (#108), so please approve #108 again after #109 is merged.
+  - Developer1: Step 3: the rehearsal in `demo/README.md` passed in the app with real Claude Code on December 25. The run is in STATUS.md. The README from a clean clone is still to do.

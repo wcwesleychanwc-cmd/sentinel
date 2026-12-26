@@ -6,6 +6,7 @@ import { plural } from "../components/plural";
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
 import { Time } from "../components/Time";
 import { useReturnFocus } from "../components/useReturnFocus";
+import { allowsAnything } from "../contracts/allows";
 import { POLL_MS } from "./Approvals";
 
 const STATE_TEXT: Record<SessionState, string> = {
@@ -32,7 +33,7 @@ const FOLDER_HINT =
 const FOLDER_CONSEQUENCE =
   "Your current contract is for the old folder. Changing folders starts over with a contract that allows nothing.";
 const START_HINT = "Opens Claude in a Terminal window, inside limits built from your contract.";
-const STOP_CONSEQUENCE = "Claude is closed at once. Work it already saved stays.";
+const STOP_CONSEQUENCE = "Claude and any programs it started are closed. Work already saved stays.";
 const NO_CONTRACT = "You have no active contract. Create one on the Contracts screen first.";
 const NO_RULES =
   "This contract allows nothing yet, so Claude can't do anything. Create one on the Contracts screen first.";
@@ -107,6 +108,7 @@ export function Sessions({ transport, onOpenContracts, onFolderChanged }: { tran
   const typed = draft.trim();
   const unchanged = root !== undefined && typed === root;
   const hasRules = (contract?.rules.length ?? 0) > 0;
+  const allows = contract !== undefined && allowsAnything(contract);
   const folderDisabled = busy !== undefined || open;
   const earlier = sessions.slice(1, EARLIER_LIMIT + 1);
 
@@ -262,7 +264,7 @@ export function Sessions({ transport, onOpenContracts, onFolderChanged }: { tran
     if (!setupLoaded) return setupError === "" ? "Loading…" : "Start is off until the folder and contract can be read.";
     if (root === undefined) return "Choose a folder first.";
     if (contract === undefined) return NO_CONTRACT;
-    if (!hasRules) return NO_RULES;
+    if (!allows) return NO_RULES;
     if (current !== undefined && isOpen(current)) {
       return isKnownState(current.state)
         ? "A session is already open. Wait until it has stopped."
@@ -359,7 +361,7 @@ export function Sessions({ transport, onOpenContracts, onFolderChanged }: { tran
               <dt>Status</dt>
               <dd>Active</dd>
             </dl>
-            {!hasRules && <p>{NO_RULES}</p>}
+            {!allows && <p>{NO_RULES}</p>}
           </>
         )}
       </section>
@@ -388,7 +390,7 @@ export function Sessions({ transport, onOpenContracts, onFolderChanged }: { tran
           >
             {busy === "start" ? "Starting…" : "Start session"}
           </button>
-          {current?.state === "active" && (
+          {(current?.state === "active" || current?.state === "starting") && (
             <ConfirmControl
               label="Stop session…"
               busyLabel="Stopping…"
