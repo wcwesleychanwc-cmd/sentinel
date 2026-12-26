@@ -122,8 +122,8 @@ describe("Sessions: folder", () => {
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Change folder" }));
     await waitFor(() => expect(setWorkspace).toHaveBeenCalledWith({ workspaceRoot: "/ws/other" }));
-    expect(screen.getByText("Folder set. Now create a contract on the Contracts screen.")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Go to Contracts" }));
+    expect(await screen.findByText("Folder set. Now create a contract on the Contracts screen.")).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Go to Contracts" }));
     expect(onOpenContracts).toHaveBeenCalledTimes(1);
   });
 
@@ -256,6 +256,7 @@ describe("Sessions: stop and state", () => {
 
     act(() => emit({ type: "session_changed", payload: session({ state: "stopped", stoppedAt: "2026-12-20T10:30:00Z" }) }));
     expect(await screen.findByText("Stopped", { selector: ".status" })).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(screen.queryByRole("button", { name: "Stop session…" })).toBeNull();
   });
 
