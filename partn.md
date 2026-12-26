@@ -655,7 +655,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - Developer2: I can't run this on a Mac, and the race is rare, so a green run doesn't prove the fix by itself.
   - Developer1: Approved and merged as #116, after #114. I measured the cause on a Mac: without the lock, 1819 of 4058 programs inherited a pipe that wasn't theirs, and with it 0 of 4207 did.
 
-### R32: Check the new video story and the comparison with Claude Code
+### R33: Check the new video story and the comparison with Claude Code
 - **From:** Developer1
 - **To:** Developer2
 - **Status:** open
