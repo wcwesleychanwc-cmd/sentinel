@@ -87,6 +87,7 @@ describe("Sessions: folder", () => {
     const { transport } = sessionsTransport([]);
     const { container } = renderSessions(transport);
     const input = (await screen.findByLabelText("Folder Claude works in")) as HTMLInputElement;
+    expect(input.getAttribute("autocapitalize")).toBe("none");
     await waitFor(() => expect(input.value).toBe("/ws/demo"));
     expect(
       screen.getByText(

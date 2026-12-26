@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import type { EnforcementStatus, ProtectedSession, SecurityContract, SessionState, Transport } from "@sentinel/shared-types";
 import { ConfirmControl } from "../components/ConfirmControl";
 import { errorLine } from "../components/errorLine";
+import { EXACT_TEXT } from "../components/exactText";
 import { plural } from "../components/plural";
 import { ProvenanceBadge } from "../components/ProvenanceBadge";
 import { Time } from "../components/Time";
@@ -289,6 +290,7 @@ export function Sessions({ transport, onOpenContracts, onFolderChanged }: { tran
           <input
             id="folder-input"
             type="text"
+            {...EXACT_TEXT}
             value={draft}
             disabled={folderDisabled}
             aria-describedby="folder-hint"

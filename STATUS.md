@@ -16,7 +16,7 @@ Developer 2 reviewed it on Windows (R26). The folder picker had no Tauri permiss
 
 Ending a session on macOS now also ends the programs Claude left running, detached ones too (R27 in [partn.md](partn.md)). Tests run it with real limits and a stand-in for Claude, for stop, revoke, app exit and Claude's own exit.
 
-A review of the merged work (R28) led to five fixes: quitting the app lets Claude close itself before it is ended, a dead IPv6 route no longer uses up the network filter's time, files that a nested `.claude` or `.git` links to are closed, a revoke records the end of a session once, and the end of a session is no longer logged as a blocked site. On the Sessions screen, a contract that allows nothing no longer enables Start, and a session that is still starting can be stopped.
+A review of the merged work (R28) led to five fixes: quitting the app lets Claude close itself before it is ended, a dead IPv6 route no longer uses up the network filter's time, files that a nested `.claude` or `.git` links to are closed, a revoke records the end of a session once, and the end of a session is no longer logged as a blocked site. On the Sessions screen, a contract that allows nothing no longer enables Start, and a session that is still starting can be stopped. Boxes that need exact text, such as a rule's resource, no longer let macOS capitalize or correct it. That last fix was checked in the app on a Mac.
 
 ## What works
 
@@ -45,7 +45,7 @@ A review of the merged work (R28) led to five fixes: quitting the app lets Claud
 3. **Demo video**, 3 minutes or less, from the [script](demo/demo-script.md).
 4. **Devpost form**, from the [submission text](docs/submission.md).
 
-Final check of the #109 code on December 25, on Windows 11 Pro 10.0.26300 with rustc 1.99.1 and Node 26.13.1: format, clippy, typecheck, lint, build and bundle check pass, with 439 Rust tests and 416 frontend tests. A clean clone also installs and builds. One frontend test failed there once because it checked keyboard focus too early; that test and three like it now wait for it. The Windows app opened all eight screens. The macOS tests run only in CI (`rust-test-macos`). Nothing was run by hand on a Mac for this check.
+Final check of the #109 code on December 25, on Windows 11 Pro 10.0.26300 with rustc 1.99.1 and Node 26.13.1: format, clippy, typecheck, lint, build and bundle check pass, with 439 Rust tests and 417 frontend tests. A clean clone also installs and builds. One frontend test failed there once because it checked keyboard focus too early; that test and three like it now wait for it. The Windows app opened all eight screens. The macOS tests run only in CI (`rust-test-macos`). Nothing was run by hand on a Mac for this check.
 
 ## Capability status
 

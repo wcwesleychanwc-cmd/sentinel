@@ -129,6 +129,17 @@ describe("Contract editor: opening and agents", () => {
     expect(within(select).getByRole("option", { name: "Demo agent two" })).toBeTruthy();
   });
 
+  it("keeps the resource as typed: no capital letters or corrections from the system", async () => {
+    await renderContracts(fakeTransport());
+    await openEditor();
+    addRule();
+
+    const resource = screen.getByLabelText("Resource");
+    expect(resource.getAttribute("autocapitalize")).toBe("none");
+    expect(resource.getAttribute("autocorrect")).toBe("off");
+    expect(resource.getAttribute("spellcheck")).toBe("false");
+  });
+
   it("Cancel returns to the list and moves focus back to New contract", async () => {
     await renderContracts(fakeTransport());
     await openEditor();

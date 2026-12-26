@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from "react";
 import type { LocalModelState, LocalModelStatus, Transport } from "@sentinel/shared-types";
 import { errorLine } from "../components/errorLine";
+import { EXACT_TEXT } from "../components/exactText";
 import { Icon } from "../components/Icon";
 import { useReturnFocus } from "../components/useReturnFocus";
 import { CloudKeys } from "./CloudKeys";
@@ -113,6 +114,7 @@ function LocalModel({ transport }: { transport: Transport }) {
         <input
           id={endpointField}
           type="text"
+          {...EXACT_TEXT}
           value={endpoint}
           onChange={(e) => {
             typed.current = true;
@@ -125,6 +127,7 @@ function LocalModel({ transport }: { transport: Transport }) {
         <input
           id={modelField}
           type="text"
+          {...EXACT_TEXT}
           value={modelName}
           onChange={(e) => {
             typed.current = true;

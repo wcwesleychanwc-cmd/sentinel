@@ -44,6 +44,7 @@ describe("Settings: local AI model", () => {
     expect(await screen.findByText("Ready. Runs on this computer.")).toBeTruthy();
     expect(checkbox().checked).toBe(true);
     expect(field("Server address").value).toBe("http://127.0.0.1:11434");
+    for (const label of ["Server address", "Model name"]) expect(field(label).getAttribute("autocapitalize")).toBe("none");
     expect(field("Model name").value).toBe("synthetic-model");
   });
 

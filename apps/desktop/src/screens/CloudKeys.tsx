@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from "react";
 import type { CloudModelStatus, CloudProvider, Transport } from "@sentinel/shared-types";
 import { ConfirmControl } from "../components/ConfirmControl";
 import { errorLine } from "../components/errorLine";
+import { EXACT_TEXT } from "../components/exactText";
 import { COMPANY } from "../contracts/company";
 
 const PROVIDERS: CloudProvider[] = ["anthropic", "openai", "gemini"];
@@ -113,6 +114,7 @@ function Provider({
         <input
           id={modelField}
           type="text"
+          {...EXACT_TEXT}
           maxLength={100}
           placeholder={status?.modelName ?? "Default model"}
           value={model}
