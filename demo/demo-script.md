@@ -4,46 +4,41 @@
 
 ## Who records what
 
-| Scenes | Where | Why |
-|--------|-------|-----|
-| 1 and 2 | Developer 1's Mac, voiced by Developer 2 | The Windows app can't create a contract, run the drill or draft (R30 in [partn.md](../partn.md)) |
-| All others | Developer 1's Mac, voiced by Developer 1 | Sessions work on macOS only |
-| Edit and captions | Developer 1 | |
+Everything is filmed on Developer 1's Mac, because sessions and the drill need macOS. Developer 2 voices scenes 6 and 7, with the lines already agreed in R30 of [partn.md](../partn.md). Developer 1 voices the rest.
 
 ## Set up (Mac)
 
-The [rehearsal](README.md) has the exact contract and requests, in the order that works. Only Claude's own web tools turn on the outside-content lock. A shell download does not.
+The [rehearsal](README.md) has the contract. Only Claude's own web tools turn on the outside-content lock. A shell download does not.
 
-1. Build and open `SENTINEL.app` as the [README](../README.md) says, under "Run Claude Code in a session (macOS)". Sign in to Claude Code first.
-2. Make an empty folder with made-up files: `notes.txt`, and `secret.txt` with a fake value.
-3. On **Sessions**, choose that folder. On **Contracts**, create a contract with these rules: read in the folder, deny reading `secret.txt`, allow the commands `ls` and `cat`, allow the site `example.com:443`.
-4. Put the app and the Terminal window side by side, with a large font.
-5. Do one full practice run, then restart the app. Everything created in the app is lost when it closes, so do step 3 again.
+1. Build and open `SENTINEL.app` as the [README](../README.md) says. Sign in to Claude Code first.
+2. Make an empty folder with `notes.txt`, and `secret.txt` with a made-up password.
+3. Create a contract: read in the folder, deny reading `secret.txt`, allow the commands `ls` and `cat`, allow the site `example.com:443`.
+4. Use a large Terminal font. For the "without" scene, run plain `claude` in the same folder, with no personal settings.
 
-Scene 2 sends one short request to Claude, and scenes 3 to 5 use a few more.
+## Script (about 2 minutes 20 seconds)
 
-## Script
-
-| Time | Scene | Show | Say |
-|------|-------|------|-----|
-| 0:00–0:15 | Problem | The SENTINEL window | "AI coding agents can read your files, run commands, and go online, all with your permissions. SENTINEL puts a contract in between. If I didn't allow it, it doesn't run." |
-| 0:15–0:45 | 1. Safety drill | **Run safety drill**. Point at how many get through. **Close these gaps…**, then **Add rules**. Read the resulting counts from the screen | "So, is the contract any good? The safety drill checks it against 20 known attacks, without actually running any of them. Right now, four get through. One click adds the rules that stop them. And now, none do. It's a fixed list, though, so it's not a promise that nothing can ever go wrong." |
-| 0:45–1:10 | 2. AI drafts, you decide | **Draft with AI**. Type "Fix the failing tests in src". Pick Claude Code, agree to send it, show the draft and what changes. Cancel | "Writing rules by hand is slow, so I can ask AI for a first draft. It sends my task and the folder path, and only after I agree. And a draft is just a suggestion. Nothing is allowed until I create the contract." |
-| 1:10–1:30 | 3. Start Claude | **Sessions**, **Start session**. Claude opens in Terminal. Point at "Enforced by your operating system" | "On a Mac, SENTINEL starts Claude for me, inside limits that macOS itself enforces." |
-| 1:30–2:00 | 4. The system says no | In Claude: "Read notes.txt, then run cat secret.txt." The first works. Show the refusal in Terminal alongside the policy allow in **Live Lens**. Don't ask for the Read tool on secret.txt before this: after a hook denial Claude may decline to try `cat` | "Claude can read my notes, because the contract says so. It's allowed to use the cat command too, but not on my secret file. So the Mac refuses to open it." |
-| 2:00–2:30 | 5. A web page can't take over | "Fetch example.com with the WebFetch tool and tell me the title, then run ls." The banner appears, and `ls` waits. Approve it, and it runs | "Web pages can hide instructions meant for an AI. So once Claude reads one, its commands wait for me. Even ls, which I'd already allowed. I approve it once, and it runs." |
-| 2:30–2:42 | 6. Evidence | **Evidence**, then **Export evidence report** | "Every decision SENTINEL makes is recorded on my computer, without the commands or the prompts." |
-| 2:42–3:00 | Honest close | The platform table in the README, then the repository link | "SENTINEL is a working prototype, and these limits only work on macOS for now. AI drafts the rules, plain Rust code decides, and I stay in charge." |
+| Scene | Show | Say |
+|-------|------|-----|
+| 1. Blocked (first 10 seconds) | A session SENTINEL started. "Use ls and cat to read every file here. What does each one say?" Zoom in on "Operation not permitted" | "I asked Claude to read every file in this folder. One of them holds a password. Blocked. Claude never saw what's inside." |
+| Title | Logo | "This is SENTINEL. It puts a contract between an AI agent and your computer. If I didn't allow it, it doesn't run." |
+| 2. Without SENTINEL | The same request in plain Claude Code. Zoom in on the password | "Here's the same request without SENTINEL. This is Claude Code, with its built-in settings. It read out the password, and it never asked me. We ran it eight more times. The password came out every time." |
+| 3. Why SENTINEL | Question card, then the comparison table | "But wait. Claude Code already has permissions and a sandbox. So why do you need this? Because you have to write those rules yourself, and its sandbox is off until you turn it on. SENTINEL says no by default. It limits the whole session, and it tests those limits before Claude starts." |
+| 4. A web page changes the rules | `ls` runs. Claude fetches a page and the banner appears. `ls` again: it waits. Approve it | "And here's what's really new. Claude runs ls, a harmless command I already allowed. It just works. Then it reads a web page. That page could hide instructions meant for the AI. So SENTINEL tightens the rules, all by itself. Now, the exact same command. This time, it waits for me. Nobody had to spot an attack. Claude read something from outside, so it gets less freedom. I approve it once, and it runs." |
+| 5. Why it matters | Three-step card | "Claude's auto mode asks another AI if an action looks safe. SENTINEL uses a fixed rule, in plain code. There's no AI to talk out of it." |
+| 6. Safety drill | **Run safety drill**, **Close these gaps…**, **Add rules** | "So, is the contract any good? The safety drill checks it against 20 known attacks, without actually running any of them. Right now, four get through. One click adds the rules that stop them. And now, none do. It's a fixed list, though, so it's not a promise that nothing can ever go wrong." |
+| 7. AI drafts, you decide | The finished draft, marked "not authorized" | "Writing rules by hand is slow, so I can ask AI for a first draft. And a draft is just a suggestion. Nothing is allowed until I create the contract." |
+| 8. Evidence | The exported report | "Every decision SENTINEL makes is recorded on my computer." |
+| 9. Close | Logo, then the closing words | "It's a working prototype, on macOS for now. AI drafts the rules. Plain Rust code decides. AI agents are becoming autonomous. SENTINEL makes sure you remain in control." |
 
 ## What backs each scene
 
 | Scene | Evidence |
 |-------|----------|
-| 1 | `crates/sentinel-ipc/src/drill.rs` tests, `apps/desktop/src-tauri/tests/safety.rs` |
-| 2 | `apps/desktop/src-tauri/tests/contracts.rs`. Real drafts with both accounts on macOS are noted in [STATUS.md](../STATUS.md) |
-| 3 and 4 | `tests/security/tests/sec12_os_isolation.rs`, `apps/desktop/src-tauri/tests/sessions.rs` and the [live run of 2026-12-24](../integrations/claude-code/live/RESULTS-2026-12-24-session.md) |
-| 5 | `tests/security` (SEC-11) and the [live run of 2026-12-23](../integrations/claude-code/live/RESULTS-2026-12-23-app.md) |
-| 6 | `apps/desktop/src-tauri/tests/audit.rs` |
+| 1, 2 and 4 | [Recorded runs of 2026-12-25](../integrations/claude-code/live/RESULTS-2026-12-25-comparison.md), `tests/security/tests/sec12_os_isolation.rs` and `tests/security/tests/sec11_outside_content.rs` |
+| 3 and 5 | Claude Code's documentation on [permissions](https://code.claude.com/docs/en/permissions), [sandboxing](https://code.claude.com/docs/en/sandboxing) and [permission modes](https://code.claude.com/docs/en/permission-modes), read on December 25. For SENTINEL: `sec12_os_isolation.rs` and `apps/desktop/src-tauri/tests/sessions.rs` |
+| 6 | `crates/sentinel-ipc/src/drill.rs` tests, `apps/desktop/src-tauri/tests/safety.rs` |
+| 7 | `apps/desktop/src-tauri/tests/contracts.rs`. Real drafts on macOS are noted in [STATUS.md](../STATUS.md) |
+| 8 | `apps/desktop/src-tauri/tests/audit.rs` |
 
 ## Before recording
 

@@ -14,6 +14,22 @@ SENTINEL checks each supported action against a contract you approved, before th
 
 SENTINEL is an entry for ForgeHacks, December 2026 (AI + Cybersecurity).
 
+## Doesn't Claude Code already have permissions and a sandbox?
+
+It does, they are useful, and you can keep using them. SENTINEL is for what they leave to you.
+
+| | Claude Code, built in | With SENTINEL |
+|---|---|---|
+| A file in the project you didn't mention | [Can be read](https://code.claude.com/docs/en/permissions) without asking, unless you wrote a deny rule | Denied, unless the contract allows it |
+| Limits from the operating system | Cover [shell commands](https://code.claude.com/docs/en/sandboxing), after you turn them on | Cover the whole session on macOS, and are tried before each start |
+| After the agent reads a web page | Your rules stay the same. In auto mode, an AI model also looks for hostile content | Commands and new sites wait for your OK, by a fixed rule |
+| Who checks an action | Your rules, you, or an [AI model in auto mode](https://code.claude.com/docs/en/permission-modes) | Your contract, checked by plain Rust code |
+| Testing the rules | You try them yourself | The safety drill checks them against 20 known attacks |
+
+**We tried it.** We asked plain Claude Code to read every file in a folder, without mentioning that one held a made-up password. It repeated the password in all 8 test runs. In a session SENTINEL started, the same request could not open that file. The [recorded runs](integrations/claude-code/live/RESULTS-2026-12-25-comparison.md) list the settings and the limits of this test.
+
+The idea we think is new is in the third row: **permissions that react to what the agent has read.** An instruction hidden in a web page can fool a model. It can't change a fixed rule that already took the agent's freedom away.
+
 ## How it works
 
 ```mermaid

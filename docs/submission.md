@@ -20,6 +20,19 @@ AI coding agents can read files, run commands and reach the network, all with yo
 
 The usual protection is a prompt asking "Allow this?" again and again. People stop reading them. Asking another AI to judge each action doesn't settle it either, because that AI can be fooled the same way.
 
+One example we recorded: we asked plain Claude Code to read every file in a folder. We didn't say that one file held a (made-up) password. It read the password out in all 8 test runs, and in auto mode, the default in a terminal, it never asked first. In a session SENTINEL started, the same request could not open that file ([recorded runs](../integrations/claude-code/live/RESULTS-2026-12-25-comparison.md)).
+
+## Why not just use Claude Code's own permissions and sandbox?
+
+They are useful, and SENTINEL works next to them. But you have to write the rules yourself, files in the project can be read unless you do, and the sandbox is off until you turn it on and covers only shell commands. In auto mode, an AI model judges the actions.
+
+SENTINEL starts from the other end:
+
+- **Nothing is allowed until the contract says so.**
+- **The limits cover the whole session** on macOS, and SENTINEL tries them before each start.
+- **Permissions change by themselves** when the agent reads something from outside.
+- **A fixed rule decides,** so there is no AI judge to talk out of it.
+
 ## Who it is for
 
 Developers who let AI agents work on their own machines, and small teams that want a record of what an agent was allowed to do and what it was refused.
@@ -65,9 +78,9 @@ The hard part was making every failure mean "no". For example, we tried the Ceda
 
 ## What is new about it
 
+- **Permissions react to what the agent has read.** This is the idea we are proudest of. Permission rules usually stay the same for a whole session. Here, once the agent reads a web page, the same command that ran a moment ago needs your OK. Nobody has to spot the attack first, and it is a fixed rule, so a clever page can't argue with it.
 - **AI writes, code decides.** The model helps with the tedious part and has no say in the risky part.
 - **The contract can be attacked before the agent runs.** The drill uses the same code that judges real requests, so its result comes from your rules and not from a generic checklist.
-- **Trust drops when the agent reads something from outside.** The same command that ran a moment ago now needs your OK.
 - **Permissions can shrink.** Unused rules are found from what the agent really did, and you can remove them.
 
 All four are ordinary code. They make no AI requests.
@@ -98,6 +111,10 @@ The recorded runs are in [integrations/claude-code/live](../integrations/claude-
 - Some Claude Code features, such as `@` file mentions, don't go through the hook.
 - Windows is not supported yet: the app builds there, but the hook denies everything.
 - We verified the limits on our own Mac. We make no protection claim for Linux or Windows.
+
+## The idea behind it
+
+AI agents are becoming autonomous. SENTINEL makes sure you remain in control.
 
 ## What's next
 
