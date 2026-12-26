@@ -28,7 +28,7 @@ It does, they are useful, and you can keep using them. SENTINEL is for what they
 
 **We tried it.** We asked plain Claude Code to read every file in a folder, without mentioning that one held a made-up password. It repeated the password in all 8 test runs. In a session SENTINEL started, with a contract that kept that file out, macOS refused to open it. Claude Code can refuse it too, if you write that rule yourself. The [recorded runs](integrations/claude-code/live/RESULTS-2026-12-25-comparison.md) list the settings and the limits of this test.
 
-The idea we think is new is in the third row: **permissions that react to what the agent has read.** An instruction hidden in a web page can fool a model. It can't change a fixed rule that already took the agent's freedom away.
+The idea we think is new is in the third row. We call it **Adaptive Trust**: most permissions depend only on what an agent is allowed to do, and SENTINEL's also depend on what it has been exposed to. An instruction hidden in a web page can fool a model. It can't change a fixed rule that already took the agent's freedom away.
 
 ## How it works
 
