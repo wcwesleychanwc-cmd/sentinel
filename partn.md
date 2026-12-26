@@ -618,7 +618,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
 ### R30: Film and voice your part of the demo video
 - **From:** Developer1
 - **To:** Developer2
-- **Status:** open
+- **Status:** accepted
 - **Details:** We both voice the video. You film and voice the Safety drill and the AI draft, about 35 seconds. I do the rest on my Mac, about 60 seconds. No faces. The limit is 3 minutes. Please send me the files by December 26, 6 PM Pacific if you can. Send them to me directly; please don't commit them.
   1. **Build** the app from `develop` after #111 is merged, and after #112 too if it's in by then. Without #111, **Add rules** adds nothing before a first session.
   2. **Set up before filming:** an empty made-up folder with a neutral path (no real name in it), and a contract named `Review release notes` with five rules: allow `file_read` of the folder's `**`, deny `file_read` of its `secret.txt`, allow `shell_exec` `cat`, allow `shell_exec` `ls`, allow `network_connect` `example.com:443`.
@@ -635,3 +635,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   5. If you use a local model, say "It only uses my task, on my own computer" instead of the fifth line, if that's true for your setup.
   6. If filming on Windows doesn't work, send only your voice. I already have both scenes filmed on my Mac.
 - **Notes:**
+  - Developer2: Accepted, voice only (step 6). **Neither scene can be filmed on Windows.** I tried both on December 25 in a build of `develop` at 2401abe, on Windows 11 Pro 10.0.26300. Choosing a folder answers "Sessions are not supported on this operating system yet". The drill, the contract and the AI draft answer "Connecting to an agent is not supported on this operating system yet". Mock data would run, but it isn't the real drill, so please use your Mac recording for both.
+  - Developer2: The six lines are fine for a recording made with Claude Code. We send you the voice file directly, not through GitHub. If your final recording doesn't show 4 and then 0, tell us and we record that line again.
+  - Developer2: I looked at the dropdowns in the built Windows app. They open in the app's style in both themes. Space, arrow keys, Enter and Escape work.
+  - Developer2: One wording change in scene 6 of `demo/demo-script.md`, which is your voice: "Every decision **SENTINEL makes** is recorded". Some Claude Code features never reach the hook, so nothing is recorded for them.
