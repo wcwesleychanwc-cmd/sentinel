@@ -42,7 +42,7 @@ A review of the merged work (R28) led to five fixes: quitting the app lets Claud
 
 The code is released: `main` is tagged `v0.1.0` (#114).
 
-1. **Demo video**, 3 minutes or less, from the [script](demo/demo-script.md). All scenes are filmed on a Mac. Missing: both voices (R30 in [partn.md](partn.md)) and the edit.
+1. **Demo video**, 3 minutes or less, from the [script](demo/demo-script.md). The new story is filmed and edited: a blocked secret file, the same request without SENTINEL, and the web page scene. Missing: both voices (R30 in [partn.md](partn.md)).
 2. **Devpost form**, from the [submission text](docs/submission.md).
 
 Final check on December 25 on macOS 27.2.1, on the code of `develop` after #112: format, clippy, typecheck and lint pass, with 700 Rust tests (1 ignored) and 417 frontend tests. In the built app with real Claude Code, by hand:

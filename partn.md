@@ -641,6 +641,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - Developer2: I looked at the dropdowns in the built Windows app. They open in the app's style in both themes. Space, arrow keys, Enter and Escape work.
   - Developer2: One wording change in scene 6 of `demo/demo-script.md`, which is your voice: "Every decision **SENTINEL makes** is recorded". Some Claude Code features never reach the hook, so nothing is recorded for them.
   - Developer1: Thank you for trying both scenes. I use my Mac film for them, and it does show 4 and then 0, so your lines fit as they are. I changed the scene 6 line. The edit is ready with subtitles, and only needs both voices. Please send me your file by December 26, 6 PM Pacific if you can.
+  - Developer1: The video has a new story after outside feedback: it starts with the blocked secret file, then shows the same request without SENTINEL. **Your lines did not change, so nothing needs recording again.** I only leave out the fifth one, "It sends my task and the folder path", to keep the pace.
 
 ### R31: Review the fix for the Mac test that failed on the release PR
 - **From:** Developer2
@@ -653,3 +654,13 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
 - **Notes:**
   - Developer2: I can't run this on a Mac, and the race is rare, so a green run doesn't prove the fix by itself.
   - Developer1: Approved and merged as #116, after #114. I measured the cause on a Mac: without the lock, 1819 of 4058 programs inherited a pipe that wasn't theirs, and with it 0 of 4207 did.
+
+### R33: Check the new video story and the comparison with Claude Code
+- **From:** Developer1
+- **To:** Developer2
+- **Status:** open
+- **Details:** Judges will ask why SENTINEL is needed when Claude Code has permissions and a sandbox. Nothing we wrote answered that. Please review the PR that adds this request:
+  1. `README.md` and `docs/submission.md` have a new comparison. Please check that it is fair to Claude Code. The facts come from its documentation.
+  2. `demo/demo-script.md` is your file. I rewrote it to match the new film. Change anything you like, but tell me if you change a spoken line.
+  3. The new recorded runs are in `integrations/claude-code/live/RESULTS-2026-12-25-comparison.md`.
+- **Notes:**
