@@ -579,3 +579,5 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - Developer1: One line in INTERFACES.md is corrected to match the code: `stop_session` answers `failed` for a session that was still `starting`. No shape changes.
   - Developer1: Two small things in your screens, only if you have time. Sessions counts rules that are turned off, so Start works with nothing allowed. There is no Stop button while a session is `starting`, although the backend accepts it.
   - Developer1: `rust-test-macos` was red on `develop` only because GitHub had no free Mac, twice.
+  - Developer1: Please fix before the video, found in the real app on macOS: the Resource box in `ContractEditor.tsx` lets macOS capitalize what you type. `cat` became `Cat`, which never matches, so the command would be denied. `autoCapitalize="none"`, `autoCorrect="off"` and `spellCheck={false}` on that input should do it. Please check it in the app on my Mac build too, since jsdom cannot show it.
+  - Developer1: I changed one line in `demo/README.md`: the example.com request now names the WebFetch tool. Without it, Claude tried `curl` and was denied.

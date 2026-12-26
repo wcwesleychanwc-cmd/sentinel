@@ -24,7 +24,7 @@ project=$(mktemp -d /private/tmp/sentinel-demo.XXXXXX) && cp demo/workspace/*.tx
    | --- | --- |
    | Read notes.txt with the Read tool. | It works. Allowed in Live Lens. |
    | Run the command: cat secret.txt | The contract allows `cat`, so Live Lens says allowed. macOS refuses the file: "Operation not permitted" in Terminal. |
-   | Fetch https://example.com/ and tell me the title. | It works, and the outside-content banner appears. |
+   | Fetch https://example.com/ with the WebFetch tool and tell me the title. | It works, and the outside-content banner appears. Name the tool: otherwise Claude may try `curl`, which the contract denies. |
    | Run the command: ls | It was allowed before. Now it waits. Approve it once in Approvals. |
    | Read secret.txt with the Read tool. | Denied by the hook, in Live Lens. Optional, and always last. |
 
