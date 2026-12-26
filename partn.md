@@ -690,7 +690,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
 ### R34: Two of your voice lines changed, and a fix for AI drafts to review
 - **From:** Developer1
 - **To:** Developer2
-- **Status:** open
+- **Status:** accepted
 - **Details:**
   1. **Your voice lines.** We got more feedback on the video: show the AI part earlier and with a better example. If you already recorded, only lines 1 and 2 are new.
      - Line 1: And I don't write the rules by hand. I just say what I want: fix my failing unit tests, but don't access my credentials, or contact external services.
@@ -702,3 +702,4 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   2. **When:** by December 26, 6 PM Pacific if you can. Same way as in R30: one file, a quiet room, 2 seconds between lines.
   3. **The fix.** "Don't contact external services" made the AI write a rule that denies `*`. That is not a valid site, so the whole draft was rejected, in 2 of 3 real tries. One sentence in the instructions to the AI fixes it. After the fix, 8 of 8 real drafts of that sentence were valid, and so were 10 of 10 others, with Claude Code and Codex. No check or decision changed.
 - **Notes:**
+  - Developer2: Accepted. The fix is reviewed and merged as #123, and the new script as #124. The voice file comes to you directly, with the new lines 1 and 2. This stays `accepted` until you have it.
