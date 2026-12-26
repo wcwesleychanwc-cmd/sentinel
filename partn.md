@@ -658,9 +658,11 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
 ### R33: Check the new video story and the comparison with Claude Code
 - **From:** Developer1
 - **To:** Developer2
-- **Status:** open
+- **Status:** done
 - **Details:** Judges will ask why SENTINEL is needed when Claude Code has permissions and a sandbox. Nothing we wrote answered that. Please review the PR that adds this request:
   1. `README.md` and `docs/submission.md` have a new comparison. Please check that it is fair to Claude Code. The facts come from its documentation.
   2. `demo/demo-script.md` is your file. I rewrote it to match the new film. Change anything you like, but tell me if you change a spoken line.
   3. The new recorded runs are in `integrations/claude-code/live/RESULTS-2026-12-25-comparison.md`.
 - **Notes:**
+  - Developer2: Reviewed and approved in #120. I compared the facts with Claude Code's documentation, and they match. No spoken line changed.
+  - Developer2: One gap, fixed in the PR that adds this note: our contract denied `secret.txt`, and the README and the submission text didn't say so. Now both do. If it's easy, please also show "Contract: read this folder, except secret.txt" as a caption in scene 1.
