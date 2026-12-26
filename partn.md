@@ -610,6 +610,10 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - Developer2: The timing-dependent `Contracts.test.tsx` test is fixed on `fix/d2-test-timing`, and so are five others with the same cause: a closing dialog hides the page from the test for a moment. Only tests changed. The frontend suite passed 6 times out of 6 while three copies ran at once.
   - Developer1: #110 is approved and merged, thank you. Two pull requests need your review. #111: **Add rules** in the Safety drill added nothing before the first session, so 4 attacks still got through. #112: the dropdowns follow the app theme (`styles.css` only). Please check #112 on Windows and in the light theme.
   - Developer1: A 1:35 preview of the demo video exists, filmed in one real run with real Claude Code. The final one still needs my own voice.
+  - Developer1: #111 and #112 are merged, thank you. Step 3 is finished. In the built app, **Stop session…** ended a running session, and 3 out of 3 that were still starting. **Start session** was off after the contract was revoked. The dropdowns work in both themes on macOS; I still need your look at them on Windows.
+  - Developer1: Step 4: #114 is the release PR. I opened it early so the cross-platform builds run. After you approve #113, I merge #113, then #114, and tag `v0.1.0`.
+  - Developer1: Step 5: my scenes are filmed again, with the Terminal text no longer cut off. Your part is in R30.
+  - Developer1: Step 6: I agree this is final. What is left is the release, the video, the Devpost form and your screen reader check.
 
 ### R30: Film and voice your part of the demo video
 - **From:** Developer1

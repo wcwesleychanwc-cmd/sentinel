@@ -34,16 +34,25 @@ A review of the merged work (R28) led to five fixes: quitting the app lets Claud
 - On Linux and Windows, a link swapped in after the check can still escape the workspace. The test for it is kept and ignored there.
 - Outside macOS sessions, the session is simulated. Claude started by hand, with the hook registered by hand, is simulated, and only the hook checks it.
 - Small local models often write an invalid draft, which SENTINEL rejects. Two were tried through LM Studio.
-- Drafting with Claude Code or Codex has not been tried in the app window, only in a browser against the real backend.
+- Drafting with Codex has not been tried in the app window, only in a browser against the real backend. Drafting with Claude Code has.
 - Windows: the app builds, but the hook denies everything.
 - An MCP gateway is outside this release. Optional cloud drafting has no successful real-key run. See [TASKS.md](TASKS.md).
 
 ## What's left before December 27, 9:00 AM Pacific
 
-1. **Reviews and the merge into `develop`.** Everything up to #107 is merged. The last two are #108 and #109. #109 contains #108 and needs Developer 1's approval (R29 in [partn.md](partn.md)).
+1. **Reviews and the merge into `develop`.** Everything up to #112 is merged. #113 (final documents) needs Developer 2's approval.
 2. **Release.** `develop` goes into `main` with a tag. The steps are in the [release checklist](docs/submission.md#release-checklist-december-26-internal).
-3. **Demo video**, 3 minutes or less, from the [script](demo/demo-script.md).
+3. **Demo video**, 3 minutes or less, from the [script](demo/demo-script.md). The Mac scenes are filmed. Missing: both voices, and Developer 2's scenes (R30 in [partn.md](partn.md)).
 4. **Devpost form**, from the [submission text](docs/submission.md).
+
+Final check on December 25 on macOS 27.2.1, on the code of `develop` after #112: format, clippy, typecheck and lint pass, with 700 Rust tests (1 ignored) and 417 frontend tests. In the built app with real Claude Code, by hand:
+
+- The whole demo ran in one go: the drill went from 4 attacks getting through to 0, Claude Code drafted a contract in the app window, `cat secret.txt` was refused by macOS, `ls` waited for approval after a web page was read, and the report exported.
+- **Stop session…** ended a running session, and three out of three sessions that were still starting. No SENTINEL session process was left.
+- **Start session** was off, with the reason, after the contract was revoked.
+- The new dropdowns open in the app's style in both themes.
+
+Not checked: a screen reader, and the dropdowns on Windows.
 
 Final check of the #109 code on December 25, on Windows 11 Pro 10.0.26300 with rustc 1.99.1 and Node 26.13.1: format, clippy, typecheck, lint, build and bundle check pass, with 439 Rust tests and 417 frontend tests. A clean clone also installs and builds. One frontend test failed there once because it checked keyboard focus too early; that test and three like it now wait for it. The Windows app opened all eight screens. The macOS tests run only in CI (`rust-test-macos`). Nothing was run by hand on a Mac for this check.
 
