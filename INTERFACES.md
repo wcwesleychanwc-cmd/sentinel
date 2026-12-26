@@ -2,7 +2,7 @@
 
 Single source of truth for the frontend and backend contract. If code and this file disagree, fix the code or open a shared-interface PR.
 
-- **schemaVersion:** `0.6.0` (proposed, needs approval from both developers). v0.2.0 was approved in PR #7
+- **schemaVersion:** `0.6.0` (approved by both developers and merged in PR #102). v0.2.0 was approved in PR #7
 - **Versioning:** semantic versioning. Additive changes (new optional field, new enum value, new operation) are a minor bump. Breaking changes (removed or renamed field, changed meaning, changed required status) are a major bump and need both developers' sign-off. Consumers must treat unknown enum values as deny or unsupported (fail closed).
 - **Ownership:** changes need both developers' approval via PR. Developer 1 has final say on security semantics.
 
@@ -379,7 +379,7 @@ Request and response are JSON objects. Optional fields are marked `?`.
 | set_workspace | `{ workspaceRoot }`, the absolute path of an existing folder | WorkspaceStatus with the resolved path. The agent binding is renewed so earlier drafts are rejected. The current contract is replaced by one with no rules, which denies everything, because rules name paths in the old folder. Refused while a session is `starting`, `active` or `stopping` | invalid_argument, conflict, internal |
 | list_sessions | `{}` | ProtectedSession[], newest first. The first one is the current session | internal |
 | start_session | `{ agentId, contractId, workspaceRoot }` | ProtectedSession in state `starting`, or `failed` with error | not_found, contract_invalid, enforcement_unavailable, unsupported_platform, invalid_argument, conflict (a session is already running) |
-| stop_session | `{ sessionId }` | ProtectedSession in state `stopping` | not_found, session_state_invalid |
+| stop_session | `{ sessionId }` | ProtectedSession in state `stopping`, or `failed` if it was still `starting` | not_found, session_state_invalid |
 | list_approvals | `{ status?, sessionId? }` | ApprovalRequest[] | invalid_argument |
 | resolve_approval | `{ approvalId, resolution }`. resolution is `approve` or `deny` | ApprovalRequest with final status | not_found, conflict, approval_expired |
 | revoke_permissions | `{ contractId, ruleIds? }`. Omit `ruleIds` to revoke the whole contract. `ruleIds` must name `allow` rules; an empty list, or any `deny` or `require_approval` rule, gives `invalid_argument`. Whole-contract revoke is unaffected | `{ contract, revokedRuleIds }`. Applies to the next ActionRequest. Revoking the whole contract also stops every active session using it (each goes to `stopping`). Revoking file access stops the managed session, as does adding a file restriction through the drill. Other named revokes leave it running. Revoked rules deny from the next ActionRequest | not_found, conflict, invalid_argument |

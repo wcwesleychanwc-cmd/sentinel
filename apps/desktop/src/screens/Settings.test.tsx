@@ -44,6 +44,7 @@ describe("Settings: local AI model", () => {
     expect(await screen.findByText("Ready. Runs on this computer.")).toBeTruthy();
     expect(checkbox().checked).toBe(true);
     expect(field("Server address").value).toBe("http://127.0.0.1:11434");
+    for (const label of ["Server address", "Model name"]) expect(field(label).getAttribute("autocapitalize")).toBe("none");
     expect(field("Model name").value).toBe("synthetic-model");
   });
 
@@ -162,7 +163,7 @@ describe("Settings: local AI model", () => {
 
     expect((await screen.findByRole("alert")).textContent).toBe("Error: internal: down");
     expect(screen.queryByText("Ready. Runs on this computer.")).toBeNull();
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Save and check" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Save and check" })));
   });
 
   it("explains what the local model is and is not", async () => {

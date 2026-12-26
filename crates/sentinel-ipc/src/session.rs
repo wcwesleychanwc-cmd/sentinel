@@ -1,4 +1,4 @@
-//! The simulated session every host uses until there is a session lifecycle. Not Unix only: the desktop app builds on Windows.
+//! The simulated session a host uses when SENTINEL did not start the agent itself. Not Unix only: the desktop app builds on Windows.
 
 use sentinel_types::{
     EnforcementStatus, Platform, ProtectedSession, Provenance, SecurityContract, SessionState,

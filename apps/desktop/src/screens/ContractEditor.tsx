@@ -9,6 +9,7 @@ import type {
 } from "@sentinel/shared-types";
 import { ConfirmControl } from "../components/ConfirmControl";
 import { errorLine } from "../components/errorLine";
+import { EXACT_TEXT } from "../components/exactText";
 import { useReturnFocus } from "../components/useReturnFocus";
 import {
   addRule,
@@ -147,6 +148,7 @@ function RuleGroup({
         <input
           id={`${id}-resource`}
           type="text"
+          {...EXACT_TEXT}
           value={rule.resource}
           onChange={(e) => onChange({ resource: e.target.value })}
           {...link}

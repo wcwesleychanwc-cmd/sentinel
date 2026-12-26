@@ -527,6 +527,30 @@ fn what_could_switch_off_the_hook_is_never_writable() {
     b.cannot("echo x > cfg/settings.json");
     b.cannot("echo x > dot/claude.md");
     b.cannot("mv cfg other");
+
+    // Also a link inside a protected folder further down, and one whose target is not there yet.
+    let b = Box12::new(&RW);
+    put(&b.ws.join("real/settings.json"), "{}");
+    put(&b.ws.join("scripts/hook"), "x");
+    for dir in ["sub/.claude", "sub/.git/hooks"] {
+        std::fs::create_dir_all(b.ws.join(dir)).unwrap();
+    }
+    let link = |to: &str, at: &str| symlink(to, b.ws.join(at)).unwrap();
+    link("../../real/settings.json", "sub/.claude/settings.json");
+    link("../../later.json", "sub/.claude/settings.local.json");
+    link("../../../scripts/hook", "sub/.git/hooks/pre-commit");
+    link("../../ok.txt", "sub/.git/other");
+    for script in [
+        "echo x > sub/.claude/settings.json",
+        "echo x > real/settings.json",
+        "mv real other",
+        "echo x > sub/.claude/settings.local.json",
+        "echo x > later.json",
+        "echo x > scripts/hook",
+    ] {
+        b.cannot(script);
+    }
+    b.can("echo x > ok.txt && echo x > real/another.json");
 }
 
 #[test]

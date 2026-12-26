@@ -528,7 +528,7 @@ describe("App: outside-content lock banner", () => {
     fireEvent.click(screen.getByRole("button", { name: "Clear…" }));
     const dialog = await screen.findByRole("alertdialog");
     expect(within(dialog).getByText("Clear the outside-content lock?")).toBeTruthy();
-    expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(document.activeElement).toBe(within(dialog).getByRole("button", { name: "Cancel" })));
     expect(dialog.getAttribute("aria-describedby")).toBeTruthy();
     expect(
       within(dialog).getByText(

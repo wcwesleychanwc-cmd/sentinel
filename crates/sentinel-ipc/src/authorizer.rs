@@ -486,7 +486,7 @@ impl Authorizer {
     /// Revokes allow rules (`rule_ids`) or the whole contract (`None`), through
     /// `sentinel_contracts::revoke_permissions`. On success the narrower contract replaces the old one before
     /// this returns, so the next `authorize` sees it. An error changes nothing. A whole-contract revoke also
-    /// moves the simulated session to `stopping`, so every later request is denied, and denies every pending or
+    /// moves the session to `stopping`, so every later request is denied, and denies every pending or
     /// approved-but-unused approval of that session at once (their waiters answer a deny). A request that has
     /// already been evaluated and is not waiting on an approval keeps the answer it got.
     /// The caller records the audit event: this method only changes state.

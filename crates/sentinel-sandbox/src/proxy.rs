@@ -334,24 +334,30 @@ fn dial(host: &str, port: u16) -> Result<TcpStream, Refusal> {
         .collect();
     // Asking for `localhost` or an address by number is asking for exactly that.
     let named = host != "localhost" && host.parse::<Ipv4Addr>().is_err();
-    let usable: Vec<SocketAddr> = found
+    let mut usable: Vec<SocketAddr> = found
         .into_iter()
         .filter(|a| !named || !is_local(a.ip()))
         .collect();
     if usable.is_empty() {
         return Err(Refusal::Forbidden);
     }
-    let deadline = Instant::now() + CONNECT_TIME;
-    for address in usable {
-        let left = deadline.saturating_duration_since(Instant::now());
-        if left.is_zero() {
-            break;
-        }
-        if let Ok(stream) = TcpStream::connect_timeout(&address, left) {
-            return Ok(stream);
-        }
-    }
-    Err(Refusal::BadGateway)
+    // Some networks offer IPv6 and then drop it.
+    usable.sort_by_key(SocketAddr::is_ipv6);
+    connect_any(&usable, CONNECT_TIME).ok_or(Refusal::BadGateway)
+}
+
+/// Each address gets an equal share of the time left, so a silent one cannot use it all.
+fn connect_any(addresses: &[SocketAddr], within: Duration) -> Option<TcpStream> {
+    let deadline = Instant::now() + within;
+    (1..=addresses.len())
+        .rev()
+        .zip(addresses)
+        .find_map(|(waiting, address)| {
+            let left = deadline.saturating_duration_since(Instant::now());
+            let share = left / u32::try_from(waiting).ok()?;
+            // A zero timeout is an error, not a panic.
+            TcpStream::connect_timeout(address, share).ok()
+        })
 }
 
 fn serve(shared: &Shared, id: u64, mut client: TcpStream) {
@@ -454,6 +460,16 @@ fn relay(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_silent_address_leaves_time_for_the_next() {
+        let open = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        // Reserved for documentation: nothing answers there.
+        let silent = "192.0.2.1:9".parse().unwrap();
+        let addresses = [silent, open.local_addr().unwrap()];
+        let stream = connect_any(&addresses, Duration::from_secs(1)).unwrap();
+        assert_eq!(stream.peer_addr().unwrap(), addresses[1]);
+    }
 
     #[test]
     fn local_addresses() {

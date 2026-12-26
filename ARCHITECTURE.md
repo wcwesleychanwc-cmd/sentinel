@@ -82,7 +82,7 @@ Anything on the untrusted side may send requests. None of it can set a PolicyDec
 
 | Platform | Candidate mechanisms | Status |
 |----------|----------------------|--------|
-| macOS | Claude Code hook for tool authorization. OS-level limits from a `sandbox-exec` profile for sessions SENTINEL starts, with an egress proxy and a start check. Built; verified locally on macOS 27.2.1 (2026-12-24), not in CI | Enforcement verified (manual run) |
+| macOS | Claude Code hook for tool authorization. OS-level limits from a `sandbox-exec` profile for sessions SENTINEL starts, with an egress proxy and a start check. Built; verified locally on macOS 27.2.1 (2026-12-24) and tested in CI (`rust-test-macos`) | Enforcement verified. The run with real Claude is manual |
 | Linux | Claude Code hook only. Filesystem and process confinement via kernel features (Landlock or similar) is researched, not built | Unverified |
 | Windows native | Claude Code hook. Process confinement (job objects or AppContainer-style), feasibility TBD. May be advisory-only | Unverified |
 | Windows WSL2 | Protected sessions run inside a WSL2 Linux environment and reuse the Linux mechanisms. Depends on WSL2 being present | Unverified |

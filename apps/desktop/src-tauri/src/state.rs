@@ -1,4 +1,4 @@
-//! The three approval commands as plain functions, so tests need no webview. The Rust backend decides;
+//! The backend commands as plain functions, so tests need no webview. The Rust backend decides;
 //! the frontend only asks. Every failure is an `ErrorEnvelope` whose message never echoes the input.
 
 use std::path::{Path, PathBuf};
@@ -325,7 +325,7 @@ impl AppState {
     }
 
     /// Revokes allow rules or the whole contract. It applies from the next ActionRequest. A whole revoke also
-    /// stops the simulated session and denies its waiting approvals. The result is recorded as a `contract` event
+    /// stops the session and denies its waiting approvals. The result is recorded as a `contract` event
     /// (and a `session` event for a whole revoke). Revoking only narrows access, so if recording fails the
     /// revoke still stands and a line without content goes to stderr.
     pub fn revoke_permissions(
@@ -354,7 +354,8 @@ impl AppState {
         );
         let _ = audit.record(&attributed(&session, revoked));
         if req.rule_ids.is_none() || changes_files(&response.contract, &response.revoked_rule_ids) {
-            if session.state == SessionState::Stopping {
+            // A real session is still running: `finish` records its end.
+            if session.state == SessionState::Stopping && session.provenance != Provenance::Real {
                 let _ = audit.record(&session_stopped_event(&session, &now));
                 self.sessions.changed(&session);
             }

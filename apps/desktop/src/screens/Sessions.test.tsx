@@ -87,6 +87,7 @@ describe("Sessions: folder", () => {
     const { transport } = sessionsTransport([]);
     const { container } = renderSessions(transport);
     const input = (await screen.findByLabelText("Folder Claude works in")) as HTMLInputElement;
+    expect(input.getAttribute("autocapitalize")).toBe("none");
     await waitFor(() => expect(input.value).toBe("/ws/demo"));
     expect(
       screen.getByText(
@@ -164,6 +165,21 @@ describe("Sessions: contract and start", () => {
     expect((screen.getByRole("button", { name: "Start session" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it.each([
+    ["turned off", { enabled: false }],
+    ["a deny rule", { effect: "deny" as const }],
+  ])("keeps Start off when every rule is %s, and still asks before a folder change", async (_name, change) => {
+    const only = contract(2);
+    const { transport } = sessionsTransport([], 2, {
+      listContracts: vi.fn(async () => [{ ...only, rules: only.rules.map((rule) => ({ ...rule, ...change })) }]),
+    });
+    renderSessions(transport);
+    expect(await screen.findAllByText(/This contract allows nothing yet/)).toHaveLength(2);
+    expect((screen.getByRole("button", { name: "Start session" }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByLabelText("Folder Claude works in"), { target: { value: "/ws/other" } });
+    expect(screen.getByRole("button", { name: "Use this folder…" })).toBeTruthy();
+  });
+
   it("says there is no active contract when the list has none", async () => {
     const { transport } = sessionsTransport([], 7, { listContracts: vi.fn(async () => []) });
     renderSessions(transport);
@@ -231,7 +247,7 @@ describe("Sessions: stop and state", () => {
     renderSessions(transport);
     fireEvent.click(await screen.findByRole("button", { name: "Stop session…" }));
     const dialog = await screen.findByRole("alertdialog");
-    expect(within(dialog).getByText("Claude is closed at once. Work it already saved stays.")).toBeTruthy();
+    expect(within(dialog).getByText("Claude and any programs it started are closed. Work already saved stays.")).toBeTruthy();
     expect(stopSession).not.toHaveBeenCalled();
 
     fireEvent.click(within(dialog).getByRole("button", { name: "Stop session" }));
@@ -240,6 +256,18 @@ describe("Sessions: stop and state", () => {
 
     act(() => emit({ type: "session_changed", payload: session({ state: "stopped", stoppedAt: "2026-12-20T10:30:00Z" }) }));
     expect(await screen.findByText("Stopped", { selector: ".status" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Stop session…" })).toBeNull();
+  });
+
+  it("stops a session that is still starting", async () => {
+    const error = { code: "session_state_invalid" as const, message: "The session was stopped before Claude started." };
+    const stopSession = vi.fn(async () => session({ state: "failed", error }));
+    const { transport } = sessionsTransport([session({ state: "starting" })], 7, { stopSession });
+    renderSessions(transport);
+    fireEvent.click(await screen.findByRole("button", { name: "Stop session…" }));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Stop session" }));
+    expect(await screen.findByText(error.message, { selector: ".notice-error" })).toBeTruthy();
+    expect(stopSession).toHaveBeenCalledWith({ sessionId: SESSION });
     expect(screen.queryByRole("button", { name: "Stop session…" })).toBeNull();
   });
 
