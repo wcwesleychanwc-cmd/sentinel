@@ -303,6 +303,7 @@ describe("Contract editor: create", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Create" }));
 
     expect(await screen.findByText("Created Synthetic ops contract (saved). Status: active.")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(transport.createContract).toHaveBeenCalledTimes(1);
     expect(transport.createContract).toHaveBeenCalledWith(
       expect.objectContaining({ agentId: "agt_one", name: "Synthetic ops contract", userConfirmed: true }),
