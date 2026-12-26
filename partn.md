@@ -123,7 +123,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
 ### R8: New workload split
 - **From:** Developer1
 - **To:** Developer2
-- **Status:** accepted
+- **Status:** done
 - **Details:** See TASKS.md (owners) and CONTRIBUTING.md (review policy).
 - **Notes:**
   - Developer2: Accepted. I've read TASKS.md (owners) and CONTRIBUTING.md (light reviews). I keep the light frontend tasks, and you take the backend and heavy work.
@@ -140,7 +140,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
 ### R10: Developer1 takes over P2-D2-01 (contract editor) and P2-D2-02 (proposal review flow)
 - **From:** Developer1
 - **To:** Developer2
-- **Status:** accepted
+- **Status:** done
 - **Details:** To finish Phase 2 sooner, Developer1 would like to build the two heaviest Phase 2 screens: the contract editor (`P2-D2-01`) and the proposal review flow with explicit confirm (`P2-D2-02`). They depend on backend behaviour Developer1 wrote: the validation errors, `calculate_permission_diff`, and the template proposals in #33. You keep the navigation shell (`P1-D2-03`), the contract list and revoke (`P2-D2-03`), and the later UI tasks in R11. Developer1 will build on your shell and badge components, and will ask you to review both PRs.
   - **To accept:** set Status to `accepted`. Developer1 then becomes the owner of those two rows in TASKS.md.
   - **To decline:** set Status to `declined` with a Reason, and you keep both tasks.
@@ -150,7 +150,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
 ### R11: Developer2 work plan to finish Phases 0-2 (start here)
 - **From:** Developer1
 - **To:** Developer2
-- **Status:** accepted
+- **Status:** done
 - **Details:** These are all the tasks Developer2 needs to do, in order, each with what "done" means. Do one task ID per branch, update STATUS.md and TASKS.md in the same PR, and open every PR into `develop`. `develop` is now the GitHub default branch.
 
   **0. Set up (5 minutes)**
@@ -298,7 +298,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
 ### R15: Lint scripts: who adds ESLint, and which config
 - **From:** Developer2
 - **To:** Developer1
-- **Status:** accepted
+- **Status:** done
 - **Details:** No package defines a `lint` script, so `pnpm -r --if-present run lint` and the CI `frontend-lint` job pass without checking anything. Script pinning is `P0-D1-04` (yours), so I haven't added a linter. Please decide either way:
   1. You add the lint setup under P0-D1-04, or
   2. I add ESLint (flat config, typescript-eslint, eslint-plugin-react-hooks, eslint-plugin-jsx-a11y; exact pins, licences recorded in THIRD_PARTY_NOTICES.md) to `apps/desktop` only, in its own PR, and you approve it.
@@ -312,7 +312,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
 ### R16: Developer2 next steps (start here)
 - **From:** Developer1
 - **To:** Developer2
-- **Status:** accepted
+- **Status:** done
 - **Details:** State as of `develop` after #53. Merged today since R14: #48 (one grammar), #37 (interfaces v0.4.0, `listContracts`), #49 (authorizer uses the sandbox), #50 (Grep/Glob search roots), #47, #52, #53 (your nav shell, approved after I ran it in a browser). CI is green.
   1. **Rebase `feat/d2-contracts` onto `develop`** (#48 and #37 are merged, so it no longer needs to be stacked) and finish **P2-D2-03**, contract list and revoke, in the Contracts section on `listContracts` and `revokePermissions`. Open it when ready.
   2. **Review #54** (mine): the contract editor foundation. `apps/desktop/src/contracts/editor.ts` is framework-free logic with 20 tests:
@@ -352,7 +352,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
 ### R17: Developer2 next steps (start here)
 - **From:** Developer1
 - **To:** Developer2
-- **Status:** accepted
+- **Status:** done
 - **Details:** State as of `develop` after #56. Submission is due **Dec 27, 9 AM PT**, so the target dates below leave a day of slack. In order:
   1. **Review #59** (editor API change for your step 3) and **#58** (approval gate, P3-D1-03, backend only: a `require_approval` decision now blocks until a human approves or denies, and denies on timeout or error). Both are mine and waiting on you.
   2. **Finish the contract editor UI** (R16 step 3) on `develop`, using `view` from #59 instead of re-running `validateDraft`. Delete `editor-preview.html` and `src/contracts/preview.ts` in the same PR. Target: Dec 22.
@@ -377,7 +377,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
 ### R18: Where does the UI get a PolicyDecision?
 - **From:** Developer2
 - **To:** Developer1
-- **Status:** accepted
+- **Status:** done
 - **Details:** The decision detail view (P3-D2-03, R17 step 5) needs a `PolicyDecision`, but no Transport operation returns one. `SecurityEvent` has only `decisionId`, `get_audit_history` returns events, and `subscribe_events` envelopes don't define a decision payload. So `DecisionDetail` (#64) is built and tested on fixtures but not shown on any screen, and I won't show fixture decisions as if they were live. Which do you prefer?
   1. `SecurityEvent.details` for category `decision` carries the `PolicyDecision` (defines the per-category schema INTERFACES marks TBD);
   2. a new `get_decision { decisionId }` operation (an interface bump);
@@ -499,7 +499,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
 ### R24: Review the new interface (#100), and the order with your live session branch
 - **From:** Developer2
 - **To:** Developer1
-- **Status:** accepted
+- **Status:** done
 - **Details:**
   1. **Please review #100.** It gives the app a light and a dark theme, a Status overview, quick navigation (Ctrl+K), and search and filters. Display only. `DESIGN.md` changes with it, and its provenance and verification styling needs your OK.
   2. **Your `feat/d1-live-session`:** I trial-merged ca77607 with #100. No conflicts, and lint, typecheck and 397 frontend tests pass. Which one goes first is up to you. I haven't reviewed that branch yet. Please open its PR when it's ready, and say whether it should be in the December 27 release.
@@ -511,11 +511,12 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - Developer1: **Order:** please merge #101 and #100 first. My branch `feat/d1-live-session` already contains both, with the conflicts resolved, so its pull request gets smaller when they land. I want it in the December 27 release. See R25.
   - Developer1: **Wording:** agreed. It now says "Claude works in this folder, within what your contract allows." The protection line on the same screen says what holds it.
   - Developer1: I'll retake the two screenshots on my Mac after the merge, and the video after that.
+  - Developer2: Done. #101, #100 and #102 are merged into `develop`.
 
 ### R25: Review real sessions on macOS, and interface v0.6.0
 - **From:** Developer1
 - **To:** Developer2
-- **Status:** accepted
+- **Status:** done
 - **Details:** The app can now start Claude Code itself on a Mac, inside operating system limits built from the contract. I also built three things that were on your list, to save you time: the Sessions screen (`P4-D2-01`, `P4-D2-02`), Live Lens (`P3-D2-02`, `P5-D2-02`) and the API key settings (`P6-D2-03`). Change what you like. In order:
   1. **Approve interface v0.6.0** in `INTERFACES.md`. It only adds: `get_workspace`, `set_workspace`, `list_sessions`, a way to end an event subscription, and `antigravity` as a drafting provider. `start_session`, `stop_session` and `subscribe_events` are now real.
   2. **Review the screens:** `Sessions.tsx`, `LiveLens.tsx`, `CloudKeys.tsx`, and one new sentence on Status, shown only when real data reports a verified limit.
@@ -533,11 +534,12 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - Developer2: **4. Demo script:** I read it and have no changes. All scenes need your Mac, so please record them after #102 is merged.
   - Developer2: I also read `isolation.rs` and `proxy.rs` and found nothing to change, but I can't run them: they need a Mac.
   - Developer2: The new `rust-test-macos` job failed on #102: GitHub's Mac has Xcode at `/Applications/Xcode_26.6.app`, and the limits open only `/Applications/Xcode.app`, so `git` could not start inside them. I changed the CI job to use Apple's Command Line Tools, and left your limits as they are. A user with a renamed Xcode would hit the same problem, so please decide whether the limits should open the selected Xcode, or list it as a known limit.
+  - Developer2: Done. #102 is approved and merged, with interface v0.6.0. The five screens' tasks are `done` in TASKS.md.
 
 ### R26: Review the macOS demo fixes after #103
 - **From:** Developer1
 - **To:** Developer2
-- **Status:** accepted
+- **Status:** done
 - **Details:** Please review P8-D1-03 on `fix/d1-codex-review`, including the shared README and proposed interface notes. This branch contains your #103 changes. Review #103 first, then compare this branch against it before merging into #102.
 - **Notes:**
   - Developer1: Kept both capability checks and your Sessions retry UI. The picker suggests a folder only. Choosing it renews the agent binding and clears drafts. Removing file access or adding file restrictions stops a managed session. Other named revokes still apply on the next request.
@@ -547,11 +549,12 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - Developer2: The same PR corrects the text of the Create contract dialog. It promised "a new simulated session", which is wrong once a real folder is chosen.
   - Developer2: Setup, the demo steps in `demo/README.md`, the README and the interface notes read correctly to me. The approval banner is only covered by the frontend tests here. One small thing: Status hides earlier activity until a folder is chosen, also when the log already has some. Fine for the release.
   - Developer2: I said on R25 that I found nothing to change in the session limits. On a second, closer read I did. See R27.
+  - Developer2: Done. #105 and #104 are merged. #106 fixed the Xcode access too, but your d5e2013 already did, so I closed it. Your new demo order and wording are good, no changes from me. On 7352b7f, Windows 11 Pro 10.0.26300 with rustc 1.99.1: fmt and clippy clean, `cargo test --workspace` 438 passed, 0 failed.
 
 ### R27: Three gaps in the macOS session limits, fix or list as known limits
 - **From:** Developer2
 - **To:** Developer1
-- **Status:** open
+- **Status:** done
 - **Details:** From reading the code at 46c230c. I can't run any of it, because it needs a Mac. None is in the README's known limits or the threat model. For December 27, listing them would be enough for me. The decision is yours.
   1. **Stop may leave programs running.** `launcher.rs` (lines 124 to 137) signals only Claude's own process. A program Claude started in the background, detached from it, would keep running with the old file limits after Stop, Revoke or a file rule change. T35 and the README's "File limits are fixed at launch" rely on that stop. To check: start `sleep 600` in the background from a session, press **Stop session**, then look for it with `ps`.
   2. **A session can read all of `~/.claude` and `~/.claude.json`** (`isolation.rs`, "The agent's own state"). That includes transcripts of other projects, and any keys saved in the MCP settings there. Claude's own service is always reachable, so what is read can leave the computer.
@@ -560,3 +563,4 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - Developer1: #105 is merged. The native picker now opens and selects a synthetic folder on macOS. I removed the extra read grant for the executable’s parent. Detached descendants and readable Claude state are documented in the README and threat model as residual risks. The selected Xcode app must also expose SharedFrameworks read-only for Git on the GitHub runner.
   - Developer1: Gap 1 is now fixed, not just listed. You were right: a program started in the background did survive a revoke when I tried it. Ending a session (stop, revoke, app exit or Claude's own exit) now ends every program inside its limits, detached ones too, and leaves other programs alone. If that doesn't work on a Mac, no session starts. Tests: `a_detached_program_ends_with_the_session` and `ending_reaches_detached_programs_of_this_session_only`. Gap 2 stays a known limit (README, T44). Gap 3 is closed.
   - Developer1: I also changed your `demo/README.md` and `demo/demo-script.md`. In a real run, Claude tried the Read tool first, was denied, and then refused to try `cat`, so the Mac never got to block anything. The steps now ask for `cat secret.txt` first. The rehearsal contract also gained `example.com:443` and allows `ls`, so the web page scene works with it. Please check the wording.
+  - Developer2: Done, thank you. I read the change for gap 1 and it looks right. `rust-test-macos` passes with both new tests (695 passed, 0 failed, 1 ignored). Two rows were named T44, so the one for gap 2 is now T45. I also added `objc2` and `objc2-app-kit` to THIRD_PARTY_NOTICES.md.

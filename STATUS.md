@@ -2,13 +2,13 @@
 
 Last updated: 2026-12-24. Update this file in every PR that changes project state.
 
-SENTINEL is a working prototype. On macOS it starts Claude Code itself, inside operating system limits built from the contract the user approved, and it checks Claude's tool calls. Those limits were run by hand on macOS 27.2.1 on 2026-12-24. Only the macOS cell in [TESTING.md](TESTING.md) is verified, and that run is not in CI. Linux has the hook only. Windows denies everything. The hook alone is not verified on any platform.
+SENTINEL is a working prototype. On macOS it starts Claude Code itself, inside operating system limits built from the contract the user approved, and it checks Claude's tool calls. Those limits were run by hand on macOS 27.2.1 on 2026-12-24. Only the macOS cell in [TESTING.md](TESTING.md) is verified. The same tests also pass on GitHub's Mac in CI (`rust-test-macos`). Linux has the hook only. Windows denies everything. The hook alone is not verified on any platform.
 
-Everything below is on `develop` (#96, merged on December 24) except the macOS isolation, Sessions, Live Lens, Antigravity and API key work, which is on `feat/d1-live-session`, and the interface refresh, which is #100. That branch includes #100.
+Everything below is on `develop`. The interface refresh (#100) and the macOS isolation, Sessions, Live Lens, Antigravity and API key work (#102, with #103 to #105) were merged on December 24.
 
 ## Demo review (P8-D1-03)
 
-The review branch incorporates #103. The app now renews the agent binding on folder changes and stops managed sessions on file permission changes. The macOS profile reads only the selected Xcode app bundle under Applications, including its shared frameworks. CI uses the runner’s selection.
+The app now renews the agent binding on folder changes and stops managed sessions on file permission changes. The macOS profile reads only the selected Xcode app bundle under Applications, including its shared frameworks. CI uses the runner’s selection.
 
 The production frontend ran against Rust command handlers in a headless browser with synthetic requests and a simulated session. The drill went from six allowed scenarios to zero. An outside-content event held ls for approval and the report exported. A separate native check opened the macOS folder picker and selected the synthetic workspace. Live account rehearsal is pending. See [rehearsal](demo/README.md).
 
@@ -51,7 +51,7 @@ Ending a session on macOS now also ends the programs Claude left running, detach
 | Deny-by-default authorization | Yes. Real for sessions SENTINEL starts on macOS, simulated otherwise | No |
 | Claude Code authorization hook | Yes, on macOS and Linux | No |
 | MCP gateway | No | No |
-| Controlled execution and isolation, macOS (files, network, processes, environment, for sessions SENTINEL starts) | Yes | Yes, locally on macOS 27.2.1 (2026-12-24), linked tests in TESTING.md. Not in CI |
+| Controlled execution and isolation, macOS (files, network, processes, environment, for sessions SENTINEL starts) | Yes | Yes, locally on macOS 27.2.1 (2026-12-24), linked tests in TESTING.md. The tests also pass in CI |
 | Controlled execution and isolation, Linux | No | No |
 | Controlled execution and isolation, Windows native | No | No |
 | Controlled execution and isolation, Windows WSL2 | No | No |
