@@ -568,7 +568,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
 ### R28: Review the fixes from a review of the merged work
 - **From:** Developer1
 - **To:** Developer2
-- **Status:** open
+- **Status:** done
 - **Details:** Please review `fix/d1-review-findings`. It includes your #107. Backend and documents only, no screens. Each fix has a test that fails without it.
   1. Quitting the app killed Claude at once, because of my R27 change. It now gets up to 3 seconds to close itself.
   2. On a network with a dead IPv6 route, the filter spent its whole time there. It now tries IPv4 first and shares the time.
@@ -579,3 +579,5 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - Developer1: One line in INTERFACES.md is corrected to match the code: `stop_session` answers `failed` for a session that was still `starting`. No shape changes.
   - Developer1: Two small things in your screens, only if you have time. Sessions counts rules that are turned off, so Start works with nothing allowed. There is no Stop button while a session is `starting`, although the backend accepts it.
   - Developer1: `rust-test-macos` was red on `develop` only because GitHub had no free Mac, twice.
+  - Developer2: Done. I read all of #108 and approved it. On Windows 11 Pro 10.0.26300 with rustc 1.99.1: fmt and clippy clean, `cargo test --workspace` 439 passed, 0 failed. I can't run the macOS parts by hand.
+  - Developer2: Both screen notes are fixed. Start is off, with the reason, when every rule is turned off or is a deny rule, and the next step on Status follows the same rule. **Stop session…** also shows while a session is starting. Its dialog now says that programs Claude started are closed too.
