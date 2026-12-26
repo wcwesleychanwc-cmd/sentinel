@@ -88,7 +88,13 @@ pub fn run_hook_raw(
     if let Some(t) = token {
         c.env("SENTINEL_SESSION_TOKEN", t);
     }
-    let mut child = c.spawn().expect("spawn hook");
+    // macOS can't create a pipe that is closed on exec in one step. A hook started by another test at
+    // that moment inherits this one's stdin, which then stays open until the other hook exits.
+    static SPAWN: Mutex<()> = Mutex::new(());
+    let mut child = {
+        let _one_at_a_time = SPAWN.lock().unwrap_or_else(|e| e.into_inner());
+        c.spawn().expect("spawn hook")
+    };
     let mut stdin_pipe = child.stdin.take().unwrap();
     let data = stdin.to_vec();
     // Written on a thread: a hook that exits early must not block the test on a full pipe.
