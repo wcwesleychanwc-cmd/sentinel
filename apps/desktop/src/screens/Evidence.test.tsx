@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import type { EvidenceReport, PolicyDecision, SecurityEvent, Transport } from "@sentinel/shared-types";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import decisionFixtures from "../../../../tests/fixtures/PolicyDecision.json";
@@ -190,7 +190,7 @@ describe("Evidence: report export", () => {
       "Error: internal: The report is not redacted, so it is refused.",
     );
     expect(screen.queryByText(/Written to/)).toBeNull();
-    expect(document.activeElement).toBe(screen.getByRole("button", { name: "Export evidence report" }));
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole("button", { name: "Export evidence report" })));
   });
 
   it("says no file was written when the backend gives no output path", async () => {
