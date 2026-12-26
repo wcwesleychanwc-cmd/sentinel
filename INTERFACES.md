@@ -2,7 +2,7 @@
 
 Single source of truth for the frontend and backend contract. If code and this file disagree, fix the code or open a shared-interface PR.
 
-- **schemaVersion:** `0.6.0` (proposed, needs approval from both developers). v0.2.0 was approved in PR #7
+- **schemaVersion:** `0.6.0` (approved by both developers and merged in PR #102). v0.2.0 was approved in PR #7
 - **Versioning:** semantic versioning. Additive changes (new optional field, new enum value, new operation) are a minor bump. Breaking changes (removed or renamed field, changed meaning, changed required status) are a major bump and need both developers' sign-off. Consumers must treat unknown enum values as deny or unsupported (fail closed).
 - **Ownership:** changes need both developers' approval via PR. Developer 1 has final say on security semantics.
 

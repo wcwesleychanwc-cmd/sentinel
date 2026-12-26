@@ -133,12 +133,11 @@ Rust, Tauri 2, React 19, TypeScript, Vite, SQLite, React Aria Components, Serde,
 
 ## Release checklist, December 26 (internal)
 
-The branch of #96 (`docs/d1-final`) already contains every open PR except the Dependabot ones, so one merge is enough.
+Everything up to #107 is on `develop`. #109 contains #108, so one approval and one merge finish the code.
 
-1. [ ] Developer 2 has approved every PR from #69 to #96 (Developer 1 has approved #85). Any fix goes on the PR it belongs to and is merged up to `docs/d1-final`.
-2. [ ] CI and `ci-cross-platform-build` pass on the last commit of `docs/d1-final`.
-3. [ ] Change the base of #96 to `develop`, get it approved, and merge it with a **merge commit**, not a squash. PRs based on `develop` then show as merged. Close the others with a comment that points to #96; their commits are in it.
-4. [ ] On `develop`: run all tests again and check the counts in this text and in the demo script.
-5. [ ] Follow the README from a clean clone on a Mac, as a judge would.
-6. [ ] Open a PR from `develop` to `main`, merge it with a merge commit, and tag it `v0.1.0`.
-7. [ ] Leave the Dependabot PRs (#34 to #36) until after December 27.
+1. [ ] Developer 1 approves #109. It is merged into `develop` with a **merge commit**, not a squash, so #108 shows as merged too.
+2. [ ] CI passes on `develop`, including `rust-test-macos`. If that job was cancelled because GitHub had no free Mac, run it again.
+3. [ ] Follow the README from a clean clone on a Mac, as a judge would, then do the [rehearsal](../demo/README.md) with real Claude Code.
+4. [ ] Open a PR from `develop` to `main`. `ci-cross-platform-build` runs on it by itself. Merge it with a merge commit and tag it `v0.1.0`.
+5. [ ] After the tag, only fix what blocks the submission.
+6. [ ] Leave the Dependabot PRs (#34 to #36) until after December 27.
