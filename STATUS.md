@@ -42,7 +42,7 @@ A review of the merged work (R28) led to five fixes: quitting the app lets Claud
 
 1. **Reviews and the merge into `develop`.** Everything up to #112 is merged. #113 (final documents) needs Developer 2's approval.
 2. **Release.** `develop` goes into `main` with a tag. The steps are in the [release checklist](docs/submission.md#release-checklist-december-26-internal).
-3. **Demo video**, 3 minutes or less, from the [script](demo/demo-script.md). The Mac scenes are filmed. Missing: both voices, and Developer 2's scenes (R30 in [partn.md](partn.md)).
+3. **Demo video**, 3 minutes or less, from the [script](demo/demo-script.md). All scenes are filmed on a Mac. Missing: both voices (R30 in [partn.md](partn.md)) and the edit.
 4. **Devpost form**, from the [submission text](docs/submission.md).
 
 Final check on December 25 on macOS 27.2.1, on the code of `develop` after #112: format, clippy, typecheck and lint pass, with 700 Rust tests (1 ignored) and 417 frontend tests. In the built app with real Claude Code, by hand:
@@ -52,7 +52,7 @@ Final check on December 25 on macOS 27.2.1, on the code of `develop` after #112:
 - **Start session** was off, with the reason, after the contract was revoked.
 - The new dropdowns open in the app's style in both themes.
 
-Not checked: a screen reader, and the dropdowns on Windows.
+On Windows 11 Pro 10.0.26300, the new dropdowns work in the built app by keyboard, in both themes. Not checked: a screen reader.
 
 Final check of the #109 code on December 25, on Windows 11 Pro 10.0.26300 with rustc 1.99.1 and Node 26.13.1: format, clippy, typecheck, lint, build and bundle check pass, with 439 Rust tests and 417 frontend tests. A clean clone also installs and builds. One frontend test failed there once because it checked keyboard focus too early; that test and three like it now wait for it. The Windows app opened all eight screens. The macOS tests run only in CI (`rust-test-macos`). Nothing was run by hand on a Mac for this check.
 
