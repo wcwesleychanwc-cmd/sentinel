@@ -78,7 +78,7 @@ The hard part was making every failure mean "no". For example, we tried the Ceda
 
 ## What is new about it
 
-- **Permissions react to what the agent has read.** This is the idea we are proudest of. Permission rules usually stay the same for a whole session. Here, once the agent reads a web page, the same command that ran a moment ago needs your OK. Nobody has to spot the attack first, and it is a fixed rule, so a clever page can't argue with it.
+- **Adaptive Trust: permissions react to what the agent has read.** This is the idea we are proudest of. Most permissions depend only on what an agent is allowed to do. SENTINEL's also depend on what it has been exposed to. Once the agent reads a web page, the same command that ran a moment ago needs your OK. Nobody has to spot the attack first, and it is a fixed rule, so a clever page can't argue with it.
 - **AI writes, code decides.** The model helps with the tedious part and has no say in the risky part.
 - **The contract can be attacked before the agent runs.** The drill uses the same code that judges real requests, so its result comes from your rules and not from a generic checklist.
 - **Permissions can shrink.** Unused rules are found from what the agent really did, and you can remove them.
@@ -118,7 +118,7 @@ AI agents are becoming autonomous. SENTINEL makes sure you remain in control.
 
 ## What's next
 
-The same operating system limits on Linux and Windows, then more agents.
+Today, SENTINEL protects Claude Code on macOS. We want to bring the same protection to every AI agent, on any model or platform. The same operating system limits on Linux and Windows come first, then more agents.
 
 Next, a log helper: plain code flags unusual activity, and a local AI explains it in simple words. Nothing leaves your computer, and the AI still never decides.
 
