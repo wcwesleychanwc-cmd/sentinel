@@ -153,6 +153,7 @@ describe("Contracts list", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Revoke" }));
 
     expect(await screen.findByText("Revoked 1 rule of Older contract. Status: revoked.")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(screen.queryByRole("heading", { level: 2, name: "Older contract" })).toBeNull();
   });
 
@@ -262,6 +263,7 @@ describe("Contract revoke", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Revoke" }));
 
     expect(await screen.findByText("Revoked 1 rule of Older contract. Status: revoked.")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(transport.revokePermissions).toHaveBeenCalledTimes(1);
     expect(transport.revokePermissions).toHaveBeenCalledWith({ contractId: "ctr_active" });
     const card = screen.getByRole("heading", { level: 2, name: "Older contract" }).closest("li") as HTMLElement;
@@ -664,6 +666,7 @@ describe("Contract unused rules", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Remove" }));
 
     expect(await screen.findByText("Revoked 1 rule of Older contract. Status: active.")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
     expect(transport.revokePermissions).toHaveBeenCalledTimes(1);
     expect(transport.revokePermissions).toHaveBeenCalledWith({ contractId: "ctr_active", ruleIds: ["rul_unused"] });
     // The contract changed, so the old usage result is gone and must be checked again.
