@@ -40,10 +40,10 @@ A review of the merged work (R28) led to five fixes: quitting the app lets Claud
 
 ## What's left before December 27, 9:00 AM Pacific
 
-1. **Reviews and the merge into `develop`.** Everything up to #112 is merged. #113 (final documents) needs Developer 2's approval.
-2. **Release.** `develop` goes into `main` with a tag. The steps are in the [release checklist](docs/submission.md#release-checklist-december-26-internal).
-3. **Demo video**, 3 minutes or less, from the [script](demo/demo-script.md). All scenes are filmed on a Mac. Missing: both voices (R30 in [partn.md](partn.md)) and the edit.
-4. **Devpost form**, from the [submission text](docs/submission.md).
+The code is released: `main` is tagged `v0.1.0` (#114).
+
+1. **Demo video**, 3 minutes or less, from the [script](demo/demo-script.md). All scenes are filmed on a Mac. Missing: both voices (R30 in [partn.md](partn.md)) and the edit.
+2. **Devpost form**, from the [submission text](docs/submission.md).
 
 Final check on December 25 on macOS 27.2.1, on the code of `develop` after #112: format, clippy, typecheck and lint pass, with 700 Rust tests (1 ignored) and 417 frontend tests. In the built app with real Claude Code, by hand:
 

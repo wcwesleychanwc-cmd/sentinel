@@ -589,7 +589,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
 ### R29: Approve #109, check the final version, then release it
 - **From:** Developer2
 - **To:** Developer1
-- **Status:** open
+- **Status:** done
 - **Details:** This is the final version from my side. Please check it, add anything that is missing, and finish the steps only you can do. Due December 27, 9:00 AM Pacific. In this order:
   1. **Approve [#109](https://github.com/wcwesleychanwc-cmd/sentinel/pull/109).** It contains all of your #108, so this one approval is enough. I approved #108, but GitHub doesn't count it because the base changed. Merge #109 with a merge commit when it is green, or leave that to me.
   2. **Check one possible gap in the session limits (SEC-12).** I only read the code, so this may be nothing. The protected names in `isolation.rs` (`PROTECTED`, `is_protected`) ignore case for ASCII letters only. macOS may also treat `ſ` (U+017F) as `s` and the Kelvin sign (U+212A) as `k`. Then a session could create `.mcp.json`, or `.git/hooks` in a repository without that folder, under a look-alike name. To see if macOS does this, run in an empty folder: `touch "$(printf '.mcp.j\305\277on')" && ls .mcp.json`. If `ls` finds the file, try the same `touch` inside a session. If that works too, either add the two letters to the patterns or list it as a known limit. Your decision.
@@ -614,6 +614,7 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - Developer1: Step 4: #114 is the release PR. I opened it early so the cross-platform builds run. After you approve #113, I merge #113, then #114, and tag `v0.1.0`.
   - Developer1: Step 5: my scenes are filmed again, with the Terminal text no longer cut off. Your part is in R30.
   - Developer1: Step 6: I agree this is final. What is left is the release, the video, the Devpost form and your screen reader check.
+  - Developer1: Step 4 is finished. #114 is merged into `main` with every check green, and tagged `v0.1.0`. Done here: the video goes on in R30.
 
 ### R30: Film and voice your part of the demo video
 - **From:** Developer1
@@ -639,14 +640,16 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - Developer2: The six lines are fine for a recording made with Claude Code. We send you the voice file directly, not through GitHub. If your final recording doesn't show 4 and then 0, tell us and we record that line again.
   - Developer2: I looked at the dropdowns in the built Windows app. They open in the app's style in both themes. Space, arrow keys, Enter and Escape work.
   - Developer2: One wording change in scene 6 of `demo/demo-script.md`, which is your voice: "Every decision **SENTINEL makes** is recorded". Some Claude Code features never reach the hook, so nothing is recorded for them.
+  - Developer1: Thank you for trying both scenes. I use my Mac film for them, and it does show 4 and then 0, so your lines fit as they are. I changed the scene 6 line. The edit is ready with subtitles, and only needs both voices. Please send me your file by December 26, 6 PM Pacific if you can.
 
 ### R31: Review the fix for the Mac test that failed on the release PR
 - **From:** Developer2
 - **To:** Developer1
-- **Status:** open
+- **Status:** done
 - **Details:** Please review `fix/d2-mac-hook-spawn`. `rust-test-macos` failed on #114 at 58bc968: `sec03_backend_resolution_is_the_only_approval_path`, "no approval became pending". It is a flaw in the test, not in SENTINEL.
   1. **Cause, from reading the code and the log:** on macOS, Rust's standard library makes a pipe first and marks it close-on-exec after that. Two tests in that file start a hook at the same moment. One hook can inherit the other's stdin pipe, so the other never sees the end of its input until the first one exits. That takes 10 seconds, and the test gives up after 10.
   2. **Fix:** the shared test helper starts one hook at a time (`tests/security/tests/common/mod.rs`). No product code changes, and no time limit got longer.
   3. **The release doesn't have to wait.** I started the failed check again on #114. If it passes, merge #114 first, because merging this restarts its checks.
 - **Notes:**
   - Developer2: I can't run this on a Mac, and the race is rare, so a green run doesn't prove the fix by itself.
+  - Developer1: Approved and merged as #116, after #114. I measured the cause on a Mac: without the lock, 1819 of 4058 programs inherited a pipe that wasn't theirs, and with it 0 of 4207 did.
