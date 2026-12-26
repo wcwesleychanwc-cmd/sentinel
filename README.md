@@ -77,7 +77,12 @@ Mock and simulated data is always labelled on screen.
 
 ## Try it
 
-You need Rust 1.99.1, Node 26.13.1, and Claude Code 2.1.295 or later for the hook (sessions were tested with Claude Code 2.1.358). Use macOS for sessions. The hook also runs on Linux, which also needs the Tauri system packages listed in [ci-rust.yml](.github/workflows/ci-rust.yml). The steps were last run on macOS.
+You need Rust 1.99.1, Node 26.13.1, and Claude Code 2.1.295 or later for the hook (sessions were tested with Claude Code 2.1.358). Use macOS for sessions. On macOS, building also needs the Xcode command line tools (`xcode-select --install`). The hook also runs on Linux, which also needs the Tauri system packages listed in [ci-rust.yml](.github/workflows/ci-rust.yml). The steps were last run on macOS.
+
+```sh
+git clone https://github.com/wcwesleychanwc-cmd/sentinel.git
+cd sentinel
+```
 
 ### Look around with mock data
 
@@ -86,9 +91,11 @@ npx -y pnpm@12.30.1 install --frozen-lockfile
 npx -y pnpm@12.30.1 --filter @sentinel/desktop exec vite
 ```
 
+Open the address it prints.
+
 ### Run Claude Code in a session (macOS)
 
-For a five-minute walkthrough, use the [synthetic rehearsal workspace](demo/README.md). It includes a harmless restricted file and a four-rule contract you can enter without AI.
+For a five-minute walkthrough, use the [synthetic rehearsal workspace](demo/README.md). It includes a harmless restricted file and a five-rule contract you can enter without AI.
 
 1. Get the frontend packages.
 

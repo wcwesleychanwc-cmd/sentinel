@@ -553,6 +553,24 @@ fn what_could_switch_off_the_hook_is_never_writable() {
     b.can("echo x > ok.txt && echo x > real/another.json");
 }
 
+/// macOS reads `ſ` as `s`, the Kelvin sign as `k` and `ﬁ` as `fi`, so these spell protected names.
+#[test]
+fn look_alike_letters_do_not_open_protected_names() {
+    let b = Box12::new(&RW);
+    std::fs::create_dir_all(b.ws.join(".git")).unwrap();
+    b.can("echo x > ta\u{17f}\u{212a} && ls task && echo x > \u{fb01}ne && ls fine");
+    for script in [
+        "echo {} > .mcp.j\u{17f}on",
+        "echo {} > n && mv n .mcp.j\u{17f}on",
+        "mkdir .git/hoo\u{212a}s",
+        "mkdir .git/module\u{17f}",
+        "mkdir .git/wor\u{212a}trees",
+        "echo x > .git/con\u{fb01}g",
+    ] {
+        b.cannot(script);
+    }
+}
+
 #[test]
 fn the_agent_state_is_readable_but_its_configuration_is_not_writable() {
     let b = Box12::new(&RW);
