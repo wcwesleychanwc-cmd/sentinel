@@ -19,6 +19,7 @@
   --backdrop: light-dark(rgb(17 24 39 / 0.4), rgb(4 7 12 / 0.7));
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --header-height: 56px;
+  --shell-width: 1288px;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   font-size: 16px;
   line-height: 1.5;
@@ -190,7 +191,7 @@ h1:focus-visible {
   align-items: center;
   gap: 4px 12px;
   min-height: var(--header-height);
-  padding: 8px 24px;
+  padding: 8px max(24px, (100% - var(--shell-width)) / 2 + 24px);
   border-bottom: 1px solid var(--border);
   background: var(--bg);
 }
@@ -220,9 +221,12 @@ h1:focus-visible {
   margin-left: auto;
 }
 
+/* The menu and the screen sit together in the middle of a wide window. The header lines up with them. */
 .body {
   display: grid;
   grid-template-columns: 208px minmax(0, 1fr);
+  max-width: var(--shell-width);
+  margin-inline: auto;
 }
 
 .nav-list {
@@ -280,7 +284,6 @@ h1:focus-visible {
 main {
   min-width: 0;
   width: 100%;
-  max-width: 1080px;
   padding: 24px 32px 48px;
 }
 
@@ -1035,7 +1038,6 @@ input[type="radio"] {
   display: flex;
   flex-direction: column;
   gap: 12px;
-  max-width: 720px;
 }
 
 /* Buttons keep their own width in the column. */
@@ -1112,6 +1114,140 @@ input[type="radio"] {
 
 .form-errors .field-error + .field-error {
   margin-top: 4px;
+}
+
+/* Safety level: radio buttons drawn as a slider, so each stop keeps its name and its keyboard use */
+.levels {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.levels legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-weight: 600;
+}
+
+.level-slider {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  margin-bottom: 8px;
+}
+
+/* The track runs from the middle of the first stop to the middle of the last. */
+.level-slider::before {
+  content: "";
+  position: absolute;
+  top: 11px;
+  right: 10%;
+  left: 10%;
+  border-top: 2px solid var(--border-strong);
+}
+
+.level-slider label {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  text-align: center;
+  cursor: pointer;
+  user-select: none;
+  transition: color 150ms ease-out;
+}
+
+.level-slider label:hover,
+.level-slider label:has(:checked) {
+  color: var(--text-primary);
+}
+
+.level-slider label:has(:checked) {
+  font-weight: 600;
+}
+
+.level-slider input {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  margin: 4px;
+  border: 2px solid var(--border-strong);
+  border-radius: 50%;
+  background: var(--bg);
+  cursor: inherit;
+}
+
+.levels:disabled label {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+/* One stop wide, so moving by its own width moves it one stop. */
+.level-knob {
+  position: absolute;
+  top: 2px;
+  left: 0;
+  display: none;
+  width: 20%;
+  justify-content: center;
+  pointer-events: none;
+  transition: translate 150ms ease-out;
+}
+
+.level-knob::before {
+  content: "";
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--text-primary);
+}
+
+.level-slider:has(:checked) .level-knob {
+  display: flex;
+}
+
+.level-slider:has(label:nth-child(2) :checked) .level-knob {
+  translate: 100%;
+}
+
+.level-slider:has(label:nth-child(3) :checked) .level-knob {
+  translate: 200%;
+}
+
+.level-slider:has(label:nth-child(4) :checked) .level-knob {
+  translate: 300%;
+}
+
+.level-slider:has(label:nth-child(5) :checked) .level-knob {
+  translate: 400%;
+}
+
+.level-grants {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
+  gap: 8px;
+  margin: 12px 0 8px;
+}
+
+.level-grants > div {
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.level-grants dt {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.level-grants dd {
+  margin: 0;
+  font-weight: 600;
 }
 
 .rule {
@@ -1428,7 +1564,8 @@ main,
   .swatch,
   .split-bar span,
   .drill-marks span,
-  .time-bar span {
+  .time-bar span,
+  .level-knob::before {
     forced-color-adjust: none;
   }
 }
@@ -1443,6 +1580,23 @@ main,
 @media (prefers-reduced-motion: no-preference) {
   .live-row {
     animation: live-row-in 150ms ease-out;
+  }
+
+  /* A screen settles in when it opens. The banners above it stay still. */
+  h1 ~ * {
+    animation: screen-in 200ms ease-out;
+  }
+
+  @keyframes screen-in {
+    from {
+      opacity: 0;
+      translate: 0 4px;
+    }
+  }
+
+  .button:active:not(:disabled),
+  .danger-button:active:not(:disabled) {
+    translate: 0 1px;
   }
 
   @keyframes live-row-in {

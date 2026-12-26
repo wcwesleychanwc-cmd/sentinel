@@ -21,20 +21,24 @@ export function emptyDraft(agentId: string): ContractDraft {
   return { agentId, name: "", intent: "", rules: [] };
 }
 
+/** Only the fields a rule input has, each with a fresh key. */
+export const toDrafts = (rules: PolicyRuleInput[]): RuleDraft[] =>
+  rules.map((r) => ({
+    key: nextKey(),
+    effect: r.effect,
+    actionKind: r.actionKind,
+    resource: r.resource,
+    ...(r.description === undefined ? {} : { description: r.description }),
+    enabled: r.enabled,
+  }));
+
 /** Starts an "edit as new contract" draft. Backend ids are dropped; the new contract gets its own. */
 export function draftFromContract(c: SecurityContract): ContractDraft {
   return {
     agentId: c.agentId,
     name: c.name,
     intent: c.intent ?? "",
-    rules: c.rules.map((r) => ({
-      key: nextKey(),
-      effect: r.effect,
-      actionKind: r.actionKind,
-      resource: r.resource,
-      ...(r.description === undefined ? {} : { description: r.description }),
-      enabled: r.enabled,
-    })),
+    rules: toDrafts(c.rules),
   };
 }
 

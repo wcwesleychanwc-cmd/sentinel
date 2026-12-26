@@ -310,6 +310,7 @@ describe("App: sections keep their work", () => {
   };
   const contractsTransport = (extra: Partial<Transport> = {}) =>
     transportWith(async () => mockStatus, {
+      getWorkspace: vi.fn(async () => ({ workspaceRoot: "/ws/demo", provenance: "mock" as const })),
       listContracts: vi.fn(async () => []),
       listAgents: vi.fn(async () => [agent]),
       listAiAccounts: vi.fn(async () => []),

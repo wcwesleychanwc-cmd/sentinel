@@ -10,12 +10,16 @@ import type {
 import { ConfirmControl } from "../components/ConfirmControl";
 import { errorLine } from "../components/errorLine";
 import { EXACT_TEXT } from "../components/exactText";
+import { plural } from "../components/plural";
+import { ProfilePicker } from "../components/ProfilePicker";
+import { RuleLine } from "../components/RuleLine";
 import { useReturnFocus } from "../components/useReturnFocus";
 import {
   addRule,
   emptyDraft,
   removeRule,
   submitDraft,
+  toDrafts,
   updateRule,
   validateDraft,
   type ContractDraft,
@@ -23,6 +27,7 @@ import {
   type RuleDraft,
 } from "../contracts/editor";
 import { REPLACE_CONSEQUENCE } from "../contracts/consequence";
+import { deleteProfile, fillFolder, loadProfiles, saveProfile, type Profile } from "../contracts/profiles";
 
 const EFFECTS: Effect[] = ["allow", "deny", "require_approval"];
 const ACTION_KINDS: ActionKind[] = [
@@ -43,6 +48,8 @@ const NOT_ACCEPTED = "The backend did not accept this contract.";
 const NO_ERRORS: FieldErrors = { form: [], byKey: {}, byField: {} };
 
 type AgentsLoad = { state: "loading" } | { state: "ready"; agents: Agent[] } | { state: "error"; text: string };
+// The folder the profiles are written for. Without one, only rules typed by hand are possible.
+type FolderLoad = { state: "loading" } | { state: "ready"; folder: string | undefined } | { state: "error"; text: string };
 type Check = { state: "idle" } | { state: "checking" } | { state: "done"; valid: boolean; view: FieldErrors };
 
 const messagesIn = (view: FieldErrors): string[] => [
@@ -197,7 +204,19 @@ export function ContractEditor({
   const [pending, setPending] = useState(false);
   const [createError, setCreateError] = useState("");
   const [focusKey, setFocusKey] = useState<string | null>(null);
+  const [folderLoad, setFolderLoad] = useState<FolderLoad>({ state: "loading" });
+  const [profiles, setProfiles] = useState(loadProfiles);
+  // The rules a profile filled in. Any edit makes a new array, so the profile stops showing as chosen.
+  const [filled, setFilled] = useState<{ name: string; rules: RuleDraft[] } | null>(null);
+  // The user's own rules, kept when a profile replaces them.
+  const [replaced, setReplaced] = useState<RuleDraft[] | null>(null);
+  const [showForms, setShowForms] = useState(false);
+  const [profileName, setProfileName] = useState("");
+  const [profileNotice, setProfileNotice] = useState("");
+  const [deleteNotice, setDeleteNotice] = useState("");
+  const [profileError, setProfileError] = useState("");
   const addRef = useRef<HTMLButtonElement>(null);
+  const pickerRef = useRef<HTMLOutputElement>(null);
   const checkRef = useReturnFocus<HTMLButtonElement>(check.state === "checking");
 
   useEffect(() => {
@@ -217,6 +236,26 @@ export function ContractEditor({
       active = false;
     };
   }, [transport]);
+
+  useEffect(() => {
+    let active = true;
+    transport.getWorkspace({}).then(
+      (workspace) => {
+        if (active) setFolderLoad({ state: "ready", folder: workspace.workspaceRoot });
+      },
+      (err: unknown) => {
+        if (active) setFolderLoad({ state: "error", text: errorLine(err) });
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [transport]);
+
+  // Deleting switches off the button that had focus, so move focus to the result.
+  useEffect(() => {
+    if (deleteNotice !== "") pickerRef.current?.focus();
+  }, [deleteNotice]);
 
   // Bumped on every edit; a check answer for an older draft is dropped, never shown as current.
   const draftVersion = useRef(0);
@@ -260,7 +299,60 @@ export function ContractEditor({
     edit(() => next);
   };
 
+  const folder = folderLoad.state === "ready" ? folderLoad.folder : undefined;
+  const activeProfile = filled !== null && draft.rules === filled.rules ? filled.name : "";
+
+  const pickProfile = (profile: Profile): void => {
+    if (folder === undefined) return;
+    const rules = toDrafts(fillFolder(profile.rules, folder));
+    if (activeProfile === "" && draft.rules.length > 0) setReplaced(draft.rules);
+    edit((d) => ({ ...d, rules, name: d.name === "" || d.name === filled?.name ? profile.name : d.name }));
+    setFilled({ name: profile.name, rules });
+    setShowForms(false);
+    setFocusKey(null);
+    setDeleteNotice("");
+    setProfileNotice("");
+    setProfileError("");
+  };
+
+  const keepProfile = (): void => {
+    if (folder === undefined) return;
+    const error = saveProfile(profileName, draft.rules, folder);
+    setProfileError(error);
+    setProfileNotice(error === "" ? `Saved ${profileName.trim()} on this computer.` : "");
+    if (error !== "") return;
+    setProfiles(loadProfiles());
+    setDeleteNotice("");
+    setFilled({ name: profileName.trim(), rules: draft.rules });
+    setProfileName("");
+  };
+
+  const dropProfile = (name: string): void => {
+    if (!deleteProfile(name)) {
+      setDeleteNotice("This computer did not let the app delete the profile.");
+      return;
+    }
+    setDeleteNotice(`Deleted ${name}. Its rules are still in the form.`);
+    setProfileNotice("");
+    setProfiles(loadProfiles());
+    setFilled(null);
+    setShowForms(false);
+  };
+
+  const pickerText = (): string => {
+    if (deleteNotice !== "") return deleteNotice;
+    if (folderLoad.state === "loading") return "Loading the folder…";
+    if (folderLoad.state === "error") return `Profiles need the folder Claude works in. ${folderLoad.text}`;
+    if (folder === undefined) return "Choose the folder Claude works in on Sessions first. Profiles are written for that folder.";
+    if (activeProfile !== "")
+      return `${activeProfile} filled in ${plural(draft.rules.length, "rule")} for ${folder}. Nothing is allowed until you create the contract.`;
+    if (filled !== null) return "These are your own rules now, not a profile.";
+    return "Pick a level or one of your profiles to fill in the rules. You can still change them.";
+  };
+
   const view = check.state === "done" ? check.view : NO_ERRORS;
+  // An untouched profile reads as a list. The backend's errors sit in the forms, so those open when there are any.
+  const formsOpen = activeProfile === "" || showForms || Object.keys(view.byKey).length > 0;
   const agentsReady = agents.state === "ready" && agents.agents.length > 0;
   const busy = pending || check.state === "checking";
   const statusText =
@@ -318,6 +410,31 @@ export function ContractEditor({
         <FieldMessages id={`${agentId}-errors`} messages={agentErrors} />
       </div>
 
+      <ProfilePicker
+        own={profiles}
+        active={activeProfile}
+        disabled={folder === undefined || pending}
+        onPick={pickProfile}
+        onDelete={dropProfile}
+      />
+      <output className="hint" ref={pickerRef} tabIndex={-1}>
+        {pickerText()}
+      </output>
+      {replaced !== null && activeProfile !== "" && (
+        <button
+          type="button"
+          className="button"
+          disabled={pending}
+          onClick={() => {
+            edit((d) => ({ ...d, rules: replaced }));
+            setReplaced(null);
+            addRef.current?.focus();
+          }}
+        >
+          Put my rules back
+        </button>
+      )}
+
       <div className="field">
         <label htmlFor={nameId}>Name</label>
         <input
@@ -350,7 +467,28 @@ export function ContractEditor({
       <h3>Rules</h3>
       <p className="hint">{RULES_NOTE}</p>
       <p className="hint">{RESOURCE_NOTE}</p>
-      {draft.rules.map((rule, index) => (
+      {activeProfile !== "" && (
+        <>
+          <ul className="rule-list">
+            {draft.rules.map((rule) => (
+              <li key={rule.key}>
+                <RuleLine {...rule} />
+                {rule.description !== undefined && <span className="muted">{rule.description}</span>}
+              </li>
+            ))}
+          </ul>
+          <button
+            type="button"
+            className="button"
+            aria-expanded={formsOpen}
+            disabled={pending}
+            onClick={() => setShowForms(!formsOpen)}
+          >
+            Change these rules
+          </button>
+        </>
+      )}
+      {(formsOpen ? draft.rules : []).map((rule, index) => (
         <RuleGroup
           key={rule.key}
           id={`${idBase}-rule-${rule.key}`}
@@ -370,6 +508,34 @@ export function ContractEditor({
       <button type="button" className="button" ref={addRef} onClick={addRuleToDraft} disabled={pending}>
         Add rule
       </button>
+
+      <div className="field">
+        <label htmlFor={`${idBase}-profile`}>Save these rules as a profile</label>
+        <div className="row">
+          <input
+            id={`${idBase}-profile`}
+            type="text"
+            placeholder="Profile name"
+            value={profileName}
+            disabled={folder === undefined || pending}
+            aria-invalid={profileError !== "" || undefined}
+            aria-describedby={describedBy(`${idBase}-profile-hint`, profileError !== "" && `${idBase}-profile-error`)}
+            onChange={(e) => setProfileName(e.target.value)}
+          />
+          <button type="button" className="button" disabled={folder === undefined || pending} onClick={keepProfile}>
+            Save profile
+          </button>
+        </div>
+        <p id={`${idBase}-profile-hint`} className="hint">
+          Kept on this computer only. It allows nothing until you create a contract with it.
+        </p>
+        <output className="hint">{profileNotice}</output>
+        {profileError !== "" && (
+          <p role="alert" id={`${idBase}-profile-error`} className="field-error">
+            Error: {profileError}
+          </p>
+        )}
+      </div>
 
       <output className="check-status">
         {statusText}

@@ -50,6 +50,9 @@ On **Contracts**:
   3. Press **Draft contract** and read every rule. **Show blast radius** lists what the draft adds and removes.
   4. Press **Create contract…**, then **Create**. Until then the draft allows nothing. Creating it replaces the current contract and denies any approvals still waiting.
 - **New contract** opens an empty editor. New rules start as deny. **Check with backend** shows problems next to each field.
+  - **Safety level** fills in the rules for you, from **Loose** through **Tensioned**, **Tense** and **Strict** to **Lockdown**, where Claude can only read. Each step allows less than the one before. The levels cover files in your folder, four programs (`git`, `npm`, `pnpm`, `cargo`) and two sites (`docs.rs`, `en.wikipedia.org`). Secret files like `.env` and private keys are denied at every level. Run the **Safety drill** after you create the contract, because some attacks can still be open.
+  - **My profiles** lists the sets of rules you saved. Save the rules in the form with **Save profile**, or press **Save as profile** on any contract, one drafted by AI too. They are kept on this computer, and work in other folders.
+  - Picking a level or a profile allows nothing yet. Read the rules, change them if you like, then create the contract.
 - **Revoke contract…** and **Revoke rule…** take permissions away. The next request sees the change. Revoking the whole contract also ends a running session. Revoking a file rule or adding file restrictions in the drill also stops a managed session. Restart to load the new limits.
 
 The search box finds a contract by its name or by any of its rules. Created contracts and revokes last until you close the app.

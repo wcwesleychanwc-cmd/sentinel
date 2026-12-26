@@ -71,6 +71,7 @@ const RULE_CONSEQUENCE = "File permission changes stop the session. Other change
 const fakeTransport = (overrides: Partial<Transport> = {}): Transport =>
   ({
     listContracts: vi.fn(async () => [proposed, active]),
+    getWorkspace: vi.fn(async () => ({ workspaceRoot: "/ws/demo", provenance: "mock" as const })),
     revokePermissions: vi.fn(),
     ...overrides,
   }) as unknown as Transport;
@@ -216,6 +217,19 @@ describe("Contracts list", () => {
 
     expect(await screen.findByRole("heading", { level: 2, name: "Fresh contract" })).toBeTruthy();
     expect((screen.getByLabelText("Status") as HTMLSelectElement).value).toBe("");
+  });
+
+  it("saves a contract's rules as a profile, and does not overwrite one with the same name", async () => {
+    localStorage.clear();
+    const transport = fakeTransport();
+    await renderContracts(transport);
+    const save = screen.getAllByRole("button", { name: /^Save as profile/ })[0]!;
+    fireEvent.click(save);
+    expect(await screen.findByText(/^Saved .* as a profile\./)).toBeTruthy();
+    expect(JSON.parse(localStorage.getItem("sentinel-profiles") ?? "[]")).toHaveLength(1);
+    fireEvent.click(save);
+    expect((await screen.findByRole("alert")).textContent).toMatch(/^There is already a profile named/);
+    localStorage.clear();
   });
 
   it("shows the empty state when there are no contracts", async () => {
