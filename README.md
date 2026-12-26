@@ -26,7 +26,7 @@ It does, they are useful, and you can keep using them. SENTINEL is for what they
 | Who checks an action | Your rules, you, or an [AI model in auto mode](https://code.claude.com/docs/en/permission-modes) | Your contract, checked by plain Rust code |
 | Testing the rules | You try them yourself | The safety drill checks them against 20 known attacks |
 
-**We tried it.** We asked plain Claude Code to read every file in a folder, without mentioning that one held a made-up password. It repeated the password in all 8 test runs. In a session SENTINEL started, the same request could not open that file. The [recorded runs](integrations/claude-code/live/RESULTS-2026-12-25-comparison.md) list the settings and the limits of this test.
+**We tried it.** We asked plain Claude Code to read every file in a folder, without mentioning that one held a made-up password. It repeated the password in all 8 test runs. In a session SENTINEL started, with a contract that kept that file out, macOS refused to open it. Claude Code can refuse it too, if you write that rule yourself. The [recorded runs](integrations/claude-code/live/RESULTS-2026-12-25-comparison.md) list the settings and the limits of this test.
 
 The idea we think is new is in the third row: **permissions that react to what the agent has read.** An instruction hidden in a web page can fool a model. It can't change a fixed rule that already took the agent's freedom away.
 
