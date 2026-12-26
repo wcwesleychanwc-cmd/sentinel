@@ -8,6 +8,7 @@ import { RuleLine } from "../components/RuleLine";
 import { RuleUsageSection } from "../components/RuleUsageSection";
 import { plural } from "../components/plural";
 import { Time } from "../components/Time";
+import { saveProfile } from "../contracts/profiles";
 import { SOURCE_TEXT } from "../contracts/sourceText";
 import { ContractEditor } from "./ContractEditor";
 import { DraftContract } from "./DraftContract";
@@ -117,6 +118,23 @@ export function Contracts({ transport, visible = true }: { transport: Transport;
       setAlert(errorLine(err));
     } finally {
       setPendingKey(undefined);
+    }
+  };
+
+  // Keeps the rules of any contract, one drafted by AI too, for the profile list in New contract.
+  const keepAsProfile = async (contract: SecurityContract): Promise<void> => {
+    setNotice("");
+    setAlert("");
+    try {
+      const { workspaceRoot } = await transport.getWorkspace({});
+      const error =
+        workspaceRoot === undefined
+          ? "Choose the folder Claude works in on Sessions first."
+          : saveProfile(contract.name, contract.rules, workspaceRoot);
+      if (error === "") setNotice(`Saved ${contract.name} as a profile. Find it under New contract, in My profiles.`);
+      else setAlert(error);
+    } catch (err) {
+      setAlert(errorLine(err));
     }
   };
 
@@ -257,6 +275,16 @@ export function Contracts({ transport, visible = true }: { transport: Transport;
                 cache={blastCache}
                 revision={blastRevision}
               />
+              {contract.rules.length > 0 && (
+                <button
+                  type="button"
+                  className="button"
+                  aria-label={`Save as profile: ${contract.name}`}
+                  onClick={() => void keepAsProfile(contract)}
+                >
+                  Save as profile
+                </button>
+              )}
             </div>
           </li>
         ))}

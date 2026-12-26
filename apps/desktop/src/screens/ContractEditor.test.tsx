@@ -14,7 +14,10 @@ import { expectNoAxeViolations } from "../test/axe";
 import { MockTransport } from "../transport/mock";
 import { Contracts } from "./Contracts";
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  localStorage.clear();
+});
 
 // Synthetic fixtures only. Ids use the spec prefixes; resources are absolute /ws paths.
 const agents: Agent[] = [
@@ -61,6 +64,7 @@ const fakeTransport = (overrides: Partial<Transport> = {}): Transport => {
   return {
     listContracts: vi.fn(async () => [...stored]),
     listAgents: vi.fn(async () => agents),
+    getWorkspace: vi.fn(async () => ({ workspaceRoot: "/ws/demo", provenance: "mock" as const })),
     validateContract: vi.fn(validOk),
     createContract: vi.fn(async (req: CreateContractRequest): Promise<SecurityContract> => {
       const created: SecurityContract = {
@@ -183,7 +187,7 @@ describe("Contract editor: rules", () => {
     addRule();
     fireEvent.click(within(ruleGroup(1)).getByRole("button", { name: "Remove rule 1" }));
 
-    expect(screen.getAllByRole("group")).toHaveLength(1);
+    expect(screen.getAllByRole("group", { name: /^Rule/ })).toHaveLength(1);
     expect(screen.getByRole("group", { name: "Rule 1" })).toBeTruthy();
   });
 });
@@ -428,5 +432,127 @@ describe("Contract editor: create", () => {
 
     await openDialog("Create contract…");
     await expectNoAxeViolations(document.body);
+  });
+});
+
+describe("Contract editor: safety profiles", () => {
+  const level = (name: string) => screen.getByRole("radio", { name }) as HTMLInputElement;
+  const pickerReady = () => screen.findByText(/^Pick a level/);
+  const ownList = () => screen.getByLabelText("My profiles") as HTMLSelectElement;
+
+  it("starts with no level chosen and no rules", async () => {
+    await renderContracts(fakeTransport());
+    await openEditor();
+    await pickerReady();
+    expect(screen.getAllByRole("radio").filter((r) => (r as HTMLInputElement).checked)).toEqual([]);
+    expect(screen.queryByRole("group", { name: /^Rule/ })).toBeNull();
+  });
+
+  it("a level fills in the rules for the folder, and only Create sends them", async () => {
+    const transport = fakeTransport();
+    await renderContracts(transport);
+    await openEditor();
+    await pickerReady();
+    fireEvent.click(level("Lockdown"));
+
+    expect(level("Lockdown").checked).toBe(true);
+    expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Lockdown");
+    expect(screen.getByText("/ws/demo/**")).toBeTruthy();
+    expect(screen.getByText(/^Lockdown filled in 10 rules for \/ws\/demo\./)).toBeTruthy();
+    expect(transport.createContract).not.toHaveBeenCalled();
+    await expectNoAxeViolations(document.body);
+
+    fireEvent.click(screen.getByRole("button", { name: "Create contract…" }));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(transport.createContract).toHaveBeenCalledTimes(1));
+    const [request] = vi.mocked(transport.createContract).mock.calls[0]!;
+    expect(request.userConfirmed).toBe(true);
+    expect(request.rules.filter((r) => r.effect === "allow").map((r) => r.resource)).toEqual(["/ws/demo/**"]);
+  });
+
+  it("dragging across the stops picks each one, and moving without the button held does not", async () => {
+    await renderContracts(fakeTransport());
+    await openEditor();
+    await pickerReady();
+    const stop = level("Strict").closest("label")!;
+    fireEvent.pointerEnter(stop, { buttons: 0 });
+    expect(level("Strict").checked).toBe(false);
+    fireEvent.pointerEnter(stop, { buttons: 1 });
+    expect(level("Strict").checked).toBe(true);
+  });
+
+  it("changing a rule unselects the level, and a level never loses the user's own rules", async () => {
+    await renderContracts(fakeTransport());
+    await openEditor();
+    await pickerReady();
+    fireEvent.click(level("Tense"));
+    fireEvent.click(screen.getByRole("button", { name: "Change these rules" }));
+    fireEvent.change(within(ruleGroup(1)).getByLabelText("Resource"), { target: { value: "/ws/demo/src/**" } });
+    expect(level("Tense").checked).toBe(false);
+    expect(screen.getByText("These are your own rules now, not a profile.")).toBeTruthy();
+
+    fireEvent.click(level("Loose"));
+    fireEvent.click(level("Lockdown"));
+    fireEvent.click(screen.getByRole("button", { name: "Put my rules back" }));
+    expect((within(ruleGroup(1)).getByLabelText("Resource") as HTMLInputElement).value).toBe("/ws/demo/src/**");
+    expect(level("Lockdown").checked).toBe(false);
+    expect(screen.queryByRole("button", { name: "Put my rules back" })).toBeNull();
+  });
+
+  it("saves the rules as a profile, picks it from the list, and deletes it", async () => {
+    await renderContracts(fakeTransport());
+    await openEditor();
+    await pickerReady();
+    expect(ownList().disabled).toBe(true);
+    addRule();
+    fireEvent.change(within(ruleGroup(1)).getByLabelText("Resource"), { target: { value: "/ws/demo/keys/**" } });
+    const name = screen.getByLabelText("Save these rules as a profile");
+    fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+    expect(screen.getByRole("alert").textContent).toBe("Error: Give the profile a name.");
+    fireEvent.change(name, { target: { value: "My own" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save profile" }));
+    expect(screen.getByText("Saved My own on this computer.")).toBeTruthy();
+    expect(ownList().value).toBe("My own");
+
+    fireEvent.click(level("Tense"));
+    expect(ownList().value).toBe("");
+    fireEvent.change(ownList(), { target: { value: "My own" } });
+    expect(screen.getByText("/ws/demo/keys/**")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Delete profile…" }));
+    fireEvent.click(within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Delete" }));
+    const result = await screen.findByText("Deleted My own. Its rules are still in the form.");
+    await waitFor(() => expect(document.activeElement).toBe(result));
+    expect(ownList().disabled).toBe(true);
+    expect(ruleGroup(1)).toBeTruthy();
+  });
+
+  it("opens the forms when the backend refuses a rule of an untouched profile", async () => {
+    const transport = fakeTransport({
+      validateContract: vi.fn(async () => ({
+        valid: false,
+        errors: [{ path: "rules[0].resource", code: "contract_invalid" as const, message: "Not a folder" }],
+      })),
+    });
+    await renderContracts(transport);
+    await openEditor();
+    await pickerReady();
+    fireEvent.click(level("Lockdown"));
+    fireEvent.click(screen.getByRole("button", { name: "Check with backend" }));
+    expect(await screen.findByText("Error: Not a folder")).toBeTruthy();
+  });
+
+  it("switches profiles off without a folder, or when the folder can't be read", async () => {
+    await renderContracts(fakeTransport({ getWorkspace: vi.fn(async () => ({ provenance: "mock" as const })) }));
+    await openEditor();
+    expect(await screen.findByText(/^Choose the folder Claude works in on Sessions first/)).toBeTruthy();
+    expect(level("Loose").matches(":disabled")).toBe(true);
+    cleanup();
+    await renderContracts(
+      fakeTransport({ getWorkspace: vi.fn(async () => Promise.reject({ code: "internal", message: "no folder" })) }),
+    );
+    await openEditor();
+    expect(await screen.findByText(/^Profiles need the folder Claude works in\. .*no folder/)).toBeTruthy();
+    expect(level("Loose").matches(":disabled")).toBe(true);
   });
 });
