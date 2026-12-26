@@ -74,7 +74,8 @@ Rules:
 - **Radius:** 4 for inputs and badges, 8 for cards and dialogs.
 - **Theme:** light and dark. The app follows the computer's setting until the user picks one in the header, in Settings or with Ctrl+K. The choice is kept on the computer.
 - **Times:** Evidence shows UTC, because it is a record to compare with other logs. Every other screen shows this computer's time. The tooltip always holds the exact backend value.
-- **Layout:** the primary navigation is a persistent left list. Content uses a single column on narrow windows.
+- **Layout:** the primary navigation is a persistent left list. Content uses a single column on narrow windows. On a wide window the navigation and the screen stay together in the middle, at most 1288 px wide, and the header lines up with them.
+- **Safety level:** radio buttons drawn as a slider, so each stop has a name and works with the arrow keys. No stop is chosen until the user picks one, and a changed rule unselects it, so the slider never names rules that are not in the form.
 
 ## Keyboard and focus
 
@@ -88,6 +89,7 @@ Rules:
 ## Motion
 
 - Transitions are 150 ms ease-out for state changes. No transition exceeds 300 ms.
+- A screen fades in and rises 4 px in 200 ms when it opens. Banners above it stay still.
 - No looping or autoplaying animation.
 - `prefers-reduced-motion: reduce` disables transitions and graph layout animation. Countdowns remain as text updates, announced politely and not on every second.
 

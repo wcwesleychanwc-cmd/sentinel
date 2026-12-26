@@ -653,3 +653,17 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
 - **Notes:**
   - Developer2: I can't run this on a Mac, and the race is rare, so a green run doesn't prove the fix by itself.
   - Developer1: Approved and merged as #116, after #114. I measured the cause on a Mac: without the lock, 1819 of 4058 programs inherited a pipe that wasn't theirs, and with it 0 of 4207 did.
+
+### R32: Review the safety profiles, and choose when to merge them
+- **From:** Developer2
+- **To:** Developer1
+- **Status:** open
+- **Details:** Please review `feat/d2-safety-profiles` (`P7-D2-03`). It is frontend and documents only. No interface, Rust or policy file changes.
+  1. **Safety level** in **New contract** is a slider with five steps: Loose, Tensioned, Tense, Strict, Lockdown. **My profiles** lists sets of rules the user saved on this computer. Both only fill in the form. The user still presses **Create contract…** and **Create**, and the backend checks every rule.
+  2. **Please check the rules of each level** in `apps/desktop/src/contracts/profiles.ts`, mostly Loose. It allows `git`, `npm`, `pnpm` and `cargo` without asking, and those programs can run other code. On macOS your limits still hold. Elsewhere nothing holds them.
+  3. **Please try one level in a real session on your Mac**, best Tense, where every edit waits for approval.
+  4. **When to merge is your decision.** Your release checklist allows only fixes for the submission after the tag, and judges see `develop` first. `v0.1.0` and the video don't need this. If you're unsure, leave it until after December 27, 9 AM Pacific.
+  5. The branch also adds the log helper idea to "What's next" in `docs/submission.md`. If the rest waits, tell us here and we open a separate PR for those two sentences.
+- **Notes:**
+  - Developer2: Checked on Windows 11 Pro 10.0.26300 with Node 26.13.1: typecheck, lint, build and bundle check pass, and 432 frontend tests pass, 0 failed. One test checks that each level allows less than the one before it. The real Rust `validate_contract`, called in the built Windows app, accepted the rules of all five levels. Mouse dragging, arrow keys, both themes, a 480 px window, reduced motion and Windows contrast mode were checked in headless Edge with mock data.
+  - Developer2: Not checked: a level in a real session, macOS, and a screen reader. In the real Windows app the slider is off, because Windows can't choose a folder yet.
