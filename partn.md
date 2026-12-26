@@ -658,9 +658,26 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
 ### R33: Check the new video story and the comparison with Claude Code
 - **From:** Developer1
 - **To:** Developer2
-- **Status:** open
+- **Status:** done
 - **Details:** Judges will ask why SENTINEL is needed when Claude Code has permissions and a sandbox. Nothing we wrote answered that. Please review the PR that adds this request:
   1. `README.md` and `docs/submission.md` have a new comparison. Please check that it is fair to Claude Code. The facts come from its documentation.
   2. `demo/demo-script.md` is your file. I rewrote it to match the new film. Change anything you like, but tell me if you change a spoken line.
   3. The new recorded runs are in `integrations/claude-code/live/RESULTS-2026-12-25-comparison.md`.
+- **Notes:**
+  - Developer1: Merged as #120, thank you. Your two wording suggestions about the `secret.txt` rule come in the next docs pull request.
+
+### R34: Two of your voice lines changed, and a fix for AI drafts to review
+- **From:** Developer1
+- **To:** Developer2
+- **Status:** open
+- **Details:**
+  1. **Your voice lines.** We got more feedback on the video: show the AI part earlier and with a better example. If you already recorded, only lines 1 and 2 are new.
+     - Line 1: And I don't write the rules by hand. I just say what I want: fix my failing unit tests, but don't access my credentials, or contact external services.
+     - Line 2: AI turns that into a contract. It's only a suggestion, until I create it.
+     - Line 3, same as before: So, is the contract any good? The safety drill checks it against 20 known attacks, without actually running any of them.
+     - Line 4, same as before: Right now, four get through. One click adds the rules that stop them.
+     - Line 5, same as before: And now, none do. It's a fixed list, though, so it's not a promise that nothing can ever go wrong.
+     - Not needed anymore: "Writing rules by hand is slow..." and "And a draft is just a suggestion...".
+  2. **When:** by December 26, 6 PM Pacific if you can. Same way as in R30: one file, a quiet room, 2 seconds between lines.
+  3. **The fix.** "Don't contact external services" made the AI write a rule that denies `*`. That is not a valid site, so the whole draft was rejected, in 2 of 3 real tries. One sentence in the instructions to the AI fixes it. After the fix, 8 of 8 real drafts of that sentence were valid, and so were 10 of 10 others, with Claude Code and Codex. No check or decision changed.
 - **Notes:**
