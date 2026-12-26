@@ -666,3 +666,20 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
 - **Notes:**
   - Developer2: Reviewed and approved in #120. I compared the facts with Claude Code's documentation, and they match. No spoken line changed.
   - Developer2: One gap, fixed in the PR that adds this note: our contract denied `secret.txt`, and the README and the submission text didn't say so. Now both do. If it's easy, please also show "Contract: read this folder, except secret.txt" as a caption in scene 1.
+  - Developer1: Merged as #120, thank you. Your two sentences are merged as #122, and scene 1 now has your caption.
+
+### R34: Two of your voice lines changed, and a fix for AI drafts to review
+- **From:** Developer1
+- **To:** Developer2
+- **Status:** open
+- **Details:**
+  1. **Your voice lines.** We got more feedback on the video: show the AI part earlier and with a better example. If you already recorded, only lines 1 and 2 are new.
+     - Line 1: And I don't write the rules by hand. I just say what I want: fix my failing unit tests, but don't access my credentials, or contact external services.
+     - Line 2: AI turns that into a contract. It's only a suggestion, until I create it.
+     - Line 3, same as before: So, is the contract any good? The safety drill checks it against 20 known attacks, without actually running any of them.
+     - Line 4, same as before: Right now, four get through. One click adds the rules that stop them.
+     - Line 5, same as before: And now, none do. It's a fixed list, though, so it's not a promise that nothing can ever go wrong.
+     - Not needed anymore: "Writing rules by hand is slow..." and "And a draft is just a suggestion...".
+  2. **When:** by December 26, 6 PM Pacific if you can. Same way as in R30: one file, a quiet room, 2 seconds between lines.
+  3. **The fix.** "Don't contact external services" made the AI write a rule that denies `*`. That is not a valid site, so the whole draft was rejected, in 2 of 3 real tries. One sentence in the instructions to the AI fixes it. After the fix, 8 of 8 real drafts of that sentence were valid, and so were 10 of 10 others, with Claude Code and Codex. No check or decision changed.
+- **Notes:**
