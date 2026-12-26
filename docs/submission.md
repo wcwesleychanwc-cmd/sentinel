@@ -103,8 +103,6 @@ The recorded runs are in [integrations/claude-code/live](../integrations/claude-
 
 The same operating system limits on Linux and Windows, then more agents.
 
-Next, a log helper: plain code flags unusual activity, and a local AI explains it in simple words. Nothing leaves your computer, and the AI still never decides.
-
 ## Built during the hackathon
 
 We started the project on December 20, 2026. Nothing in it existed before. It uses open-source libraries, listed in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).

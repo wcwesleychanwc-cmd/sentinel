@@ -26,12 +26,15 @@ describe("safety levels", () => {
     }
   });
 
-  it("every level denies secret files for each file action it opens, and git's own files for changes", () => {
+  it("every level denies secret files and keys for each file action it opens, and what git runs for changes", () => {
     for (const level of LEVELS) {
       for (const { actionKind } of level.rules.filter((r) => r.effect !== "deny" && r.actionKind.startsWith("file_"))) {
         const denied = level.rules.filter((r) => r.effect === "deny" && r.actionKind === actionKind).map((r) => r.resource);
-        expect(denied).toContain("{folder}/**/.env");
-        if (actionKind !== "file_read") expect(denied).toContain("{folder}/.git/**");
+        for (const file of [".env", "*.pem", "id_rsa*"]) expect(denied).toContain(`{folder}/**/${file}`);
+        if (actionKind === "file_read") continue;
+        expect(denied).toEqual(expect.arrayContaining(["{folder}/.git/config", "{folder}/.git/hooks/**"]));
+        // Denying all of .git stops git itself on macOS, so an approved commit would fail.
+        expect(denied).not.toContain("{folder}/.git/**");
       }
     }
   });

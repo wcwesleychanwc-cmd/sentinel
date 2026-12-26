@@ -23,8 +23,20 @@ export const KIND_TEXT: [ActionKind, string][] = [
 
 const COMMANDS = ["git", "npm", "pnpm", "cargo"];
 const SITES = ["docs.rs:443", "en.wikipedia.org:443"];
-// The same secret files as the built-in templates.
-const SECRET_FILES = [".env", ".env.local", ".env.development", ".env.production", ".env.test"];
+// The secret files of the built-in templates, and private keys.
+const SECRET_FILES = [
+  ".env",
+  ".env.local",
+  ".env.development",
+  ".env.production",
+  ".env.test",
+  "*.pem",
+  "*.key",
+  "id_rsa*",
+  "id_ed25519*",
+];
+// Only what makes git run other programs. On macOS a deny also binds git itself, so all of .git would stop every commit.
+const GIT_FILES = [".git/config", ".git/hooks/**"];
 
 const rule = (effect: Effect, actionKind: ActionKind, resource: string, description: string): PolicyRuleInput => ({
   effect,
@@ -49,7 +61,8 @@ function levelRules(grants: Partial<Record<ActionKind, "allow" | "require_approv
   add("shell_exec", COMMANDS, "Run this program");
   add("network_connect", SITES, "Open this site");
   for (const kind of FILE_KINDS.filter((k) => grants[k] !== undefined)) {
-    if (kind !== "file_read") rules.push(rule("deny", kind, `${FOLDER}/.git/**`, "Never change git's own files"));
+    if (kind !== "file_read")
+      for (const file of GIT_FILES) rules.push(rule("deny", kind, `${FOLDER}/${file}`, "Never change what git runs"));
     for (const file of SECRET_FILES) rules.push(rule("deny", kind, `${FOLDER}/**/${file}`, "Never touch secret files"));
   }
   return rules;
@@ -60,7 +73,7 @@ const ASK = "require_approval";
 export const LEVELS: Level[] = [
   {
     name: "Loose",
-    hint: "Claude works in the folder without asking.",
+    hint: "Claude works without asking. That includes npm, pnpm and cargo, which run other people's code.",
     rules: levelRules({ file_read: "allow", file_write: "allow", file_delete: "allow", shell_exec: "allow", network_connect: "allow" }),
   },
   {
@@ -82,7 +95,7 @@ export const LEVELS: Level[] = [
 ];
 
 /** Says which commands, sites and files the levels are about, so "Run commands" doesn't read as every command. */
-export const LEVEL_NOTE = `Commands means ${COMMANDS.join(", ")}. Sites means ${SITES.map((s) => s.replace(":443", "")).join(" and ")}. Files like .env stay denied at every level.`;
+export const LEVEL_NOTE = `Commands means ${COMMANDS.join(", ")}. Sites means ${SITES.map((s) => s.replace(":443", "")).join(" and ")}. Secret files like .env and private keys stay denied at every level. After you create the contract, run the Safety drill to find what is still open.`;
 
 /** What a level's own rules say about one kind of action. */
 export function grantOf(level: Profile, kind: ActionKind): "Allowed" | "Asks you" | "Denied" {

@@ -458,7 +458,7 @@ describe("Contract editor: safety profiles", () => {
     expect(level("Lockdown").checked).toBe(true);
     expect((screen.getByLabelText("Name") as HTMLInputElement).value).toBe("Lockdown");
     expect(screen.getByText("/ws/demo/**")).toBeTruthy();
-    expect(screen.getByText(/^Lockdown filled in 6 rules for \/ws\/demo\./)).toBeTruthy();
+    expect(screen.getByText(/^Lockdown filled in 10 rules for \/ws\/demo\./)).toBeTruthy();
     expect(transport.createContract).not.toHaveBeenCalled();
     await expectNoAxeViolations(document.body);
 
