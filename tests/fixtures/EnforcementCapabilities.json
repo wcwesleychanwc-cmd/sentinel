@@ -1,0 +1,14 @@
+[
+  {
+    "platform": "windows_wsl2",
+    "capabilities": [
+      { "name": "action_authorization", "status": "advisory", "verified": false, "notes": "Mock fixture: not verified" },
+      { "name": "file_access_control", "status": "advisory", "verified": false, "notes": "Advisory only; not verified" },
+      { "name": "network_egress_control", "status": "unsupported", "verified": false },
+      { "name": "process_isolation", "status": "unsupported", "verified": false },
+      { "name": "env_secret_scrubbing", "status": "advisory", "verified": false },
+      { "name": "approval_gate", "status": "advisory", "verified": false }
+    ],
+    "provenance": "mock"
+  }
+]

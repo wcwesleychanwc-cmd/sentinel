@@ -12,6 +12,7 @@ target/
 # Node / frontend
 node_modules/
 dist/
+dist-demo/
 build/
 coverage/
 *.log
@@ -25,6 +26,7 @@ apps/desktop/src-tauri/gen/
 .env
 .env.*
 !.env.example
+!apps/desktop/.env.demo
 *.pem
 *.key
 *.p12
@@ -51,3 +53,6 @@ models/
 *.bin
 *.ckpt
 *.onnx
+
+# Claude Code local worktrees
+.claude/worktrees/

@@ -1,0 +1,16 @@
+[package]
+name = "sentinel-hook"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+sentinel-ipc = { path = "../../crates/sentinel-ipc" }
+sentinel-types = { path = "../../crates/sentinel-types" }
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+sentinel-policy = { path = "../../crates/sentinel-policy" }
+sentinel-sandbox = { path = "../../crates/sentinel-sandbox" }

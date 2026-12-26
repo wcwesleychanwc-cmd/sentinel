@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-generate-proposed-contract"
+description = "Enables the generate_proposed_contract command without any pre-configured scope."
+commands.allow = ["generate_proposed_contract"]
+
+[[permission]]
+identifier = "deny-generate-proposed-contract"
+description = "Denies the generate_proposed_contract command without any pre-configured scope."
+commands.deny = ["generate_proposed_contract"]

@@ -1,0 +1,86 @@
+name: Bug report
+description: Report incorrect behavior, a crash or a failing test
+title: "[Bug]: "
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not paste secrets, tokens, private keys, or personal file contents into this issue.
+        Security vulnerabilities must not be reported here. Use the private advisory link above.
+  - type: input
+    id: task-id
+    attributes:
+      label: Related task ID
+      description: "Example: P2-D1-03. Leave blank if none."
+      placeholder: P2-D1-03
+  - type: input
+    id: commit
+    attributes:
+      label: Commit or build
+      description: Output of `git rev-parse --short HEAD`, or the build version
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system
+      options:
+        - macOS
+        - Windows
+        - Linux
+        - Other
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Desktop UI (apps/desktop/src)
+        - Tauri shell and IPC (apps/desktop/src-tauri)
+        - Rust crates (crates/)
+        - Integrations (integrations/)
+        - Policies and schemas (policies/)
+        - Shared types (packages/shared-types)
+        - CI or tooling
+        - Unsure
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: What happened
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant output or logs
+      description: Redact secrets, tokens and personal paths before pasting.
+      render: text
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I redacted secrets and personal data from anything I pasted
+          required: true
+        - label: I searched existing issues
+          required: true

@@ -1,0 +1,11 @@
+[package]
+name = "sentinel-contracts"
+version = "0.1.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+sentinel-policy = { path = "../sentinel-policy" }
+sentinel-types = { path = "../sentinel-types" }
+serde_json.workspace = true

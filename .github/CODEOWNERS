@@ -1,0 +1,38 @@
+# SENTINEL code owners. Owner review is enforced only when branch protection
+# enables "Require review from Code Owners". The last matching pattern wins.
+#
+# Developer 1 (@wcwesleychanwc-cmd): Rust core, integrations, policies, Tauri shell,
+# security tests, architecture and threat-model docs.
+/crates/                        @wcwesleychanwc-cmd
+/integrations/                  @wcwesleychanwc-cmd
+/policies/                      @wcwesleychanwc-cmd
+/apps/desktop/src-tauri/        @wcwesleychanwc-cmd
+/tests/security/                @wcwesleychanwc-cmd
+/docs/architecture/             @wcwesleychanwc-cmd
+/docs/threat-model/             @wcwesleychanwc-cmd
+
+# Developer 2 (@ZechenFeng): desktop UI, UI tests, user guide, demo.
+/apps/desktop/src/              @ZechenFeng
+/tests/ui/                      @ZechenFeng
+/docs/user-guide/               @ZechenFeng
+/demo/                          @ZechenFeng
+
+# Shared: both developers review.
+/packages/shared-types/         @wcwesleychanwc-cmd @ZechenFeng
+/INTERFACES.md                  @wcwesleychanwc-cmd @ZechenFeng
+/README.md                      @wcwesleychanwc-cmd @ZechenFeng
+/*.md                           @wcwesleychanwc-cmd @ZechenFeng
+/.github/                       @wcwesleychanwc-cmd @ZechenFeng
+
+# Build, dependency and toolchain pins: Developer 1 owns these.
+/Cargo.toml                     @wcwesleychanwc-cmd
+/Cargo.lock                     @wcwesleychanwc-cmd
+/deny.toml                      @wcwesleychanwc-cmd
+/rust-toolchain.toml            @wcwesleychanwc-cmd
+/.cargo/                        @wcwesleychanwc-cmd
+
+# Node and pnpm pins: both developers review.
+/package.json                   @wcwesleychanwc-cmd @ZechenFeng
+/pnpm-lock.yaml                 @wcwesleychanwc-cmd @ZechenFeng
+/pnpm-workspace.yaml            @wcwesleychanwc-cmd @ZechenFeng
+/.node-version                  @wcwesleychanwc-cmd @ZechenFeng

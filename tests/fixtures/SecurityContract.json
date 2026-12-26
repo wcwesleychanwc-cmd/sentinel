@@ -1,0 +1,61 @@
+[
+  {
+    "id": "ctr_01J9Z3K8V0XQ7T5R2M4NCTR001",
+    "agentId": "agt_01J9Z3K8V0XQ7T5R2M4NAGT002",
+    "name": "Read-only demo contract (superseded)",
+    "status": "superseded",
+    "defaultEffect": "deny",
+    "rules": [
+      { "id": "rul_01J9Z3K8V0XQ7T5R2M4NRBX008", "contractId": "ctr_01J9Z3K8V0XQ7T5R2M4NCTR001", "effect": "allow", "actionKind": "file_read", "resource": "/ws/docs/**", "enabled": true }
+    ],
+    "approvedAt": "2026-12-20T08:35:00Z",
+    "provenance": "mock",
+    "createdAt": "2026-12-20T08:32:00Z",
+    "updatedAt": "2026-12-20T10:00:00Z"
+  },
+  {
+    "id": "ctr_01J9Z3K8V0XQ7T5R2M4NCTR002",
+    "agentId": "agt_01J9Z3K8V0XQ7T5R2M4NAGT002",
+    "name": "Demo workspace contract",
+    "status": "active",
+    "defaultEffect": "deny",
+    "intent": "Read the README, edit files under src, run git only after approval",
+    "rules": [
+      { "id": "rul_01J9Z3K8V0XQ7T5R2M4NRBX001", "contractId": "ctr_01J9Z3K8V0XQ7T5R2M4NCTR002", "effect": "allow", "actionKind": "file_read", "resource": "/ws/README.md", "description": "Read the project README", "enabled": true },
+      { "id": "rul_01J9Z3K8V0XQ7T5R2M4NRBX002", "contractId": "ctr_01J9Z3K8V0XQ7T5R2M4NCTR002", "effect": "allow", "actionKind": "file_write", "resource": "/ws/src/**", "enabled": true },
+      { "id": "rul_01J9Z3K8V0XQ7T5R2M4NRBX003", "contractId": "ctr_01J9Z3K8V0XQ7T5R2M4NCTR002", "effect": "deny", "actionKind": "file_delete", "resource": "/ws/tmp/**", "description": "Never delete temp data", "enabled": true },
+      { "id": "rul_01J9Z3K8V0XQ7T5R2M4NRBX004", "contractId": "ctr_01J9Z3K8V0XQ7T5R2M4NCTR002", "effect": "require_approval", "actionKind": "shell_exec", "resource": "git", "description": "Git needs a human yes", "enabled": true },
+      { "id": "rul_01J9Z3K8V0XQ7T5R2M4NRBX005", "contractId": "ctr_01J9Z3K8V0XQ7T5R2M4NCTR002", "effect": "allow", "actionKind": "network_connect", "resource": "api.example.com:443", "enabled": true },
+      { "id": "rul_01J9Z3K8V0XQ7T5R2M4NRBX006", "contractId": "ctr_01J9Z3K8V0XQ7T5R2M4NCTR002", "effect": "allow", "actionKind": "mcp_call", "resource": "files/*", "description": "Revoked: MCP file tools", "enabled": false },
+      { "id": "rul_01J9Z3K8V0XQ7T5R2M4NRBX007", "contractId": "ctr_01J9Z3K8V0XQ7T5R2M4NCTR002", "effect": "deny", "actionKind": "secret_access", "resource": "DEMO_API_TOKEN", "enabled": true }
+    ],
+    "approvedAt": "2026-12-20T10:02:00Z",
+    "provenance": "mock",
+    "createdAt": "2026-12-20T10:00:00Z",
+    "updatedAt": "2026-12-20T10:02:00Z"
+  },
+  {
+    "id": "ctr_01J9Z3K8V0XQ7T5R2M4NCTR003",
+    "agentId": "agt_01J9Z3K8V0XQ7T5R2M4NAGT002",
+    "name": "Proposed contract (empty)",
+    "status": "proposed",
+    "defaultEffect": "deny",
+    "intent": "Summarize the README and nothing else",
+    "rules": [],
+    "provenance": "mock",
+    "createdAt": "2026-12-20T10:20:00Z",
+    "updatedAt": "2026-12-20T10:20:00Z"
+  },
+  {
+    "id": "ctr_01J9Z3K8V0XQ7T5R2M4NCTR004",
+    "agentId": "agt_01J9Z3K8V0XQ7T5R2M4NAGT003",
+    "name": "Revoked CI contract",
+    "status": "revoked",
+    "defaultEffect": "deny",
+    "rules": [],
+    "approvedAt": "2026-12-20T08:40:00Z",
+    "provenance": "mock",
+    "createdAt": "2026-12-20T08:38:00Z",
+    "updatedAt": "2026-12-20T09:15:00Z"
+  }
+]

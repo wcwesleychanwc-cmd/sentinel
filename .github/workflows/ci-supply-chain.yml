@@ -1,0 +1,70 @@
+# Supply-chain and secret-pattern checks.
+#
+# Runs on every PR (no path filter, so it always reports) and weekly. secrets-scan is a
+# required check on develop. license-and-deps is not yet required.
+name: ci-supply-chain
+
+on:
+  pull_request:
+  schedule:
+    - cron: "17 6 * * 1"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  license-and-deps:
+    name: license-and-deps
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: cargo deny check
+        uses: EmbarkStudios/cargo-deny-action@bb119f768ea239e765aeaef5769558d4f21213aa # v2
+        with:
+          command: check
+      - name: Install pnpm
+        uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4
+      - name: Set up Node
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version-file: .node-version
+      - name: pnpm audit (production dependencies)
+        run: pnpm audit --prod --audit-level=high
+
+  secrets-scan:
+    name: secrets-scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Scan tracked files for key-like patterns
+        run: |
+          # Matches print file names only, never the matched text.
+          patterns=(
+            'AKIA[0-9A-Z]{16}'
+            'ghp_[A-Za-z0-9]{36}'
+            'gho_[A-Za-z0-9]{36}'
+            'sk-ant-[A-Za-z0-9_-]{20,}'
+            'github_pat_[A-Za-z0-9_]{20,}'
+            'gh[sur]_[A-Za-z0-9]{20,}'
+            'xox[bp]-[A-Za-z0-9-]{10,}'
+            '-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----'
+          )
+          status=0
+          for pattern in "${patterns[@]}"; do
+            if git grep -l -I -E -e "$pattern" -- . ':(exclude).github/workflows/ci-supply-chain.yml'; then
+              status=1
+            fi
+          done
+          if [ "$status" -ne 0 ]; then
+            echo "::error::Possible secret material in the files listed above. Remove it and rotate the credential."
+            exit 1
+          fi
+          echo "No key-like patterns found in tracked files."

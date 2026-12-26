@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-export-evidence-report"
+description = "Enables the export_evidence_report command without any pre-configured scope."
+commands.allow = ["export_evidence_report"]
+
+[[permission]]
+identifier = "deny-export-evidence-report"
+description = "Denies the export_evidence_report command without any pre-configured scope."
+commands.deny = ["export_evidence_report"]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-revoke-permissions"
+description = "Enables the revoke_permissions command without any pre-configured scope."
+commands.allow = ["revoke_permissions"]
+
+[[permission]]
+identifier = "deny-revoke-permissions"
+description = "Denies the revoke_permissions command without any pre-configured scope."
+commands.deny = ["revoke_permissions"]

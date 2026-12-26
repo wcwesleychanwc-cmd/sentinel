@@ -1,0 +1,77 @@
+# Schema and interface CI for packages/shared-types, policies/schemas and INTERFACES.md.
+#
+# PR checks run on every PR (no path filter) so they can be required on develop (P0-D1-05).
+name: ci-schemas
+
+on:
+  pull_request:
+  push:
+    branches: [main, develop]
+    paths:
+      - "packages/shared-types/**"
+      - "policies/schemas/**"
+      - "INTERFACES.md"
+      - ".github/workflows/ci-schemas.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  interfaces-md:
+    name: interfaces-md
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: INTERFACES.md must exist
+        run: |
+          if ! test -f INTERFACES.md; then
+            echo "::error::INTERFACES.md is missing. Shared interfaces must be documented there."
+            exit 1
+          fi
+
+  schema-validate:
+    name: schema-validate
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Every JSON file parses; $schema declarations are strings
+        run: |
+          python3 -I - <<'PY'
+          import json
+          import os
+          import sys
+
+          roots = ["packages/shared-types", "policies/schemas"]
+          failures = []
+          checked = 0
+          for root in roots:
+              for dirpath, dirnames, filenames in os.walk(root):
+                  dirnames[:] = [d for d in dirnames if d != "node_modules"]
+                  for name in filenames:
+                      if not name.endswith(".json"):
+                          continue
+                      path = os.path.join(dirpath, name)
+                      checked += 1
+                      try:
+                          with open(path, encoding="utf-8") as fh:
+                              doc = json.load(fh)
+                      except (OSError, ValueError) as exc:
+                          failures.append(f"{path}: not valid JSON ({type(exc).__name__})")
+                          continue
+                      if isinstance(doc, dict) and "$schema" in doc:
+                          ref = doc["$schema"]
+                          if not isinstance(ref, str) or not ref.strip():
+                              failures.append(f"{path}: $schema must be a non-empty string")
+          for failure in failures:
+              print(f"::error::{failure}")
+          print(f"Checked {checked} JSON file(s).")
+          sys.exit(1 if failures else 0)
+          PY

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-create-contract"
+description = "Enables the create_contract command without any pre-configured scope."
+commands.allow = ["create_contract"]
+
+[[permission]]
+identifier = "deny-create-contract"
+description = "Denies the create_contract command without any pre-configured scope."
+commands.deny = ["create_contract"]

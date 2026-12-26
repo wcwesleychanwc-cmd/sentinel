@@ -1,0 +1,83 @@
+# Rust CI for the Cargo workspace (crates/*).
+#
+# PR checks run on every PR (no path filter) so they can be required on develop (P0-D1-05).
+name: ci-rust
+
+on:
+  pull_request:
+  push:
+    branches: [main, develop]
+    paths:
+      - "crates/**"
+      - "integrations/**"
+      - "apps/desktop/src-tauri/**"
+      - "Cargo.toml"
+      - "Cargo.lock"
+      - "rust-toolchain*"
+      - ".github/workflows/ci-rust.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  rust-fmt:
+    name: rust-fmt
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2
+        with:
+          components: rustfmt
+      - run: cargo fmt --all -- --check
+
+  rust-clippy:
+    name: rust-clippy
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Install Tauri Linux system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2
+        with:
+          components: clippy
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+
+  rust-test:
+    name: rust-test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Install Tauri Linux system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2
+      - name: Unit and integration tests
+        run: cargo test --workspace
+      - name: Generated TS types match the commit and index.ts
+        shell: bash
+        run: |
+          if [ -n "$(git status --porcelain -- packages/shared-types/src/generated)" ]; then git status --porcelain -- packages/shared-types/src/generated; echo "::error::Generated TS types are stale. Run cargo test and commit packages/shared-types/src/generated"; exit 1; fi
+          diff <(ls packages/shared-types/src/generated | sed 's/\.ts$//' | sort) <(grep -o 'generated/[A-Za-z0-9]*' packages/shared-types/src/index.ts | cut -d/ -f2 | sort) || { echo "::error::index.ts exports and generated files differ"; exit 1; }
+
+  # The operating system limits exist only on macOS (SEC-12), so their tests run only here.
+  rust-test-macos:
+    name: rust-test-macos
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions-rust-lang/setup-rust-toolchain@3f76200202540b8520e0c156f4476e06c333d410 # v2
+      - name: Show selected developer tools for the isolation tests
+        run: xcode-select -p
+      - name: Unit, integration and isolation tests
+        run: cargo test --workspace --no-fail-fast
