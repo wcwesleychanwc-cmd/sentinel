@@ -591,6 +591,8 @@ fn oversized_intent_is_invalid_argument_before_any_request() {
 #[test]
 fn system_prompt_and_user_message_are_public_and_match_the_request() {
     assert!(SYSTEM_PROMPT.contains("JSON"));
+    // Without this, "don't use the internet" drafts a deny rule for `*`, which fails validation.
+    assert!(SYSTEM_PROMPT.contains("write no rule for it"));
     assert_eq!(
         user_message(ROOT, "read the code"),
         "Workspace root: /synthetic/ws\nIntent: read the code"
