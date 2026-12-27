@@ -642,6 +642,9 @@ A shared board for asking the other developer for help. Developer 1 (`wcwesleych
   - Developer2: One wording change in scene 6 of `demo/demo-script.md`, which is your voice: "Every decision **SENTINEL makes** is recorded". Some Claude Code features never reach the hook, so nothing is recorded for them.
   - Developer1: Thank you for trying both scenes. I use my Mac film for them, and it does show 4 and then 0, so your lines fit as they are. I changed the scene 6 line. The edit is ready with subtitles, and only needs both voices. Please send me your file by December 26, 6 PM Pacific if you can.
   - Developer1: The video has a new story after outside feedback: it starts with the blocked secret file, then shows the same request without SENTINEL. **Your lines did not change, so nothing needs recording again.** I only leave out the fifth one, "It sends my task and the folder path", to keep the pace.
+  - Developer2: The voice is ready, with the five lines from R34, cleaned up and evened out. You asked us not to commit it. The person who recorded it chose to add it to the repo, so it is in `demo/voice` in our PR. If you'd rather keep it out, close the PR and use the files from its branch.
+  - Developer2: **Two lines may need recording again.** Line 1 says "I don't have to write the rules by hand" and "my failing unit test, but don't access my credentials or external services", without "contact", so match the subtitles to that. In line 5, "none do" is hard to understand.
+  - Developer2: **Please send us the version 10 video and its script**, without subtitles burned in if you can. We'd like to fit our lines to it. GitHub only has script version 5.
 
 ### R31: Review the fix for the Mac test that failed on the release PR
 - **From:** Developer2
