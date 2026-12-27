@@ -6,6 +6,8 @@
 
 Everything is filmed on Developer 1's Mac, because sessions and the drill need macOS. Developer 2 voices scenes 4 and 7, with the lines in R34 of [partn.md](../partn.md). Developer 1 voices the rest.
 
+Developer 2's voice is in [voice](voice): `voice-developer2.wav` has all five lines with 2 seconds between them, and `line-1.wav` to `line-5.wav` have one each. Lines 1 and 2 are for scene 4, lines 3 to 5 for scene 7. They are 48 kHz mono, at about -16 LUFS. Two lines should be recorded again: line 1 leaves out the word "contact", and "none do" in line 5 is hard to understand.
+
 ## Set up (Mac)
 
 The [rehearsal](README.md) has the contract. Only Claude's own web tools turn on the outside-content lock. A shell download does not.
